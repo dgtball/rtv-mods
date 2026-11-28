@@ -10,23 +10,25 @@ feature of Vostok Toolkit, packaged on its own.
 
 ## What it does
 
-- Replaces the vanilla NVG overlay shader with an adjustable one (noise,
-  brightness, world palette).
-- While NVG is worn, a single thermal view: NPCs are highlighted by their
-  awareness state (idle, in combat, defending). In outline mode they get a
-  coloured silhouette outline; in full-body mode the whole body is shown as a
-  flat, semi-transparent state colour. Friendly Nomads are always marked. The
-  body cools after death, dimming and fading out.
+- Replaces the night-vision picture with a thermal view that recolours the
+  whole world and your weapon in one pass. Optics, NPC highlights and mine
+  markers keep their own exact colours.
+- NPCs are highlighted on the character by awareness state (idle, in combat,
+  defending); friendly Nomads get a small marker. Highlights stay hidden
+  behind walls by default. The optional *X-ray Triggers* setting briefly
+  reveals them after gunfire, voices, footsteps, reloads, pain cries or
+  grenades. Bodies cool and fade after death.
 - Mines light up while thermal vision is on.
-- World palettes (Classic, Amber, Forest, Ice) and daylight compensation: in
-  bright sun or snow the picture keeps detail instead of washing out. At night
-  the picture matches the unmodified night vision, and dark places seen in
-  daylight stay readable. An extra *Highlight rolloff*
-  slider bends the brightest snow and sky down so they keep texture.
-- A hotkey to turn the thermal layer on and off, and a hotkey to cycle the
-  world palette, each with an on-screen notification.
-- With the debug log enabled, a live ESP tuning panel (default F8) lets you
-  adjust ESP settings in-game without saving them to the mod menu.
+- Four world palettes (Classic, Amber, Forest, Ice) cycle with a hotkey
+  (default F6). Daylight compensation keeps detail in bright sun and snow while
+  night stays close to the unmodified night vision; *Highlight softness* bends
+  the brightest snow and sky down so they keep texture.
+- A hotkey turns the thermal layer on and off; both hotkeys can be rebound in
+  the mod menu.
+- With the debug log enabled, live panels (default F8 for NPC highlights, F9
+  for the thermal image) let you tune the picture in game. They pause the game
+  and keep changes for the current session only. F10 cycles the highlighted
+  state of the NPC under the crosshair when the debug log is on.
 
 ## Install
 

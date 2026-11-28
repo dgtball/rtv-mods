@@ -1,7 +1,6 @@
 # Changelog
 
 ## [2.11.0] - 2026-11-28
-
 ### Added
 - Live tuning panels let you adjust the thermal image and NPC highlights in game without changing saved settings.
 - With the diagnostic log enabled, F10 can cycle the highlighted NPC state while aiming at an NPC.
