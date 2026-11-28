@@ -1153,6 +1153,12 @@ func _sidecar_parse() -> Dictionary:
 	var v := int(parsed.get("v", 0))
 	if v != SIDECAR_VERSION and v != 2:
 		return {}
+	# Positional keys ("Nth item with this file") are not an identity: after a
+	# reload a plain item can occupy that slot and inherit somebody else's roll.
+	# v3 carries the roll in Character.tres and by_uid, so those keys are ignored.
+	# v2 is still read once so an old save migrates before its next write.
+	if v == SIDECAR_VERSION:
+		parsed["items"] = {}
 	if parsed.has("items") and parsed["items"] is Dictionary:
 		var out := {}
 		out["items"] = parsed["items"]

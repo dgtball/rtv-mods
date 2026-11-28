@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.5] - 2026-11-28
+
+### Fixed
+- Items without affixes no longer pick up another item's affixes after loading
+  a save or entering the shelter. Gear you already own keeps its own rolls.
+
 ## [1.2.4] - 2026-11-20
 
 ### Changed

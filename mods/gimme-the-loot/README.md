@@ -1,6 +1,6 @@
 # **Gimme the Loot**
 
-**Version:** 1.2.4  
+**Version:** 1.2.5  
 **Mod ID:** `gimme-the-loot`  
 **Author:** CaptiveAI
 
