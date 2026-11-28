@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.11.0] - 2026-11-28
+
+### Added
+- Live tuning panels let you adjust the thermal image and NPC highlights in game without changing saved settings.
+- With the diagnostic log enabled, F10 can cycle the highlighted NPC state while aiming at an NPC.
+
+### Changed
+- Thermal vision now recolours the whole world and weapon in one pass, while optics, NPC outlines and mine markers keep their own colours.
+- Bright daylight, snow and dark places keep more detail, while night stays close to the original night vision.
+- NPC highlights are drawn directly on characters with clearer state colours; outlines stay behind cover unless the through-wall option is on.
+- Optical sights stay clear and keep their colours with picture-in-picture on or off, including ACOG, HMR and VDU.
+- Amber, Forest and Ice show heat as a colour change, not only as a rise in brightness.
+
+### Fixed
+- Mine highlights keep their exact colour in optical sights without picture-in-picture and do not show through walls or trees.
+
 ## [2.10.57] - 2026-11-28
 
 ### Fixed
