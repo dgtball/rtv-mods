@@ -1,6 +1,6 @@
 # Freeze for JCM
 
-**Version:** 1.4.1
+**Version:** 1.4.2
 
 An addon for **JCM (JuuZo's Cheat Menu)** that freezes the game's moving
 pieces on demand — NPCs, vehicles, and in-game time. Useful for screenshots,
@@ -15,18 +15,20 @@ testing, or pausing the action without touching the console.
   mid-flight/drive. The BTR's engine loop, the helicopter's rotor sound, and the
   police car's idle/drive/road loops are muted while frozen and return the moment
   you unfreeze, so a stopped vehicle is also silent.
-- **Time Scale** — freezes in-game time on JCM's **World** tab. While it is on,
-  the clock and weather stop; turning it off resumes them.
+- **Time Scale** — enables the time hotkeys on JCM's **World** tab. It does not
+  change time itself; with the toggle off, all time hotkeys are ignored.
 - **Hotkey** — bind a key in MCM to toggle **Freeze NPC** without opening the
   menu. Default is **Numpad 4**; the hotkey is ignored while a menu, the
   settings screen, or a text field is open.
 - **Time controls** — **Time back** (`,`) and **Time forward** (`.`) move the
   clock by 1 hour, by 10 hours with **Shift**, or by 1 day with **Ctrl**.
-  **Ctrl+Shift+Z** toggles frozen time; all three keys are rebindable in MCM.
-  A short guide under **Time Scale** lists the step sizes.
+  **Ctrl+Shift+Z** freezes or unfreezes time; all three keys are rebindable in
+  MCM and work only while **Time Scale** is on. A short guide under **Time
+  Scale** lists the step sizes while the toggle is on.
 - Freeze toggles live on JCM's **AI** tab, **Time Scale** on the **World** tab;
   hotkeys are ignored while a menu, the settings screen, or a text field is open.
-  Your bindings and toggle choices are saved between sessions.
+  Your bindings and toggle choices are saved between sessions; the time pause
+  resets when the game restarts.
 
 ## Requirements
 
@@ -43,13 +45,15 @@ testing, or pausing the action without touching the console.
 ## Controls
 
 - `Freeze NPC` / `Freeze Vehicle` — toggles on the AI tab.
-- `Time Scale` — toggle on the World tab; freezes and unfreezes in-game time.
+- `Time Scale` — toggle on the World tab; enables the time hotkeys without
+  changing time itself.
 - `Toggle Freeze NPC` hotkey — **Numpad 4** by default; rebindable in MCM under
   *Hotkeys*.
 - `Time back` / `Time forward` — **`,`** / **`.`** by default; **Shift** makes
   them move 10 hours, **Ctrl** moves them 1 day, and **Ctrl+Shift** does nothing.
-- `Pause Time` — **Z** by default; hold **Ctrl+Shift** with it to toggle frozen
-  time. All three time keys are rebindable in MCM under *Hotkeys*.
+- `Pause Time` — **Z** by default; hold **Ctrl+Shift** with it to freeze or
+  unfreeze time. All three time keys are rebindable in MCM under *Hotkeys* and
+  only work while **Time Scale** is on.
 
 ## Known behavior
 
@@ -57,7 +61,8 @@ testing, or pausing the action without touching the console.
   it resume and leave the area normally.
 - Rockets fired by the helicopter keep flying; only the vehicle itself is
   frozen.
-- Time changes follow the game's own clock and reset when the map reloads.
+- Time changes follow the game's own clock and reset when the map reloads;
+  the pause itself resets when the game restarts.
 
 ## Build (from the repo)
 

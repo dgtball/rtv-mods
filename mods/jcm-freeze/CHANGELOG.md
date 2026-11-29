@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.2] - 2026-11-29
+
+### Changed
+- Time Scale no longer stops time; it only enables the time hotkeys.
+- Ctrl+Shift+Pause freezes or unfreezes time without changing Time Scale.
+- The Time Scale guide appears only while the toggle is on, and its duplicate tooltip is gone.
+
 ## [1.4.1] - 2026-11-29
 
 ### Added
