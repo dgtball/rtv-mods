@@ -25,6 +25,18 @@ static func pause_combo(ctrl: bool, shift: bool, alt: bool, meta: bool) -> bool:
 	return ctrl and shift and not alt and not meta
 
 
+static func step_message(amount: int, back: bool) -> String:
+	var count := 1
+	var unit := "hour"
+	if amount == 1000:
+		count = 10
+		unit = "hours"
+	elif amount == 2400:
+		unit = "day"
+	var verb := "rewound" if back else "advanced"
+	return "Time %s %d %s" % [verb, count, unit]
+
+
 static func input_allowed(in_text_field: bool, in_menu: bool, in_settings: bool, echo: bool) -> bool:
 	return not (in_text_field or in_menu or in_settings or echo)
 
@@ -107,6 +119,17 @@ func _on_vehicles_toggled(enabled: bool) -> void:
 
 func _on_time_scale_toggled(enabled: bool) -> void:
 	_time_on = enabled
+
+
+func _announce_time_step(amount: int, back: bool) -> void:
+	var loader = get_node_or_null("/root/Loader")
+	if loader != null and loader.has_method("Message"):
+		loader.call("Message", step_message(amount, back), Color.CYAN)
+	var ui = null
+	if _jcm != null:
+		ui = _jcm.get("jcm_ui_instance")
+	if ui != null and is_instance_valid(ui) and ui.has_method("refresh_time"):
+		ui.call("refresh_time")
 
 
 func _on_simulation_process(_delta) -> void:
@@ -235,6 +258,7 @@ func _input(event: InputEvent) -> void:
 					_jcm.rewind_time(float(amount))
 				else:
 					_jcm.add_time(float(amount))
+				_announce_time_step(amount, back)
 				get_viewport().set_input_as_handled()
 
 
