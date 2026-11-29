@@ -1,5 +1,30 @@
 # Changelog
 
+## [5.7.7] - 2026-11-29
+
+### Changed
+
+- Barbed-wire damage to NPCs now defaults to 3 HP/s and can be set from 1 to 5 HP/s in MCM.
+
+## [5.7.6] - 2026-11-28
+
+### Changed
+
+- Mine and barbed wire settings are now grouped under a single Hazards category in MCM.
+
+## [5.7.5] - 2026-11-28
+
+### Added
+
+- NPCs can now take damage from barbed wire (MCM toggle, on by default).
+
+## [5.7.4] - 2026-11-23
+
+### Fixed
+
+- The Add to Notes button no longer becomes active again after starting delivery or depositing items for a task.
+- Partially deposited task items and task notes no longer get lost after starting a new game in the same session.
+
 ## [5.7.3] - 2026-11-16
 
 ### Fixed
