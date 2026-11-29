@@ -108,7 +108,7 @@ $tests = [ordered]@{
         "res://tests/vostok-toolkit/test_items.gd", "res://tests/vostok-toolkit/test_look.gd",
         "res://tests/vostok-toolkit/test_mines.gd",
         "res://tests/vostok-toolkit/test_notes.gd",
-        "res://tests/vostok-toolkit/test_picker.gd", "res://tests/vostok-toolkit/test_seasons.gd",
+        "res://tests/vostok-toolkit/test_picker.gd", "res://tests/vostok-toolkit/test_razor.gd", "res://tests/vostok-toolkit/test_seasons.gd",
         "res://tests/vostok-toolkit/test_session.gd", "res://tests/vostok-toolkit/test_spawn.gd",
         "res://tests/vostok-toolkit/test_travel.gd")
     "thermal-vtk" = @(
