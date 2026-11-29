@@ -56,6 +56,22 @@ func attach(tree: SceneTree) -> void:
 		_scan_frames_remaining = 12
 		tree.process_frame.connect(_scan_after_frame)
 
+static func trackable(node: Node) -> bool:
+	return node is Panel
+
+static func dedupe(nodes: Array) -> Array:
+	var seen: Dictionary = {}
+	var out: Array = []
+	for node in nodes:
+		if not is_instance_valid(node):
+			continue
+		var id: int = node.get_instance_id()
+		if seen.has(id):
+			continue
+		seen[id] = true
+		out.append(node)
+	return out
+
 func track(node: Node) -> void:
 	if node == null:
 		return
@@ -64,12 +80,13 @@ func track(node: Node) -> void:
 	if node is Panel and not ("slotData" in node):
 		if node.has_signal("ready") and not node.is_connected("ready", Callable(self, "_on_item_ready")):
 			node.ready.connect(Callable(self, "_on_item_ready").bind(node), CONNECT_ONE_SHOT)
-	_pending.append(node)
+	if trackable(node):
+		_pending.append(node)
 
 func _drain_pending() -> void:
 	if _pending.is_empty():
 		return
-	var batch: Array = _pending
+	var batch: Array = dedupe(_pending)
 	_pending = []
 	for node in batch:
 		if is_instance_valid(node):
