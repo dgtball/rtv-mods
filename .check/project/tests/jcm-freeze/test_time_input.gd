@@ -111,9 +111,10 @@ func t_pause_rebind() -> void:
 	var jcm = parts[1]
 	var mcm = parts[2]
 	m._on_time_scale_toggled(true)
+	jcm.enabled[Main.TIME_ID] = true
 	m._input(key_event(KEY_Z, true, true))
 	ck(m._paused, "ctrl+shift+Z pauses time")
-	ck(not jcm.is_enabled(Main.TIME_ID), "pause does not change the Time Scale toggle")
+	ck(jcm.is_enabled(Main.TIME_ID), "pause does not change the Time Scale toggle")
 	m._input(key_event(KEY_Z, true, true))
 	ck(not m._paused, "ctrl+shift+Z unpauses time")
 	m._on_time_scale_toggled(false)
@@ -145,8 +146,9 @@ func t_pause_does_not_change_toggle() -> void:
 	var m: Node = parts[0]
 	var jcm = parts[1]
 	m._on_time_scale_toggled(true)
+	jcm.enabled[Main.TIME_ID] = true
 	m._input(key_event(KEY_Z, true, true))
-	ck(m._paused and not jcm.is_enabled(Main.TIME_ID), "pause stays independent of the JCM toggle")
+	ck(m._paused and jcm.is_enabled(Main.TIME_ID), "pause stays independent of the JCM toggle")
 	drop_main(m)
 
 func t_pause_outlives_gate() -> void:
