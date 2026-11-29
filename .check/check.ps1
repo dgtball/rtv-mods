@@ -141,7 +141,8 @@ $tests = [ordered]@{
     "jcm-freeze" = @(
         "res://tests/jcm-freeze/test_time_keys.gd",
         "res://tests/jcm-freeze/test_mcm_keys.gd",
-        "res://tests/jcm-freeze/test_time_freeze.gd")
+        "res://tests/jcm-freeze/test_time_freeze.gd",
+        "res://tests/jcm-freeze/test_time_input.gd")
 }
 $tests = @($tests.Values | ForEach-Object { $_ })
 

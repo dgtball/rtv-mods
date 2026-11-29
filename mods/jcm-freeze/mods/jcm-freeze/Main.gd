@@ -207,14 +207,31 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey or event is InputEventMouseButton) or not event.pressed:
 		return
-	if not _hotkey_pressed(event, "freezeNpcKey", _mcm.key_freeze_npc):
-		return
-	if get_viewport().gui_get_focus_owner() is LineEdit:
-		return
 	var gd = _jcm.get("gameData")
-	if gd == null or gd.menu or gd.settings:
+	if gd == null:
 		return
-	_jcm.set_enabled(NPC_ID, not _jcm.is_enabled(NPC_ID))
+	if not input_allowed(get_viewport().gui_get_focus_owner() is LineEdit, gd.menu, gd.settings, event.echo):
+		return
+	if _hotkey_pressed(event, "freezeNpcKey", _mcm.key_freeze_npc):
+		_jcm.set_enabled(NPC_ID, not _jcm.is_enabled(NPC_ID))
+		return
+	if event is InputEventKey:
+		var key_ev := event as InputEventKey
+		var back := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_back)
+		var forward := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_forward)
+		var pause := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_pause)
+		if pause and pause_combo(key_ev.ctrl_pressed, key_ev.shift_pressed, key_ev.alt_pressed, key_ev.meta_pressed):
+			_jcm.set_enabled(TIME_ID, not _jcm.is_enabled(TIME_ID))
+			get_viewport().set_input_as_handled()
+			return
+		if back or forward:
+			var amount := step_hhmm(key_ev.shift_pressed, key_ev.ctrl_pressed, key_ev.alt_pressed, key_ev.meta_pressed)
+			if amount > 0:
+				if back:
+					_jcm.rewind_time(float(amount))
+				else:
+					_jcm.add_time(float(amount))
+				get_viewport().set_input_as_handled()
 
 
 func _hotkey_pressed(event: InputEvent, action: String, fallback_keycode: int) -> bool:
