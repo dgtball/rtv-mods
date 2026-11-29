@@ -1,10 +1,5 @@
 # Changelog
 
-## [1.2.7] - 2026-11-29
-
-### Changed
-- Reduced per-frame work when tracking newly created inventory UI elements.
-
 ## [1.2.6] - 2026-11-29
 
 ### Added

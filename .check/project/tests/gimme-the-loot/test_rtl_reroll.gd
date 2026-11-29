@@ -111,23 +111,6 @@ func _init() -> void:
 	iface.hoverItem = null
 	ck(not disp.reroll_hovered(tree), "hover with no slotData is refused")
 
-	# --- frame consumer: only Panels are queued, and only once per drain ---
-	var plain := Node.new()
-	var item_panel := Panel.new()
-	var panel_no_data := Panel.new()
-	ck(not Display.trackable(plain), "plain Node is not queued for display tracking")
-	ck(Display.trackable(item_panel), "item Panel is queued for display tracking")
-	ck(Display.trackable(panel_no_data), "Panel without slotData is still queued for ready painting")
-	var disp2 := Display.new()
-	disp2.track(panel_no_data)
-	ck(disp2._pending.size() == 1, "track() accepts a bare Panel")
-	var dup := Display.dedupe([item_panel, plain, item_panel])
-	ck(dup.size() == 2, "duplicate node is processed once per drain")
-	ck(dup[0] == item_panel and dup[1] == plain, "dedupe keeps original order")
-	plain.free()
-	item_panel.free()
-	panel_no_data.free()
-
 	tree.free()
 
 	print("")
