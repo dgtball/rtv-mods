@@ -3,6 +3,30 @@ extends Node
 const NPC_ID = "jcm-freeze.npc"
 const VEHICLES_ID = "jcm-freeze.vehicles"
 
+static func matches_key(physical: int, logical: int, configured: int) -> bool:
+	return configured > 0 and (physical == configured or logical == configured)
+
+
+static func step_hhmm(shift: bool, ctrl: bool, alt: bool, meta: bool) -> int:
+	if alt or meta:
+		return 0
+	if shift and ctrl:
+		return 0
+	if ctrl:
+		return 2400
+	if shift:
+		return 1000
+	return 100
+
+
+static func pause_combo(ctrl: bool, shift: bool, alt: bool, meta: bool) -> bool:
+	return ctrl and shift and not alt and not meta
+
+
+static func input_allowed(in_text_field: bool, in_menu: bool, in_settings: bool, echo: bool) -> bool:
+	return not (in_text_field or in_menu or in_settings or echo)
+
+
 var _lib = null
 var _jcm = null
 var _mcm = null
