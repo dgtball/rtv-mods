@@ -15,3 +15,4 @@ res://Scripts/AI.gd = _physics_process
 res://Scripts/BTR.gd = _physics_process
 res://Scripts/Helicopter.gd = _physics_process
 res://Scripts/Police.gd = _physics_process
+res://Scripts/Simulation.gd = _process

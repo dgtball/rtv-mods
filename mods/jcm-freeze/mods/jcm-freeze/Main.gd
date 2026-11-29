@@ -2,6 +2,8 @@ extends Node
 
 const NPC_ID = "jcm-freeze.npc"
 const VEHICLES_ID = "jcm-freeze.vehicles"
+const TIME_ID = "jcm-freeze.time"
+const TIME_TAB = "World"
 
 static func matches_key(physical: int, logical: int, configured: int) -> bool:
 	return configured > 0 and (physical == configured or logical == configured)
@@ -32,6 +34,7 @@ var _jcm = null
 var _mcm = null
 var _npc_on := false
 var _vehicles_on := false
+var _time_on := false
 var _bt_audio: Array = []
 var _bt_seen: Dictionary = {}
 var _heli_audio: Array = []
@@ -68,6 +71,8 @@ func _on_lib_ready() -> void:
 	_npc_on = _jcm.is_enabled(NPC_ID)
 	_jcm.register_toggle(VEHICLES_ID, "AI", "Freeze Vehicle", false, _on_vehicles_toggled)
 	_vehicles_on = _jcm.is_enabled(VEHICLES_ID)
+	_jcm.register_toggle(TIME_ID, TIME_TAB, "Time Scale", false, _on_time_scale_toggled)
+	_time_on = _jcm.is_enabled(TIME_ID)
 	_register_hooks()
 	_mcm = get_node_or_null("/root/jcmFreezeMCM")
 
@@ -77,6 +82,7 @@ func _register_hooks() -> void:
 	_try_hook("btr-_physics_process", _on_btr_process)
 	_try_hook("helicopter-_physics_process", _on_heli_process)
 	_try_hook("police-_physics_process", _on_police_process)
+	_try_hook("simulation-_process", _on_simulation_process)
 
 
 func _try_hook(name: String, cb: Callable) -> void:
@@ -95,6 +101,15 @@ func _on_vehicles_toggled(enabled: bool) -> void:
 		_restore_btr()
 		_restore_heli()
 		_restore_police()
+
+
+func _on_time_scale_toggled(enabled: bool) -> void:
+	_time_on = enabled
+
+
+func _on_simulation_process(_delta) -> void:
+	if _time_on:
+		_lib.skip_super()
 
 
 func _on_btr_process(_delta) -> void:
