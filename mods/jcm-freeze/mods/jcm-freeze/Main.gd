@@ -338,11 +338,10 @@ func _find_time_scale_label(root: Node) -> Label:
 
 
 func _time_hint_text() -> String:
-	if _mcm == null:
-		return ""
-	var back := OS.get_keycode_string(int(_mcm.key_time_back))
-	var forward := OS.get_keycode_string(int(_mcm.key_time_forward))
-	var pause := OS.get_keycode_string(int(_mcm.key_pause))
-	var text := "Time controls: " + back + " / " + forward + " = 1 hour; Shift = 10 hours; Ctrl = 1 day.\n"
-	text += "Ctrl+Shift+" + pause + " or the Time Scale toggle freezes time. Keys can be changed in MCM."
+	var text := "Time controls:\n"
+	text += "Back or Forward  - 1 hour\n"
+	text += "Shift + Back or Forward - 10 hours\n"
+	text += "Ctrl + Back or Forward - 1 day\n"
+	text += "Ctrl+Shift + Pause key  - freezes / unfreezes time\n"
+	text += "Keys can be changed in MCM"
 	return text

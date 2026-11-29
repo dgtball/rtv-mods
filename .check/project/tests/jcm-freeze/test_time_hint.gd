@@ -67,12 +67,13 @@ func add_time_scale_row(scroll: Node) -> Array:
 func t_hint_text() -> void:
 	var parts = make_stage()
 	var m = parts[0]
-	var back: String = OS.get_keycode_string(m._mcm.key_time_back)
-	var forward: String = OS.get_keycode_string(m._mcm.key_time_forward)
-	var pause: String = OS.get_keycode_string(m._mcm.key_pause)
-	var expected := "Time controls: " + back + " / " + forward + " = 1 hour; Shift = 10 hours; Ctrl = 1 day.\n"
-	expected += "Ctrl+Shift+" + pause + " or the Time Scale toggle freezes time. Keys can be changed in MCM."
-	ck(m._time_hint_text() == expected, "hint lists all three configured keys")
+	var expected := "Time controls:\n"
+	expected += "Back or Forward  - 1 hour\n"
+	expected += "Shift + Back or Forward - 10 hours\n"
+	expected += "Ctrl + Back or Forward - 1 day\n"
+	expected += "Ctrl+Shift + Pause key  - freezes / unfreezes time\n"
+	expected += "Keys can be changed in MCM"
+	ck(m._time_hint_text() == expected, "hint uses the approved wording")
 	drop_stage(parts)
 
 func t_injection_and_refresh() -> void:
@@ -92,6 +93,6 @@ func t_injection_and_refresh() -> void:
 	ck(scroll.get_child_count() == 2, "rebuild does not duplicate the hint")
 	m._mcm.key_pause = KEY_S
 	m._refresh_time_hint()
-	ck(hint != null and hint.text == m._time_hint_text(), "rebind refreshes hint text")
-	ck(label.tooltip_text == m._time_hint_text(), "rebind refreshes tooltip")
+	ck(hint != null and hint.text == m._time_hint_text(), "refresh keeps approved hint text")
+	ck(label.tooltip_text == m._time_hint_text(), "refresh keeps approved tooltip")
 	drop_stage(parts)
