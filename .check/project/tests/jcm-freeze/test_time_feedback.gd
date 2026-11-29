@@ -6,12 +6,19 @@ class FakeGameData:
 	var menu := false
 	var settings := false
 
+class FakeSimulation extends Node:
+	var day := 5
+	var time := 1200.0
+	var weatherTime := 600.0
+
 class FakeJCM:
 	var gameData = FakeGameData.new()
 	var enabled: Dictionary = {}
 	var add_calls: Array[float] = []
 	var rewind_calls: Array[float] = []
 	var jcm_ui_instance = null
+	var sim = null
+	var loader = null
 
 	func is_enabled(id: String) -> bool:
 		return enabled.get(id, false)
@@ -21,9 +28,34 @@ class FakeJCM:
 
 	func add_time(amount: float) -> void:
 		add_calls.append(amount)
+		if sim == null:
+			return
+		var combined: float = sim.time + amount
+		if combined >= 2400.0:
+			sim.time = combined - 2400.0
+			sim.day += 1
+			sim.weatherTime -= amount
+			if loader != null:
+				loader.UpdateProgression()
+		else:
+			sim.time = combined
+			sim.weatherTime -= amount
 
 	func rewind_time(amount: float) -> void:
 		rewind_calls.append(amount)
+		if sim == null:
+			return
+		var combined: float = sim.time - amount
+		if combined < 0.0:
+			if sim.day > 1:
+				sim.time = combined + 2400.0
+				sim.day -= 1
+				sim.weatherTime += amount
+			else:
+				sim.time = 0.0
+		else:
+			sim.time = combined
+			sim.weatherTime += amount
 
 class FakeMCM:
 	var key_freeze_npc: Key = KEY_KP_4
@@ -34,10 +66,18 @@ class FakeMCM:
 class FakeLoader extends Node:
 	var messages: Array[String] = []
 	var colors: Array[Color] = []
+	var progression_count := 0
+	var sim = null
+	var day_label = null
 
 	func Message(text: String, color: Color) -> void:
 		messages.append(text)
 		colors.append(color)
+
+	func UpdateProgression() -> void:
+		progression_count += 1
+		if sim != null and day_label != null:
+			day_label.text = "%02d" % sim.day
 
 class FakeUI:
 	var refresh_count := 0
@@ -58,6 +98,10 @@ func _init() -> void:
 	await process_frame
 	t_message_text()
 	t_step_feedback()
+	t_rewind_day_refreshes_character_day()
+	t_forward_day_refreshes_once()
+	t_hour_steps_leave_progression_alone()
+	t_rewind_at_day_one_is_safe()
 	t_off_state_is_silent()
 	t_ctrl_shift_time_key_is_silent()
 	t_no_ui_is_safe()
@@ -94,6 +138,45 @@ func drop_stage(parts: Array) -> void:
 	if is_instance_valid(loader) and loader.get_parent() == root:
 		root.remove_child(loader)
 		loader.free()
+
+func make_progression_stage(day: int, time: float) -> Array:
+	var m = Main.new()
+	root.add_child(m)
+	var sim = FakeSimulation.new()
+	sim.name = "Simulation"
+	sim.day = day
+	sim.time = time
+	root.add_child(sim)
+	var loader = FakeLoader.new()
+	loader.name = "Loader"
+	loader.sim = sim
+	var label := Label.new()
+	label.text = "%02d" % sim.day
+	loader.day_label = label
+	root.add_child(loader)
+	var jcm = FakeJCM.new()
+	jcm.sim = sim
+	jcm.loader = loader
+	jcm.jcm_ui_instance = FakeUI.new()
+	var mcm = FakeMCM.new()
+	m._jcm = jcm
+	m._mcm = mcm
+	m._on_time_scale_toggled(true)
+	return [m, jcm, mcm, jcm.jcm_ui_instance, loader, sim, label]
+
+func drop_progression_stage(parts: Array) -> void:
+	var m = parts[0]
+	var loader = parts[4]
+	var sim = parts[5]
+	if is_instance_valid(m):
+		root.remove_child(m)
+		m.free()
+	if is_instance_valid(loader) and loader.get_parent() == root:
+		root.remove_child(loader)
+		loader.free()
+	if is_instance_valid(sim) and sim.get_parent() == root:
+		root.remove_child(sim)
+		sim.free()
 
 func key_event(code: int, ctrl := false, shift := false, alt := false, meta := false) -> InputEventKey:
 	var event := InputEventKey.new()
@@ -133,6 +216,59 @@ func t_step_feedback() -> void:
 	ck(cyan, "toasts use cyan")
 	ck(ui.refresh_count == 3, "JCM time labels refresh after each step")
 	drop_stage(parts)
+
+func t_rewind_day_refreshes_character_day() -> void:
+	var parts = make_progression_stage(5, 100.0)
+	var m: Node = parts[0]
+	var jcm = parts[1]
+	var ui = parts[3]
+	var loader = parts[4]
+	var label = parts[6]
+	m._input(key_event(KEY_COMMA, true))
+	ck(jcm.rewind_calls == [2400.0], "day-back call reaches JCM")
+	ck(jcm.sim.day == 4, "rewind crosses the day boundary")
+	ck(loader.progression_count == 1, "rewind refreshes vanilla progression once")
+	ck(label.text == "04", "Character/Events day label follows a rewound day")
+	ck(ui.refresh_count == 1, "JCM day label still refreshes")
+	drop_progression_stage(parts)
+
+func t_forward_day_refreshes_once() -> void:
+	var parts = make_progression_stage(1, 2300.0)
+	var m: Node = parts[0]
+	var jcm = parts[1]
+	var loader = parts[4]
+	var label = parts[6]
+	m._input(key_event(KEY_PERIOD, true))
+	ck(jcm.add_calls == [2400.0], "day-forward call reaches JCM")
+	ck(jcm.sim.day == 2, "forward crosses the day boundary")
+	ck(loader.progression_count == 1, "forward day refresh stays single")
+	ck(label.text == "02", "Character/Events day label follows a forward day")
+	drop_progression_stage(parts)
+
+func t_hour_steps_leave_progression_alone() -> void:
+	var parts = make_progression_stage(5, 1200.0)
+	var m: Node = parts[0]
+	var jcm = parts[1]
+	var loader = parts[4]
+	var label = parts[6]
+	m._input(key_event(KEY_COMMA))
+	m._input(key_event(KEY_PERIOD))
+	ck(jcm.rewind_calls == [100.0] and jcm.add_calls == [100.0], "hour steps reach JCM")
+	ck(loader.progression_count == 0, "hour steps do not refresh progression")
+	ck(label.text == "05", "hour steps keep the day label")
+	drop_progression_stage(parts)
+
+func t_rewind_at_day_one_is_safe() -> void:
+	var parts = make_progression_stage(1, 100.0)
+	var m: Node = parts[0]
+	var jcm = parts[1]
+	var loader = parts[4]
+	var label = parts[6]
+	m._input(key_event(KEY_COMMA, true))
+	ck(jcm.sim.day == 1, "rewind clamps at day one")
+	ck(loader.progression_count == 0, "clamped rewind skips progression refresh")
+	ck(label.text == "01", "day-one label stays put")
+	drop_progression_stage(parts)
 
 func t_off_state_is_silent() -> void:
 	var parts = make_stage()

@@ -1,7 +1,7 @@
 [mod]
 name="Freeze for JCM"
 id="jcm-freeze"
-version="1.4.2"
+version="1.4.3"
 
 [dependencies]
 required=["juuzoz-jcm", "doinkoink-mcm"]

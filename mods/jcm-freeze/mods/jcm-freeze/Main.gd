@@ -123,10 +123,12 @@ func _on_time_scale_toggled(enabled: bool) -> void:
 	_refresh_time_hint()
 
 
-func _announce_time_step(amount: int, back: bool) -> void:
+func _announce_time_step(amount: int, back: bool, rewind_changed_day: bool = false) -> void:
 	var loader = get_node_or_null("/root/Loader")
 	if loader != null and loader.has_method("Message"):
 		loader.call("Message", step_message(amount, back), Color.CYAN)
+	if rewind_changed_day and loader != null and loader.has_method("UpdateProgression"):
+		loader.call("UpdateProgression")
 	var ui = null
 	if _jcm != null:
 		ui = _jcm.get("jcm_ui_instance")
@@ -256,11 +258,20 @@ func _input(event: InputEvent) -> void:
 		if back or forward:
 			var amount := step_hhmm(key_ev.shift_pressed, key_ev.ctrl_pressed, key_ev.alt_pressed, key_ev.meta_pressed)
 			if amount > 0:
+				var sim = null
+				var day_before := -1
+				if back:
+					sim = get_node_or_null("/root/Simulation")
+					if sim != null:
+						day_before = int(sim.get("day"))
 				if back:
 					_jcm.rewind_time(float(amount))
 				else:
 					_jcm.add_time(float(amount))
-				_announce_time_step(amount, back)
+				var rewound_day := false
+				if back and sim != null:
+					rewound_day = int(sim.get("day")) != day_before
+				_announce_time_step(amount, back, rewound_day)
 				get_viewport().set_input_as_handled()
 
 

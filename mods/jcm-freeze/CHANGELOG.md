@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.3] - 2026-11-29
+
+### Fixed
+- Rewinding a day now updates the day shown on the character screen.
+
 ## [1.4.2] - 2026-11-29
 
 ### Changed
