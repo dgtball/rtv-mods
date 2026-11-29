@@ -29,6 +29,8 @@ const RECOIL_FIELDS := ["horizontalRecoil", "verticalRecoil", "kick"]
 var _lib = null
 var _totals: Dictionary = {}
 var _dirty := true
+var _unbreakable_present: bool = false
+var _unbreakable_dirty: bool = true
 var _vitality_owned := false
 var _noise_owned := false
 var _never_jam_owned := false
@@ -38,6 +40,7 @@ var _never_jam_owned := false
 # it fresh in between.
 func mark_dirty() -> void:
 	_dirty = true
+	_unbreakable_dirty = true
 
 func setup(lib) -> void:
 	if lib == null:
@@ -249,6 +252,7 @@ func on_updatestats_post(update_labels) -> void:
 	if iface == null:
 		return
 	_dirty = false
+	_unbreakable_dirty = true
 	_totals = totals_from_equipment(iface.get("equipment"))
 	_apply_capacity(iface, update_labels)
 	_apply_insulation(iface)
@@ -770,10 +774,33 @@ func on_noise_physics_process_post(_delta) -> void:
 # --- unbreakable -----------------------------------------------------------
 
 # Износ идёт тремя путями, ремонт — четвёртым, поэтому прочность сводится к базе
-# обходом, а не хуками: обход покрывает все четыре.
+# обходом, а не хуками: обход покрывает все четыре. Сам обход нужен только пока
+# надет хоть один unbreakable; признак пересчитывается при смене экипировки.
+static func has_unbreakable(equipment) -> bool:
+	if equipment == null or not (equipment is Object) or not equipment.has_method("get_child_count"):
+		return false
+	for index in equipment.get_child_count():
+		var slot = equipment.get_child(index)
+		if slot == null or not (slot is Node) or slot.get_child_count() == 0:
+			continue
+		var item = slot.get_child(0)
+		if item == null or not ("slotData" in item) or item.slotData == null:
+			continue
+		for a in Store.affix_ref(item.slotData):
+			if a is Dictionary and str(a.get("stat", "")) == "unbreakable":
+				return true
+	return false
+
 func _process(_delta: float) -> void:
+	if not _unbreakable_present and not _unbreakable_dirty:
+		return
 	var iface = _iface()
 	if iface == null:
+		return
+	if _unbreakable_dirty:
+		_unbreakable_present = has_unbreakable(iface.get("equipmentUI"))
+		_unbreakable_dirty = false
+	if not _unbreakable_present:
 		return
 	freeze_equipment(iface.get("equipmentUI"))
 

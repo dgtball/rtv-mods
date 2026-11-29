@@ -388,6 +388,27 @@ func _init() -> void:
 	ck(blocked_now.has("noise"), "unowned noise is blocked")
 	ck(blocked_now.has("never_jam"), "unowned never_jam is blocked")
 
+	# --- frame consumer: unbreakable presence is scanned only when dirty ---
+	var empty_eq := Node.new()
+	ck(not Appl.has_unbreakable(empty_eq), "no unbreakable in empty equipment")
+
+	var ub_slot := _make_slot({
+		"itemData": {"type": "Weapon", "slots": ["Primary"]},
+		"loot_affixes": [{"stat": "unbreakable", "value": 1.0, "unit": "flag"}],
+	})
+	var ub_eq := Node.new()
+	ub_eq.add_child(ub_slot)
+	ck(Appl.has_unbreakable(ub_eq), "weapon unbreakable is found outside clothing totals")
+
+	var ub_appl := Appl.new()
+	ub_appl._unbreakable_present = true
+	ub_appl._unbreakable_dirty = false
+	ub_appl.mark_dirty()
+	ck(ub_appl._dirty and ub_appl._unbreakable_dirty, "mark_dirty marks both totals and presence dirty")
+	ub_appl.free()
+	empty_eq.free()
+	ub_eq.free()
+
 	rig.free()
 	appl.free()
 

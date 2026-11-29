@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.8] - 2026-11-29
+
+### Fixed
+- The unbreakable durability check no longer scans equipped items every frame.
+
 ## [1.2.7] - 2026-11-29
 
 ### Changed
