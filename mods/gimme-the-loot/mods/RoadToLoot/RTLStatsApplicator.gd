@@ -534,7 +534,7 @@ func on_platecheck_pre(_penetration) -> void:
 	for itemData in nested:
 		_stash_apply_protection(itemData)
 
-func on_platecheck_post(_penetration) -> void:
+func on_platecheck_post(_penetration, _result) -> void:
 	var iface = _caller()
 	if iface == null or not iface.has_method("get"):
 		return
@@ -569,7 +569,7 @@ func on_helmetcheck_pre(_penetration) -> void:
 	var itemData = item.slotData.itemData
 	_stash_apply_protection(itemData)
 
-func on_helmetcheck_post(_penetration) -> void:
+func on_helmetcheck_post(_penetration, _result) -> void:
 	var iface = _caller()
 	if iface == null or not iface.has_method("get"):
 		return

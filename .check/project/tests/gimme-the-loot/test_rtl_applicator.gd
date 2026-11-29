@@ -397,6 +397,12 @@ func _init() -> void:
 	ck(blocked_now.has("noise"), "unowned noise is blocked")
 	ck(blocked_now.has("never_jam"), "unowned never_jam is blocked")
 
+	# --- non-void post hooks: callv adds _result, so the callback needs 2 args ---
+	ck(Callable(appl, "on_platecheck_pre").get_argument_count() == 1, "plate pre takes 1 argument")
+	ck(Callable(appl, "on_platecheck_post").get_argument_count() == 2, "plate post takes 1 argument + _result")
+	ck(Callable(appl, "on_helmetcheck_pre").get_argument_count() == 1, "helmet pre takes 1 argument")
+	ck(Callable(appl, "on_helmetcheck_post").get_argument_count() == 2, "helmet post takes 1 argument + _result")
+
 	# --- frame consumer: unbreakable presence is scanned only when dirty ---
 	var empty_eq := Node.new()
 	ck(not Appl.has_unbreakable(empty_eq), "no unbreakable in empty equipment")

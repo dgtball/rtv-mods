@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.10] - 2026-11-29
+
+### Fixed
+- `Protection` on helmets and plate carriers works again: taking a hit no
+  longer leaves the gear's protection value altered.
+
 ## [1.2.9] - 2026-11-29
 
 ### Fixed
