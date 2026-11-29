@@ -120,6 +120,7 @@ func _on_vehicles_toggled(enabled: bool) -> void:
 
 func _on_time_scale_toggled(enabled: bool) -> void:
 	_time_on = enabled
+	_refresh_time_hint()
 
 
 func _announce_time_step(amount: int, back: bool) -> void:
@@ -289,7 +290,6 @@ func _on_jcm_child_entered(node: Node) -> void:
 	if scroll == null:
 		return
 	var text := _time_hint_text()
-	label.tooltip_text = text
 	if scroll.get_node_or_null("JCMFreezeTimeHint") != null:
 		return
 	var hint := Label.new()
@@ -298,7 +298,7 @@ func _on_jcm_child_entered(node: Node) -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate = Color(0.8, 0.8, 0.8)
 	hint.mouse_filter = Control.MOUSE_FILTER_PASS
-	hint.tooltip_text = text
+	hint.visible = _time_on
 	scroll.add_child(hint)
 	scroll.move_child(hint, node.get_index() + 1)
 
@@ -311,11 +311,7 @@ func _refresh_time_hint() -> void:
 	var hint = scroll.get_node_or_null("JCMFreezeTimeHint")
 	if hint != null:
 		hint.text = text
-		hint.tooltip_text = text
-	for child in scroll.get_children():
-		var label := _find_time_scale_label(child)
-		if label != null:
-			label.tooltip_text = text
+		hint.visible = _time_on
 
 
 func _jcm_scroll_list() -> Node:

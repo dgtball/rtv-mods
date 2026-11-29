@@ -26,6 +26,7 @@ func _init() -> void:
 	await process_frame
 	t_hint_text()
 	t_injection_and_refresh()
+	t_visibility_follows_gate()
 	print("")
 	if fails == 0:
 		print("Freeze time hint tests passed")
@@ -48,6 +49,7 @@ func make_stage() -> Array:
 	var m = Main.new()
 	root.add_child(m)
 	m._mcm = FakeMCM.new()
+	m._on_time_scale_toggled(true)
 	return [m, jcm, scroll]
 
 func drop_stage(parts: Array) -> void:
@@ -88,11 +90,34 @@ func t_injection_and_refresh() -> void:
 	ck(hint != null, "hint label inserted")
 	ck(hint != null and hint.get_index() == row.get_index() + 1, "hint follows Time Scale row")
 	ck(hint != null and hint.text == m._time_hint_text(), "hint shows current bindings")
-	ck(label.tooltip_text == m._time_hint_text(), "toggle row gets the same hint as tooltip")
+	ck(label.tooltip_text == "", "Time Scale row has no tooltip")
+	ck(hint != null and hint.tooltip_text == "", "guide has no tooltip")
+	ck(hint != null and hint.visible, "guide visible while Time Scale is on")
+	m._on_time_scale_toggled(false)
+	ck(hint != null and not hint.visible, "guide hidden while Time Scale is off")
+	m._on_time_scale_toggled(true)
+	ck(hint != null and hint.visible, "guide visible again when Time Scale is on")
 	m._on_jcm_child_entered(row)
 	ck(scroll.get_child_count() == 2, "rebuild does not duplicate the hint")
 	m._mcm.key_pause = KEY_S
 	m._refresh_time_hint()
 	ck(hint != null and hint.text == m._time_hint_text(), "refresh keeps approved hint text")
-	ck(label.tooltip_text == m._time_hint_text(), "refresh keeps approved tooltip")
+	ck(label.tooltip_text == "", "refresh keeps row tooltip empty")
+	ck(hint != null and hint.tooltip_text == "", "refresh keeps guide tooltip empty")
+	drop_stage(parts)
+
+func t_visibility_follows_gate() -> void:
+	var parts = make_stage()
+	var m: Node = parts[0]
+	var scroll: Node = parts[2]
+	m._on_time_scale_toggled(false)
+	m._process(0.016)
+	var row_parts = add_time_scale_row(scroll)
+	var row: Node = row_parts[0]
+	var hint = scroll.get_node_or_null("JCMFreezeTimeHint")
+	ck(hint != null and not hint.visible, "guide inserted hidden while gate is off")
+	m._on_time_scale_toggled(true)
+	ck(hint != null and hint.visible, "guide shown when gate turns on")
+	m._on_jcm_child_entered(row)
+	ck(scroll.get_child_count() == 2, "gate change does not duplicate the guide")
 	drop_stage(parts)
