@@ -71,6 +71,8 @@ func setup(lib) -> void:
 	_lib.hook("nvg-consumption-post", Callable(self, "on_consumption_post"), 1000)
 	_lib.hook("interface-casetteconsumption-pre", Callable(self, "on_consumption_pre"), 1000)
 	_lib.hook("interface-casetteconsumption-post", Callable(self, "on_consumption_post"), 1000)
+	_lib.hook("damage-_physics_process-post", Callable(self, "on_damage_physics_process_post"), 1000)
+	_lib.hook("noise-_physics_process-post", Callable(self, "on_noise_physics_process_post"), 1000)
 	_never_jam_owned = (_lib.hook("weaponrig-malfunction", Callable(self, "_hook_weaponrig_malfunction"), -999) != -1)
 
 # Статы, чей replace-хук не достался RTL: метод уже занят другим модом, и ролл
@@ -194,7 +196,7 @@ func on_mental_pre(_delta) -> void:
 	_capture(_game_data(_caller()), META_MENTAL, "mental")
 
 func on_mental_post(_delta) -> void:
-	_apply_tick(META_MENTAL, "mental", "sanity_drain")
+	_apply_tick(META_MENTAL, "mental", "mental_drain")
 
 func _apply_tick(meta_key: String, field: String, stat: String) -> void:
 	var data = _game_data(_caller())
@@ -728,6 +730,43 @@ func _hook_weaponrig_malfunction() -> bool:
 		slot_data.state = ""
 	return false
 
+func on_damage_physics_process_post(_delta) -> void:
+	var instance = _caller()
+	if instance == null or not is_instance_valid(instance):
+		return
+	var gd = instance.get("gameData")
+	if gd == null:
+		return
+	if not bool(gd.get("impact")) and not bool(gd.get("damage")):
+		return
+	var totals := _ensure_totals()
+	var factor := Stats.reduction_factor(totals, "hit_damping")
+	if factor >= 0.999:
+		return
+	instance.rotation.x *= factor
+	instance.rotation.y *= factor
+	instance.rotation.z *= factor
+
+func on_noise_physics_process_post(_delta) -> void:
+	var instance = _caller()
+	if instance == null or not is_instance_valid(instance):
+		return
+	var gd = instance.get("gameData")
+	if gd == null:
+		return
+	if not bool(gd.get("isAiming")) or bool(gd.get("isFiring")):
+		return
+	var rig = _active_weapon_rig()
+	if rig == null or not ("slotData" in rig) or rig.slotData == null:
+		return
+	var totals := Stats.weapon_totals(rig.slotData)
+	var factor := Stats.reduction_factor(totals, "aim_wobble")
+	if factor >= 0.999:
+		return
+	instance.rotation.x *= factor
+	instance.rotation.y *= factor
+	instance.rotation.z *= factor
+
 # --- unbreakable -----------------------------------------------------------
 
 # Износ идёт тремя путями, ремонт — четвёртым, поэтому прочность сводится к базе
@@ -777,6 +816,24 @@ func _caller() -> Variant:
 	if _lib == null or not ("_caller" in _lib):
 		return null
 	return _lib._caller
+
+func _active_weapon_rig():
+	var iface = _iface()
+	if iface == null:
+		return null
+	for key in ["weaponRig", "activeWeapon", "weapon_rig", "active_weapon"]:
+		if key in iface:
+			var rig = iface.get(key)
+			if rig != null and is_instance_valid(rig):
+				return rig
+	var tree = get_tree()
+	if tree == null:
+		return null
+	for rig in tree.get_nodes_in_group("WeaponRig"):
+		if rig != null and is_instance_valid(rig) and rig.is_inside_tree():
+			if rig.get("slotData") != null:
+				return rig
+	return null
 
 func _health(instance) -> float:
 	var data = _game_data(instance)

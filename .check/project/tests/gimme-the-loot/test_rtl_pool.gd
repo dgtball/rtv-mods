@@ -25,11 +25,11 @@ func _init() -> void:
 	ck(not Pool.affix_ids("clothing").has("condition"), "clothing: condition removed")
 	ck(Pool.entry("weapon", "condition").is_empty(), "weapon: no condition entry")
 	ck(Pool.entry("clothing", "condition").is_empty(), "clothing: no condition entry")
-	ck(Pool.POOL.size() == 22, "POOL: 22 entries")
+	ck(Pool.POOL.size() == 24, "POOL: 24 entries")
 
 	# --- релизный гейт: 7 оружейных, 15 одежды, 3 гаджетных ---
-	ck(Pool.entries("weapon").size() == 7, "weapon pool: 7 entries")
-	ck(Pool.entries("clothing").size() == 15, "clothing pool: 15 entries")
+	ck(Pool.entries("weapon").size() == 8, "weapon pool: 8 entries")
+	ck(Pool.entries("clothing").size() == 16, "clothing pool: 16 entries")
 	ck(Pool.entries("gadget").size() == 3, "gadget pool: 3 entries")
 
 	# --- статы, снятые в 0.3.0 ---
@@ -43,7 +43,7 @@ func _init() -> void:
 	ck(Pool.affix_ids("clothing").has("unbreakable"), "clothing: unbreakable")
 	ck(Pool.affix_ids("gadget").has("battery_save"), "gadget: battery_save")
 	ck(Pool.affix_ids("gadget").has("extra_loot"), "gadget: extra_loot")
-	ck(Pool.affix_ids("gadget").has("sanity_drain"), "gadget: sanity_drain")
+	ck(Pool.affix_ids("gadget").has("mental_drain"), "gadget: mental_drain")
 	ck(not Pool.affix_ids("gadget").has("never_jam"), "gadget: no never_jam")
 	ck(Pool.entry("clothing", "unbreakable") == Pool.entry("weapon", "unbreakable"),
 		"unbreakable is one shared entry")
@@ -57,6 +57,9 @@ func _init() -> void:
 	ck_range("weapon", "recoil", 1, "[1, 5]")
 	ck_range("weapon", "recoil", 2, "[6, 10]")
 	ck_range("weapon", "recoil", 3, "[10, 20]")
+	ck_range("weapon", "aim_wobble", 1, "[1, 5]")
+	ck_range("weapon", "aim_wobble", 2, "[6, 10]")
+	ck_range("weapon", "aim_wobble", 3, "[10, 20]")
 	ck_range("weapon", "wear", 1, "[5, 10]")
 	ck_range("weapon", "wear", 2, "[10, 15]")
 	ck_range("weapon", "wear", 3, "[20, 50]")
@@ -88,9 +91,9 @@ func _init() -> void:
 	ck_range("clothing", "hunger_drain", 1, "[1, 5]")
 	ck_range("clothing", "hunger_drain", 2, "[5, 10]")
 	ck_range("clothing", "hunger_drain", 3, "[15, 25]")
-	ck_range("clothing", "sanity_drain", 1, "[1, 5]")
-	ck_range("clothing", "sanity_drain", 2, "[5, 10]")
-	ck_range("clothing", "sanity_drain", 3, "[15, 25]")
+	ck_range("clothing", "mental_drain", 1, "[1, 5]")
+	ck_range("clothing", "mental_drain", 2, "[5, 10]")
+	ck_range("clothing", "mental_drain", 3, "[15, 25]")
 	ck_range("clothing", "noise", 1, "[1, 5]")
 	ck_range("clothing", "noise", 2, "[5, 10]")
 	ck_range("clothing", "noise", 3, "[15, 25]")
@@ -100,6 +103,9 @@ func _init() -> void:
 	ck_range("clothing", "extra_loot", 1, "[1, 1]")
 	ck_range("clothing", "extra_loot", 2, "[2, 3]")
 	ck_range("clothing", "extra_loot", 3, "[5, 10]")
+	ck_range("clothing", "hit_damping", 1, "[1, 5]")
+	ck_range("clothing", "hit_damping", 2, "[6, 10]")
+	ck_range("clothing", "hit_damping", 3, "[10, 20]")
 
 	# статы, которых матрица не касается, остаются прежними
 	ck_range("gadget", "battery_save", 1, "[5, 10]")
@@ -133,6 +139,11 @@ func _init() -> void:
 	ck(str(fr.get("unit", "")) == "flag", "frost_resistant unit flag")
 	ck(Pool.entry("weapon", "frost_resistant").is_empty(), "frost_resistant not on weapons")
 	ck(Pool.entry("gadget", "frost_resistant").is_empty(), "frost_resistant not on gadgets")
+	ck(Pool.affix_ids("weapon").has("aim_wobble"), "weapon: aim_wobble")
+	ck(Pool.affix_ids("clothing").has("hit_damping"), "clothing: hit_damping")
+	ck(Pool.entry("weapon", "hit_damping").is_empty(), "hit_damping not on weapons")
+	ck(Pool.entry("clothing", "aim_wobble").is_empty(), "aim_wobble not on clothing")
+	ck(str(Pool.entry("clothing", "hit_damping").get("needs", "")) == "hit_damping", "hit_damping needs hit_damping")
 
 	# --- MERGED: только те, у кого есть ванильная строка ---
 	var merge_keys: Array = Pool.MERGED.keys()

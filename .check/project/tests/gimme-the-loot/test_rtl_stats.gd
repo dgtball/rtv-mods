@@ -143,7 +143,7 @@ func _init() -> void:
 	ck(abs(Stats.capacity_bonus({"capacity": -5.0})) < 0.001, "capacity still floors at 0")
 
 	# --- новые статы в белом списке ---
-	for st in ["never_jam", "unbreakable", "battery_save"]:
+	for st in ["never_jam", "unbreakable", "battery_save", "hit_damping", "aim_wobble", "mental_drain"]:
 		ck(Stats.KNOWN_STATS.has(st), st + " is a known stat")
 	ck(Stats.PER_SLOT_STATS == ["battery_save"], "battery_save is per-slot")
 
@@ -190,8 +190,14 @@ func _init() -> void:
 	})
 	var gt: Dictionary = Stats.clothing_totals(g1)
 	ck(absf(float(gt.get("extra_loot", 0.0)) - 0.03) < 0.001, "gadget extra_loot is summed")
-	ck(absf(float(gt.get("sanity_drain", 0.0)) - 0.05) < 0.001, "gadget sanity_drain is summed")
+	ck(absf(float(gt.get("mental_drain", 0.0)) - 0.05) < 0.001, "gadget mental_drain is summed from legacy sanity_drain")
 	ck(not gt.has("battery_save"), "battery_save never enters the shared totals")
+
+	# --- mental_drain: alias sanity_drain ---
+	var md := Stats.weapon_totals({"loot_affixes": [{"stat": "aim_wobble", "value": 0.1, "unit": "pct"}]})
+	ck(absf(float(md.get("aim_wobble", 0.0)) - 0.1) < 0.001, "weapon_totals reads aim_wobble")
+	var hd := Stats.clothing_totals([{"slot_name":"Helmet","item_data":{"type":"Helmet"},"slot_data":{"loot_affixes":[{"stat":"hit_damping","value":0.2,"unit":"pct"}]}}])
+	ck(absf(float(hd.get("hit_damping", 0.0)) - 0.2) < 0.001, "clothing_totals reads hit_damping")
 
 	print("")
 	if fails > 0:

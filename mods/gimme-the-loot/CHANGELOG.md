@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.6] - 2026-11-29
+
+### Added
+- `Hit Damping` affix for helmets and rigs: reduces the camera shake you take
+  from hits. Only newly found gear can roll it.
+- `Aim Wobble` affix for weapons: reduces aim wobble while aiming. Only newly
+  found weapons can roll it.
+
+### Changed
+- `Sanity Drain` has been renamed to `Mental Drain`.
+- `Mental Drain` can now roll on the cassette player, in addition to clothing,
+  the watch and the map.
+- Existing items with the old `Sanity Drain` affix keep working.
+
 ## [1.2.5] - 2026-11-28
 
 ### Fixed

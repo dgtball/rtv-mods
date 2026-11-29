@@ -1,10 +1,10 @@
 extends RefCounted
 
 const KNOWN_STATS := ["regen", "low_hp_regen", "capacity", "stamina_drain",
-	"insulation", "thirst_drain", "hunger_drain", "sanity_drain",
-	"damage", "recoil", "fire_rate", "low_hp_damage", "sprint", "noise",
+	"insulation", "thirst_drain", "hunger_drain", "mental_drain",
+	"damage", "recoil", "aim_wobble", "fire_rate", "low_hp_damage", "sprint", "noise",
 	"protection", "extra_loot", "wear", "max_hp", "ammo_save",
-	"never_jam", "unbreakable", "battery_save", "frost_resistant"]
+	"never_jam", "unbreakable", "battery_save", "frost_resistant", "hit_damping"]
 
 # Читается с самого гаджета, а не из общих тоталов: три легендарных гаджета
 # сложились бы в нулевой расход батарейки.
@@ -16,6 +16,9 @@ const MAX_HEALTH := 100.0
 
 # «Меньше — лучше»: 0.12 значит x0.88. Балансного капа нет: остаётся только
 # нижняя граница множителя, чтобы легаси-значение не ушло в минус.
+static func _stat_key(stat: String) -> String:
+	return "mental_drain" if stat == "sanity_drain" else stat
+
 static func reduction_factor(totals: Dictionary, stat: String) -> float:
 	var t := float(totals.get(stat, 0.0))
 	return clampf(1.0 - t, 0.0, 1.0)
@@ -45,7 +48,7 @@ static func clothing_totals(slots: Array) -> Dictionary:
 		var slot_data: Dictionary = slot.get("slot_data", {})
 		var affixes: Array = slot_data.get("loot_affixes", []) if slot_data else []
 		for affix in affixes:
-			var stat: String = str(affix.get("stat", ""))
+			var stat: String = _stat_key(str(affix.get("stat", "")))
 			if PER_SLOT_STATS.has(stat):
 				continue
 			if not (stat in KNOWN_STATS):
@@ -63,7 +66,7 @@ static func weapon_totals(slot_data) -> Dictionary:
 	if slot_data == null:
 		return result
 	for affix in slot_data.get("loot_affixes", []):
-		var stat: String = str(affix.get("stat", ""))
+		var stat: String = _stat_key(str(affix.get("stat", "")))
 		if not (stat in KNOWN_STATS):
 			continue
 		var affix_val: float = float(affix.get("value", 0.0))

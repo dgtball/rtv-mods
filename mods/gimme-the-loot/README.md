@@ -1,6 +1,6 @@
 # **Gimme the Loot**
 
-**Version:** 1.2.5  
+**Version:** 1.2.6  
 **Mod ID:** `gimme-the-loot`  
 **Author:** CaptiveAI
 
@@ -17,8 +17,9 @@ you find in Road to Vostok (containers, corpses, ground-spawned loot).
 - **Legendary** — gold border, 3-5 affixes
 
 Affixes are **real** (not cosmetic), e.g. carry capacity, insulation, sprint
-speed, stamina/hunger/thirst/sanity drains, regen, damage, recoil, fire rate,
-never jam, unbreakable gear, frost resistance and slower battery drain.
+speed, stamina/hunger/thirst/mental drains, regen, damage, recoil, aim wobble,
+fire rate, never jam, unbreakable gear, frost resistance, hit damping and
+slower battery drain.
 
 ## Installation
 
@@ -66,7 +67,9 @@ Notes:
 - There are no balance caps any more: stacking several Legendary pieces can
   push a value all the way to its natural limit (a drain to 0, a chance to 100%).
 - Noise is floored at ~4 m.
-- `Extra Loot` and `Sanity Drain` also roll on the watch and the map.
+- `Extra Loot` and `Mental Drain` also roll on the watch, the map and the cassette player.
+- `Hit Damping` only rolls on helmets and rigs.
+- `Aim Wobble` only rolls on weapons.
 - `Never Jam` needs a working weapon: at 0% condition it still jams.
 - `Unbreakable` holds condition at the value the item was found with; a repair
   raises that value.

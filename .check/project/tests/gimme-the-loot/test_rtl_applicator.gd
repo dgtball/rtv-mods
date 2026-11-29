@@ -250,7 +250,7 @@ func _init() -> void:
 	}))
 	var gear_totals: Dictionary = Appl.totals_from_equipment(gear)
 	ck(absf(float(gear_totals.get("extra_loot", 0.0)) - 0.03) < 0.001, "gadget extra_loot is counted")
-	ck(absf(float(gear_totals.get("sanity_drain", 0.0)) - 0.05) < 0.001, "gadget sanity_drain is counted")
+	ck(absf(float(gear_totals.get("mental_drain", 0.0)) - 0.05) < 0.001, "gadget mental_drain is counted from legacy sanity_drain")
 	ck(not gear_totals.has("battery_save"), "battery_save stays out of the totals")
 	gear.free()
 

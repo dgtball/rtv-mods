@@ -9,6 +9,9 @@ const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 # Статы, которые не показываются в тултипе вовсе (§D2 спеки).
 const HIDDEN := ["condition"]
 
+static func _stat_key(stat: String) -> String:
+	return "mental_drain" if stat == "sanity_drain" else stat
+
 # affix stat -> сумма значений. Два ролла одного стата (легаси-сейв,
 # ручная правка) складываются, а не перезаписываются.
 static func totals(affixes: Array) -> Dictionary:
@@ -16,7 +19,7 @@ static func totals(affixes: Array) -> Dictionary:
 	for a in affixes:
 		if not (a is Dictionary):
 			continue
-		var stat: String = str(a.get("stat", ""))
+		var stat: String = _stat_key(str(a.get("stat", "")))
 		if stat == "":
 			continue
 		out[stat] = float(out.get(stat, 0.0)) + float(a.get("value", 0.0))

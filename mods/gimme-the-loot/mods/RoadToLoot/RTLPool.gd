@@ -13,6 +13,8 @@ const POOL: Array = [
 		"ranges": {1: [1, 5], 2: [6, 10], 3: [10, 20]}, "release": 2},
 	{"stat": "recoil", "category": "weapon", "unit": "pct", "weight": 1.0,
 		"ranges": {1: [1, 5], 2: [6, 10], 3: [10, 20]}, "release": 2},
+	{"stat": "aim_wobble", "category": "weapon", "unit": "pct", "weight": 0.8,
+		"ranges": {1: [1, 5], 2: [6, 10], 3: [10, 20]}, "release": 4},
 	{"stat": "wear", "category": "weapon", "unit": "pct", "weight": 0.6,
 		"ranges": {1: [5, 10], 2: [10, 15], 3: [20, 50]}, "release": 2},
 	{"stat": "low_hp_damage", "category": "weapon", "unit": "pct", "weight": 0.7,
@@ -40,9 +42,9 @@ const POOL: Array = [
 		"ranges": {1: [1, 5], 2: [5, 10], 3: [15, 25]}, "release": 1},
 	{"stat": "hunger_drain", "category": "clothing", "unit": "pct", "weight": 0.7,
 		"ranges": {1: [1, 5], 2: [5, 10], 3: [15, 25]}, "release": 1},
-	{"stat": "sanity_drain", "category": "clothing", "unit": "pct", "weight": 0.5,
+	{"stat": "mental_drain", "category": "clothing", "unit": "pct", "weight": 0.5,
 		"ranges": {1: [1, 5], 2: [5, 10], 3: [15, 25]}, "release": 1,
-		"categories": ["clothing", "gadget"], "needs": "comfort"},
+		"categories": ["clothing", "gadget"], "needs": "mental"},
 
 	# clothing, release=2 (0.4.0)
 	{"stat": "noise", "category": "clothing", "unit": "pct", "weight": 0.7,
@@ -60,6 +62,8 @@ const POOL: Array = [
 	# clothing, release=4 (1.2.2)
 	{"stat": "frost_resistant", "category": "clothing", "unit": "flag", "weight": 0.25,
 		"ranges": {3: [1, 1]}, "release": 4},
+	{"stat": "hit_damping", "category": "clothing", "unit": "pct", "weight": 0.6,
+		"ranges": {1: [1, 5], 2: [6, 10], 3: [10, 20]}, "release": 4, "needs": "hit_damping"},
 
 	# gadget, release=3 (1.2.0)
 	{"stat": "battery_save", "category": "gadget", "unit": "pct", "weight": 0.8,
@@ -82,10 +86,10 @@ const MERGED_BASE := {
 # ROW_ORDER: порядок собственных строк тултипа. Слитые статы сюда не входят.
 # Порядок фиксирован, чтобы список не переставлялся от предмета к предмету.
 const ROW_ORDER := [
-	"recoil", "low_hp_damage", "wear", "ammo_save", "never_jam", "unbreakable",
+	"recoil", "aim_wobble", "low_hp_damage", "wear", "ammo_save", "never_jam", "unbreakable",
 	"regen", "low_hp_regen",
-	"stamina_drain", "thirst_drain", "hunger_drain", "sanity_drain",
-	"noise", "sprint", "extra_loot", "max_hp", "frost_resistant", "battery_save",
+	"stamina_drain", "thirst_drain", "hunger_drain", "mental_drain",
+	"noise", "sprint", "extra_loot", "max_hp", "frost_resistant", "hit_damping", "battery_save",
 ]
 
 # ACTIVE_RELEASE: активный релиз пула. 4 = 1.2.2: статы релизов 1-4.

@@ -79,8 +79,31 @@ static func _needs_ok(need: String, item_data) -> bool:
 	if need == "battery":
 		return Category.gadget_kind(item_data) == "battery"
 	if need == "comfort":
-		# одежда использует те же extra_loot/sanity_drain, что и часы с картой
-		return Category.of_item(item_data) == Category.CLOTHING or Category.gadget_kind(item_data) == "comfort"
+		return Category.gadget_kind(item_data) == "comfort"
+	if need == "mental":
+		var cat := Category.of_item(item_data)
+		if cat == Category.CLOTHING:
+			return true
+		if Category.gadget_kind(item_data) == "comfort":
+			return true
+		# Cassette player lives in the Player gadget slot.
+		if item_data != null:
+			var slots = item_data.get("slots")
+			if slots is Array:
+				for sl in slots:
+					if str(sl).strip_edges() == "Player":
+						return true
+		return false
+	if need == "hit_damping":
+		if Category.of_item(item_data) != Category.CLOTHING:
+			return false
+		var t: String = ""
+		if item_data != null:
+			var raw = item_data.get("type")
+			if raw != null:
+				t = str(raw).strip_edges()
+		return t == "Helmet" or t == "Rig"
+
 	if need == "durable":
 		return Category.is_durable(item_data)
 	if item_data == null:

@@ -11,7 +11,7 @@ const GADGET_BATTERY_SLOTS := ["Light", "NVG", "Player"]
 const GADGET_COMFORT_SLOTS := ["Time", "Map"]
 const NON_WEAPON_TYPES := ["Fishing", "Instrument"]
 const KNIFE_TYPE := "Knife"
-const KNIFE_BLOCKED := ["recoil", "fire_rate", "wear", "unbreakable"]
+const KNIFE_BLOCKED := ["recoil", "aim_wobble", "fire_rate", "wear", "unbreakable"]
 
 static func _field_str(itemData, field: String) -> String:
 	if itemData == null:
