@@ -226,10 +226,11 @@ func on_health_post(delta) -> void:
 		return
 	data.set("health", minf(1000.0, float(data.get("health")) + rate * float(delta)))
 
-# frost-resistant: while worn, keep the character above freezing so the
-# vanilla Temperature() never raises frostbite in the first place. Runs before
-# Temperature in Character._physics_process; also clears an already-active
-# frostbite when the item was equipped after the player started freezing.
+# frost-resistant: while worn, keep the character at full warmth so the
+# vanilla Temperature() cannot drain it back below freezing between frames.
+# Runs before Temperature in Character._physics_process; also clears an
+# already-active frostbite when the item was equipped after the player started
+# freezing. A floor of 1.0 was not enough: the winter tick drained it in ~6 s.
 func on_physics_process_pre(_delta) -> void:
 	var totals := _ensure_totals()
 	if float(totals.get("frost_resistant", 0.0)) <= 0.0:
@@ -240,8 +241,8 @@ func on_physics_process_pre(_delta) -> void:
 	var data = _game_data(character)
 	if data == null:
 		return
-	if float(data.get("temperature")) <= 0.0:
-		data.set("temperature", 1.0)
+	if float(data.get("temperature")) < 100.0:
+		data.set("temperature", 100.0)
 	if bool(data.get("frostbite")):
 		data.set("frostbite", false)
 

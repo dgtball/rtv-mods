@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.9] - 2026-11-29
+
+### Fixed
+- `Frost Resistant` now keeps warmth at full during winter instead of letting
+  it fall back to freezing between frames.
+
 ## [1.2.8] - 2026-11-29
 
 ### Fixed

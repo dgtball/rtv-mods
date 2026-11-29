@@ -360,12 +360,21 @@ func _init() -> void:
 	fr_char.gameData = fr_data
 	fr_lib._caller = fr_char
 
-	# аффикс надет: держим температуру выше нуля и сбрасываем флаг
+	# аффикс надет: держим температуру на максимуме и сбрасываем флаг
 	fr_appl._totals = {"frost_resistant": 1.0}
 	fr_appl._dirty = false
 	fr_appl.on_physics_process_pre(0.016)
-	ck(fr_data.temperature > 0.0, "frost_resistant lifts subzero temperature above 0: " + str(fr_data.temperature))
+	ck(absf(float(fr_data.temperature) - 100.0) < 0.001, "frost_resistant holds temperature at 100: " + str(fr_data.temperature))
 	ck(not fr_data.frostbite, "frost_resistant clears an active frostbite")
+
+	# ванильный зимний тик на улице: 6 с холода не должны сбить температуру к нулю
+	for i in range(400):
+		fr_appl.on_physics_process_pre(0.016)
+		fr_data.set("temperature", float(fr_data.get("temperature")) - (0.016 / 5.0) * 1.0)
+		if float(fr_data.get("temperature")) <= 0.0:
+			fr_data.set("frostbite", true)
+	ck(float(fr_data.temperature) > 90.0, "frost_resistant survives winter drain: " + str(fr_data.temperature))
+	ck(not fr_data.frostbite, "frost_resistant keeps frostbite off through winter")
 
 	# аффикс снят: ванильная температура и флаг не трогаются
 	fr_data.temperature = -5.0
