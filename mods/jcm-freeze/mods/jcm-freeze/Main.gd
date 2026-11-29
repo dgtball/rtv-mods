@@ -217,6 +217,8 @@ func _input(event: InputEvent) -> void:
 	if _hotkey_pressed(event, "freezeNpcKey", _mcm.key_freeze_npc):
 		_jcm.set_enabled(NPC_ID, not _jcm.is_enabled(NPC_ID))
 		return
+	if not _time_on:
+		return
 	if event is InputEventKey:
 		var key_ev := event as InputEventKey
 		var back := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_back)

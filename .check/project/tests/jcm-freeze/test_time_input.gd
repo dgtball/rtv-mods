@@ -44,6 +44,7 @@ func _init() -> void:
 	t_time_steps()
 	t_pause_rebind()
 	t_shared_guard()
+	t_time_scale_gate()
 	t_npc_hotkey()
 	print("")
 	if fails == 0:
@@ -82,6 +83,7 @@ func t_time_steps() -> void:
 	var parts = make_main()
 	var m: Node = parts[0]
 	var jcm = parts[1]
+	m._on_time_scale_toggled(true)
 	m._input(key_event(KEY_COMMA))
 	ck(jcm.rewind_calls == [100.0], "comma rewinds one hour")
 	m._input(key_event(KEY_PERIOD, false, true))
@@ -97,23 +99,29 @@ func t_pause_rebind() -> void:
 	var m: Node = parts[0]
 	var jcm = parts[1]
 	var mcm = parts[2]
+	m._on_time_scale_toggled(true)
+	jcm.enabled[Main.TIME_ID] = true
 	m._input(key_event(KEY_Z, true, true))
-	ck(jcm.is_enabled(Main.TIME_ID), "ctrl+shift+Z freezes time")
+	ck(not jcm.is_enabled(Main.TIME_ID), "ctrl+shift+Z turns Time Scale off")
+	m._on_time_scale_toggled(false)
 	m._input(key_event(KEY_Z, true, true))
-	ck(not jcm.is_enabled(Main.TIME_ID), "second press unfreezes time")
+	ck(not jcm.is_enabled(Main.TIME_ID), "pause bind is ignored while off")
+	jcm.enabled[Main.TIME_ID] = true
+	m._on_time_scale_toggled(true)
 	m._input(key_event(KEY_Z))
-	ck(not jcm.is_enabled(Main.TIME_ID), "bare pause key does nothing")
+	ck(jcm.is_enabled(Main.TIME_ID), "bare pause key does nothing")
 	mcm.key_pause = KEY_S
 	m._input(key_event(KEY_Z, true, true))
-	ck(not jcm.is_enabled(Main.TIME_ID), "old pause key is ignored")
+	ck(jcm.is_enabled(Main.TIME_ID), "old pause key is ignored")
 	m._input(key_event(KEY_S, true, true))
-	ck(jcm.is_enabled(Main.TIME_ID), "ctrl+shift+S freezes after rebind")
+	ck(not jcm.is_enabled(Main.TIME_ID), "ctrl+shift+S unfreezes after rebind")
 	drop_main(m)
 
 func t_shared_guard() -> void:
 	var parts = make_main()
 	var m: Node = parts[0]
 	var jcm = parts[1]
+	m._on_time_scale_toggled(true)
 	jcm.gameData.menu = true
 	m._input(key_event(KEY_COMMA))
 	ck(jcm.rewind_calls.is_empty(), "menu blocks time keys")
@@ -124,6 +132,24 @@ func t_shared_guard() -> void:
 	jcm.gameData.settings = false
 	m._input(key_event(KEY_COMMA, false, false, false, false, true))
 	ck(jcm.rewind_calls.is_empty(), "echo blocks time keys")
+	drop_main(m)
+
+func t_time_scale_gate() -> void:
+	var parts = make_main()
+	var m: Node = parts[0]
+	var jcm = parts[1]
+	m._on_time_scale_toggled(false)
+	m._input(key_event(KEY_COMMA))
+	m._input(key_event(KEY_PERIOD, true))
+	m._input(key_event(KEY_Z, true, true))
+	ck(jcm.rewind_calls.is_empty(), "off state blocks time back")
+	ck(jcm.add_calls.is_empty(), "off state blocks time forward")
+	ck(not jcm.is_enabled(Main.TIME_ID), "off state blocks pause bind")
+	m._input(key_event(KEY_KP_4))
+	ck(jcm.is_enabled(Main.NPC_ID), "NPC hotkey still works while time binds are off")
+	m._on_time_scale_toggled(true)
+	m._input(key_event(KEY_COMMA))
+	ck(jcm.rewind_calls == [100.0], "on state allows time back")
 	drop_main(m)
 
 func t_npc_hotkey() -> void:
