@@ -138,6 +138,13 @@ $tests = [ordered]@{
         "res://tests/stop-spitting/test_filter.gd")
     "battery-extractor" = @(
         "res://tests/battery-extractor/test_rules.gd")
+    "jcm-freeze" = @(
+        "res://tests/jcm-freeze/test_time_keys.gd",
+        "res://tests/jcm-freeze/test_mcm_keys.gd",
+        "res://tests/jcm-freeze/test_time_freeze.gd",
+        "res://tests/jcm-freeze/test_time_input.gd",
+        "res://tests/jcm-freeze/test_time_feedback.gd",
+        "res://tests/jcm-freeze/test_time_hint.gd")
 }
 $tests = @($tests.Values | ForEach-Object { $_ })
 
