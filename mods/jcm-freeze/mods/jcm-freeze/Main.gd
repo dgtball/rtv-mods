@@ -47,6 +47,7 @@ var _mcm = null
 var _npc_on := false
 var _vehicles_on := false
 var _time_on := false
+var _paused := false
 var _bt_audio: Array = []
 var _bt_seen: Dictionary = {}
 var _heli_audio: Array = []
@@ -133,7 +134,7 @@ func _announce_time_step(amount: int, back: bool) -> void:
 
 
 func _on_simulation_process(_delta) -> void:
-	if _time_on:
+	if _paused:
 		_lib.skip_super()
 
 
@@ -248,7 +249,7 @@ func _input(event: InputEvent) -> void:
 		var forward := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_forward)
 		var pause := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_pause)
 		if pause and pause_combo(key_ev.ctrl_pressed, key_ev.shift_pressed, key_ev.alt_pressed, key_ev.meta_pressed):
-			_jcm.set_enabled(TIME_ID, not _jcm.is_enabled(TIME_ID))
+			_paused = not _paused
 			get_viewport().set_input_as_handled()
 			return
 		if back or forward:

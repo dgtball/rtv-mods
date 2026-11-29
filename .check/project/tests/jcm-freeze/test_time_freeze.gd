@@ -37,16 +37,19 @@ func t_toggle_controls_skip() -> void:
 	var m = Main.new()
 	var lib = FakeLib.new()
 	m._lib = lib
-	m._time_on = false
+	m._paused = false
 	m._on_simulation_process(0.016)
-	ck(lib.skip_count == 0, "unfrozen process runs vanilla")
+	ck(lib.skip_count == 0, "unpaused process runs vanilla")
 	m._on_time_scale_toggled(true)
-	ck(m._time_on, "toggle callback turns freeze on")
+	ck(m._time_on, "toggle callback turns gate on")
 	m._on_simulation_process(0.016)
-	ck(lib.skip_count == 1, "frozen process skips vanilla")
-	m._on_time_scale_toggled(false)
+	ck(lib.skip_count == 0, "gate alone does not skip vanilla")
+	m._paused = true
 	m._on_simulation_process(0.016)
-	ck(lib.skip_count == 1, "unfrozen again runs vanilla")
+	ck(lib.skip_count == 1, "paused process skips vanilla")
+	m._paused = false
+	m._on_simulation_process(0.016)
+	ck(lib.skip_count == 1, "unpaused again runs vanilla")
 	m.free()
 
 func t_hook_registered() -> void:
