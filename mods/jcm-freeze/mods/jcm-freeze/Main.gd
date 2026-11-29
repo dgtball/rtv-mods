@@ -75,6 +75,8 @@ func _on_lib_ready() -> void:
 	_time_on = _jcm.is_enabled(TIME_ID)
 	_register_hooks()
 	_mcm = get_node_or_null("/root/jcmFreezeMCM")
+	if _mcm != null and _mcm.has_signal("bindings_changed"):
+		_mcm.bindings_changed.connect(_refresh_time_hint)
 
 
 func _register_hooks() -> void:
@@ -238,3 +240,83 @@ func _hotkey_pressed(event: InputEvent, action: String, fallback_keycode: int) -
 	if InputMap.has_action(action):
 		return event.is_action_pressed(action)
 	return event is InputEventKey and not event.echo and event.physical_keycode == fallback_keycode
+
+
+func _process(_delta) -> void:
+	if get_node_or_null("/root/jcm") == null:
+		return
+	var scroll := _jcm_scroll_list()
+	if scroll == null:
+		return
+	if not scroll.is_connected("child_entered_tree", Callable(self, "_on_jcm_child_entered")):
+		scroll.child_entered_tree.connect(_on_jcm_child_entered)
+
+
+func _on_jcm_child_entered(node: Node) -> void:
+	if not (node is HBoxContainer):
+		return
+	var label := _find_time_scale_label(node)
+	if label == null:
+		return
+	var scroll := _jcm_scroll_list()
+	if scroll == null:
+		return
+	var text := _time_hint_text()
+	label.tooltip_text = text
+	if scroll.get_node_or_null("JCMFreezeTimeHint") != null:
+		return
+	var hint := Label.new()
+	hint.name = "JCMFreezeTimeHint"
+	hint.text = text
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.modulate = Color(0.8, 0.8, 0.8)
+	hint.mouse_filter = Control.MOUSE_FILTER_PASS
+	hint.tooltip_text = text
+	scroll.add_child(hint)
+	scroll.move_child(hint, node.get_index() + 1)
+
+
+func _refresh_time_hint() -> void:
+	var scroll := _jcm_scroll_list()
+	if scroll == null:
+		return
+	var text := _time_hint_text()
+	var hint = scroll.get_node_or_null("JCMFreezeTimeHint")
+	if hint != null:
+		hint.text = text
+		hint.tooltip_text = text
+	for child in scroll.get_children():
+		var label := _find_time_scale_label(child)
+		if label != null:
+			label.tooltip_text = text
+
+
+func _jcm_scroll_list() -> Node:
+	var jcm = get_node_or_null("/root/jcm")
+	if jcm == null:
+		return null
+	var ui = jcm.get("jcm_ui_instance")
+	if ui == null or not is_instance_valid(ui):
+		return null
+	var scroll = ui.get("scroll_list")
+	if scroll == null or not is_instance_valid(scroll):
+		return null
+	return scroll
+
+
+func _find_time_scale_label(root: Node) -> Label:
+	for child in root.get_children():
+		if child is Label and child.text == "Time Scale":
+			return child
+	return null
+
+
+func _time_hint_text() -> String:
+	if _mcm == null:
+		return ""
+	var back := OS.get_keycode_string(int(_mcm.key_time_back))
+	var forward := OS.get_keycode_string(int(_mcm.key_time_forward))
+	var pause := OS.get_keycode_string(int(_mcm.key_pause))
+	var text := "Time controls: " + back + " / " + forward + " = 1 hour; Shift = 10 hours; Ctrl = 1 day.\n"
+	text += "Ctrl+Shift+" + pause + " or the Time Scale toggle freezes time. Keys can be changed in MCM."
+	return text
