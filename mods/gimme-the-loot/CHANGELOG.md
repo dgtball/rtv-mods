@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.12] - 2026-11-30
+
+### Added
+- A `GTL` button in the inventory Tools panel shows your equipped affix stats
+  grouped by Defense, Survival, and Loot & Speed.
+
 ## [1.2.11] - 2026-11-30
 
 ### Changed

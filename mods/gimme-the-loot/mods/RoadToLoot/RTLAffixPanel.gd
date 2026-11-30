@@ -8,7 +8,7 @@ extends RefCounted
 const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 const Pool = preload("res://mods/RoadToLoot/RTLPool.gd")
 
-const FOOTER := "Gimme The Loot v: 1.2.11"
+const FOOTER := "Gimme The Loot v: 1.2.12"
 const VALUE_GREEN := Color.GREEN
 
 var _iface = null
