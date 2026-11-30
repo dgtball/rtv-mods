@@ -51,7 +51,37 @@ func _register() -> void:
 		.setDefaultModifiers([MCM_Config.MCM_Modifiers.CONTROL, MCM_Config.MCM_Modifiers.SHIFT]) \
 		.setCategory("Hotkeys")
 
+	_ensure_keycode_types()
 	_mcm_config.RegisterMod()
+
+
+func _ensure_keycode_types() -> void:
+	var generated: ConfigFile = _mcm_config.CreateConfigFile()
+	var helpers = _mcm_config.McmHelpers
+	var profile: String = helpers.CurrentModLoaderProfile
+	var file_name: String = profile + ".ini"
+	if profile == helpers.DefaultConfigFileName and _mcm_config.FileOnSaveCallback is Dictionary:
+		file_name = _mcm_config.FileOnSaveCallback.keys()[0]
+	var path: String = _mcm_config.FilePath + "/" + file_name
+	DirAccess.open("user://").make_dir(_mcm_config.FilePath)
+	var target := ConfigFile.new()
+	target.load(path)
+	if add_missing_keycode_types(generated, target):
+		target.save(path)
+
+
+static func add_missing_keycode_types(generated: ConfigFile, target: ConfigFile) -> bool:
+	var changed := false
+	for id in generated.get_section_keys("Keycode"):
+		if target.has_section_key("Keycode", id):
+			continue
+		var entry = generated.get_value("Keycode", id)
+		if not (entry is Dictionary):
+			continue
+		entry["type"] = "Key"
+		target.set_value("Keycode", id, entry)
+		changed = true
+	return changed
 
 
 func _on_mcm_saved(config: ConfigFile) -> void:

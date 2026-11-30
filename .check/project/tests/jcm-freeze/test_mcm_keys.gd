@@ -19,6 +19,7 @@ func _init() -> void:
 	t_defaults()
 	t_config_read()
 	t_signal()
+	t_keycode_types()
 	print("")
 	if fails == 0:
 		print("Freeze MCM keys tests passed")
@@ -51,3 +52,15 @@ func t_signal() -> void:
 	cfg.set_value("Keycode", "pauseTimeKey", {"value": KEY_S})
 	m._on_mcm_saved(cfg)
 	ck(signal_count == 1, "bindings_changed emitted once")
+
+func t_keycode_types() -> void:
+	var generated := ConfigFile.new()
+	for id in ["freezeNpcKey", "timeBackKey", "timeForwardKey", "pauseTimeKey"]:
+		generated.set_value("Keycode", id, {"name": id, "tooltip": "x", "default": 0, "default_type": "Key"})
+	var target := ConfigFile.new()
+	target.set_value("Keycode", "freezeNpcKey", {"type": "Key", "value": KEY_X})
+	ck(FreezeMCM.add_missing_keycode_types(generated, target), "missing keycodes added")
+	for id in ["timeBackKey", "timeForwardKey", "pauseTimeKey"]:
+		ck(target.get_value("Keycode", id).has("type"), id + " has type")
+	ck(target.get_value("Keycode", "freezeNpcKey")["value"] == KEY_X, "existing binding kept")
+	ck(not FreezeMCM.add_missing_keycode_types(generated, target), "patch is idempotent")

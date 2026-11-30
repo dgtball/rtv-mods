@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.4] - 2026-11-30
+
+### Fixed
+- The time-back, time-forward and pause keys now appear in MCM and can be reassigned without resetting the config file.
+
 ## [1.4.3] - 2026-11-29
 
 ### Fixed
