@@ -2,6 +2,10 @@ extends SceneTree
 
 const FreezeMCM = preload("res://mods/jcm-freeze/FreezeMCM.gd")
 
+class LibStub extends RefCounted:
+	func has_mod(_id: String) -> bool:
+		return true
+
 var fails := 0
 var signal_count := 0
 
@@ -20,6 +24,7 @@ func _init() -> void:
 	t_config_read()
 	t_signal()
 	t_keycode_types()
+	t_registration_metadata()
 	print("")
 	if fails == 0:
 		print("Freeze MCM keys tests passed")
@@ -64,3 +69,19 @@ func t_keycode_types() -> void:
 		ck(target.get_value("Keycode", id).has("type"), id + " has type")
 	ck(target.get_value("Keycode", "freezeNpcKey")["value"] == KEY_X, "existing binding kept")
 	ck(not FreezeMCM.add_missing_keycode_types(generated, target), "patch is idempotent")
+
+func t_registration_metadata() -> void:
+	DirAccess.make_dir_recursive_absolute("user://MCM")
+	Engine.set_meta("RTVModLib", LibStub.new())
+	var m = FreezeMCM.new()
+	m._register()
+	var generated: ConfigFile = m._mcm_config.CreateConfigFile()
+	for id in ["freezeNpcKey", "timeBackKey", "timeForwardKey", "pauseTimeKey"]:
+		var entry: Dictionary = generated.get_value("Keycode", id)
+		ck(entry.has("category") and entry["category"] == "Hotkeys", id + " registered in Hotkeys")
+	var pause: Dictionary = generated.get_value("Keycode", "pauseTimeKey")
+	var mods: Dictionary = pause["default_modifiers"]
+	ck(mods["control"] and mods["shift"], "pause keeps Ctrl+Shift defaults")
+	ck(not mods["alt"] and not mods["meta"], "pause has no extra default modifiers")
+	Engine.remove_meta("RTVModLib")
+	m.free()

@@ -45,10 +45,11 @@ func _register() -> void:
 			"Press to move time forward 1 hour; Shift: 10 hours; Ctrl: 1 day.",
 			key_time_forward, MCM_Config.MCM_Key_Types.KEY) \
 		.setCategory("Hotkeys")
+	var pause_mods: Array[MCM_Config.MCM_Modifiers] = [MCM_Config.MCM_Modifiers.CONTROL, MCM_Config.MCM_Modifiers.SHIFT]
 	_mcm_config.CreateKeycodeValue(KEY_PAUSE, "Pause Time",
 			"Press with Ctrl+Shift to freeze or unfreeze time. Default: Ctrl+Shift+Z. Key can be changed here.",
 			key_pause, MCM_Config.MCM_Key_Types.KEY) \
-		.setDefaultModifiers([MCM_Config.MCM_Modifiers.CONTROL, MCM_Config.MCM_Modifiers.SHIFT]) \
+		.setDefaultModifiers(pause_mods) \
 		.setCategory("Hotkeys")
 
 	_ensure_keycode_types()
