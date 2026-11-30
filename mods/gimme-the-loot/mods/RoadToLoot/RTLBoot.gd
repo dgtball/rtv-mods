@@ -11,8 +11,24 @@ const Category = preload("res://mods/RoadToLoot/RTLCategory.gd")
 const RTLSidecar = preload("res://mods/RoadToLoot/RTLSidecar.gd")
 const World = preload("res://mods/RoadToLoot/RTLWorld.gd")
 const StatsAppl = preload("res://mods/RoadToLoot/RTLStatsApplicator.gd")
+const Stats = preload("res://mods/RoadToLoot/RTLStats.gd")
+const AffixPanel = preload("res://mods/RoadToLoot/RTLAffixPanel.gd")
 
 const MCM_HELPERS := "res://ModConfigurationMenu/Scripts/Doink Oink/MCM_Helpers.tres"
+
+const TOOLS_BUTTONS_PATH := "Tools/Buttons/Margin/Buttons"
+const TOOLS_BUTTONS_PANEL_PATH := "Tools/Buttons"
+const TOOLS_PATH := "Tools"
+const TOOLS_TEMPLATE_PAGE := "Crafting"
+const GTL_BUTTON_NAME := "GTL"
+
+# Tool-page geometry copied from the vanilla Crafting page so our single-screen
+# panel sits exactly where vanilla tool pages sit.
+const PANEL_GEOMETRY := ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom",
+	"offset_left", "offset_top", "offset_right", "offset_bottom",
+	"grow_horizontal", "grow_vertical", "size_flags_horizontal", "size_flags_vertical"]
+
+const BUTTON_STATES := ["normal", "hover", "pressed", "hover_pressed", "disabled"]
 
 var _lib = null
 var _cfg = ConfigRec.new()
@@ -29,6 +45,13 @@ var _drop_src = null
 var _drop_file := ""
 var _drop_ids: Dictionary = {}
 var _shelter_ids: Dictionary = {}
+
+# GTL affixes tool: one button in the vanilla Tools block + one single-screen panel.
+var _affix_panel = null
+var _gtl_button = null
+var _gtl_panel_root = null
+var _gtl_iface = null
+var _gtl_opening := false
 
 func _ready() -> void:
 	set_process(true)
@@ -61,7 +84,10 @@ func _ready() -> void:
 		_lib.hook("interface-drop-post", Callable(self, "on_drop_post"), 100)
 		_lib.hook("loader-loadshelter-pre", Callable(self, "on_shelter_pre"), 100)
 		_lib.hook("loader-loadshelter-post", Callable(self, "on_shelter_loaded"), 100)
+		_lib.hook("interface-open-post", Callable(self, "on_interface_open_post"), 100)
+		_lib.hook("interface-hidealltools-post", Callable(self, "on_hide_all_tools_post"), 100)
 		_display.attach(get_tree())
+	_affix_panel = AffixPanel.new()
 
 func register_mcm() -> void:
 	if not ResourceLoader.exists(MCM_HELPERS):
@@ -1283,3 +1309,189 @@ func on_new_game(_difficulty, _season) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SIDECAR_PATH))
 	_sidecar_invalidate()
 	Log.line("sidecar: cleared for a new run")
+
+
+# --- GTL affixes tool (Tools button + single-screen panel) ------------------
+#
+# New "GTL" button in vanilla `Tools/Buttons/Margin/Buttons`; panel is our own
+# Control placed next to vanilla tool pages under `Tools`. Exclusive through
+# vanilla's button group; hides via `interface-hidealltools-post`, opens and
+# refreshes content on press. Injection re-runs on `interface-open-post`
+# (a map change frees the old nodes).
+
+func on_interface_open_post() -> void:
+	var iface = _gtl_caller_iface()
+	if iface == null:
+		iface = _iface()
+	_inject_gtl(iface)
+	_hide_gtl_panel()
+
+func on_hide_all_tools_post() -> void:
+	# `_gtl_opening` guards the call we make ourselves from `_on_gtl_pressed`:
+	# vanilla's HideAllTools would otherwise hide the panel we are about to show.
+	if _gtl_opening:
+		return
+	_hide_gtl_panel()
+
+func _gtl_caller_iface():
+	if _lib == null or not ("_caller" in _lib):
+		return null
+	var caller = _lib._caller
+	if caller == null or not (caller is Object):
+		return null
+	return caller
+
+func _iface_node():
+	var iface = _iface()
+	if iface != null:
+		return iface
+	return _gtl_iface
+
+func _inject_gtl(iface) -> void:
+	if iface == null or not (iface is Node):
+		return
+	_gtl_iface = iface
+	var buttons = iface.get_node_or_null(TOOLS_BUTTONS_PATH)
+	if buttons == null:
+		return
+	if _affix_panel == null:
+		_affix_panel = AffixPanel.new()
+	_affix_panel.attach(iface)
+	# Keep an existing, still-valid button; rebuild everything after a map change.
+	if _gtl_button != null and is_instance_valid(_gtl_button) and _gtl_button.get_parent() == buttons:
+		_ensure_gtl_panel(iface)
+		return
+	if buttons.get_node_or_null(GTL_BUTTON_NAME) != null:
+		_gtl_button = buttons.get_node_or_null(GTL_BUTTON_NAME)
+		_ensure_gtl_panel(iface)
+		return
+	var rows_before := _count_grid_rows(buttons)
+	var btn := Button.new()
+	btn.name = GTL_BUTTON_NAME
+	btn.text = GTL_BUTTON_NAME
+	btn.toggle_mode = true
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var ref_button = buttons.get_node_or_null("Events")
+	if ref_button is BaseButton:
+		btn.custom_minimum_size = ref_button.custom_minimum_size
+		btn.focus_mode = ref_button.focus_mode
+		for state in BUTTON_STATES:
+			if ref_button.has_theme_stylebox(state):
+				btn.add_theme_stylebox_override(state, ref_button.get_theme_stylebox(state))
+		# Share vanilla's group: one active tool at a time.
+		if ref_button.button_group != null:
+			btn.button_group = ref_button.button_group
+	buttons.add_child(btn)
+	_gtl_button = btn
+	btn.pressed.connect(_on_gtl_pressed)
+	_make_room_tools_buttons(iface, buttons, rows_before)
+	_ensure_gtl_panel(iface)
+
+# Builds (or rebuilds) our panel hidden; shown only by `_on_gtl_pressed`.
+func _ensure_gtl_panel(iface) -> void:
+	if iface == null or not (iface is Node):
+		return
+	if _affix_panel == null:
+		_affix_panel = AffixPanel.new()
+	_affix_panel.attach(iface)
+	# Start with no groups; content is rebuilt from equipment on open.
+	var panel: Control = _affix_panel.content_build_from_groups([])
+	if _replace_gtl_panel(iface, panel):
+		panel.hide()
+
+func _copy_panel_geometry(iface, panel: Control) -> void:
+	var template = iface.get_node_or_null(TOOLS_PATH + "/" + TOOLS_TEMPLATE_PAGE)
+	if template == null or not (template is Control):
+		return
+	for prop in PANEL_GEOMETRY:
+		panel.set(prop, template.get(prop))
+	panel.custom_minimum_size = template.custom_minimum_size
+
+func _on_gtl_pressed() -> void:
+	var iface = _iface_node()
+	if iface == null:
+		return
+	_gtl_opening = true
+	if iface.has_method("HideAllTools"):
+		iface.HideAllTools()
+	_gtl_opening = false
+	if _affix_panel == null:
+		_affix_panel = AffixPanel.new()
+	_affix_panel.attach(iface)
+	_rebuild_gtl_content(iface)
+	_affix_panel.show()
+	if _gtl_button != null and is_instance_valid(_gtl_button):
+		_gtl_button.set_pressed_no_signal(true)
+	if iface.has_method("PlayClick"):
+		iface.PlayClick()
+
+func _rebuild_gtl_content(iface) -> void:
+	var equipment = iface.get("equipment") if iface.has_method("get") else null
+	var totals := StatsAppl.totals_from_equipment(equipment)
+	var groups: Array = Stats.effect_groups(totals)
+	# Rebuild panel content from current equipment; keep panel position.
+	var panel: Control = _affix_panel.content_build_from_groups(groups)
+	_replace_gtl_panel(iface, panel)
+
+# Swap in a fresh panel root under `Tools`, replacing any previous one. Removes
+# the old child before adding so no duplicate name / lingering node remains.
+func _replace_gtl_panel(iface, panel: Control) -> bool:
+	if iface == null or not (iface is Node):
+		return false
+	var tools = iface.get_node_or_null(TOOLS_PATH)
+	if tools == null:
+		return false
+	_remove_gtl_panel_root()
+	_copy_panel_geometry(iface, panel)
+	panel.name = "AffixPanel"
+	tools.add_child(panel)
+	_gtl_panel_root = panel
+	return true
+
+func _remove_gtl_panel_root() -> void:
+	var old_root = _gtl_panel_root
+	_gtl_panel_root = null
+	if old_root == null or not is_instance_valid(old_root):
+		return
+	if old_root.get_parent() != null:
+		old_root.get_parent().remove_child(old_root)
+	old_root.queue_free()
+
+func _hide_gtl_panel() -> void:
+	if _affix_panel != null:
+		_affix_panel.hide()
+	if _gtl_button != null and is_instance_valid(_gtl_button):
+		_gtl_button.set_pressed_no_signal(false)
+
+# One extra button can push the grid to another row; grow the grid with a new
+# column if possible, else extend the Tools/Buttons panel downward (JCM pattern).
+func _make_room_tools_buttons(iface, buttons, rows_before: int) -> void:
+	if buttons == null or not (buttons is GridContainer) or rows_before <= 0:
+		return
+	var button_count: int = _count_visible_children(buttons)
+	var grid: GridContainer = buttons
+	while _count_grid_rows(buttons) > rows_before and grid.columns < button_count:
+		grid.columns += 1
+	var rows_after: int = _count_grid_rows(buttons)
+	if rows_after <= rows_before:
+		return
+	var panel = iface.get_node_or_null(TOOLS_BUTTONS_PANEL_PATH)
+	var margin = buttons.get_parent()
+	if panel == null or margin == null or not (panel is Control):
+		return
+	var v_sep: int = buttons.get_theme_constant("v_separation")
+	var margin_total: int = margin.get_theme_constant("margin_top") + margin.get_theme_constant("margin_bottom")
+	var grid_height: float = panel.offset_bottom - panel.offset_top - margin_total
+	var row_height: float = (grid_height - v_sep * (rows_before - 1)) / float(rows_before)
+	panel.offset_bottom += (rows_after - rows_before) * (row_height + v_sep)
+
+func _count_visible_children(grid) -> int:
+	var visible_count: int = 0
+	for child in grid.get_children():
+		if child is Control and child.visible:
+			visible_count += 1
+	return visible_count
+
+func _count_grid_rows(grid) -> int:
+	return int(ceil(_count_visible_children(grid) / float(max(grid.columns, 1))))
