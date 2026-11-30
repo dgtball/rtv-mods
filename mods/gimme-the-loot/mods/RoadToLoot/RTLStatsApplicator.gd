@@ -17,6 +17,7 @@ const META_ARM := "rtl_tick_arm"
 const META_ENERGY := "rtl_tick_energy"
 const META_HYDRATION := "rtl_tick_hydration"
 const META_MENTAL := "rtl_tick_mental"
+const META_TICK_DELTA := "rtl_tick_delta"
 
 const META_SPRINT := "rtl_sprint_applied"
 const META_FIRE_RATE := "rtl_fire_rate_applied"
@@ -35,27 +36,37 @@ var _vitality_owned := false
 var _noise_owned := false
 var _never_jam_owned := false
 
+# aim_wobble: weapon totals are re-read only when the rig or its slot changes,
+# or when the equipment snapshot is rebuilt.
+var _aim_rig = null
+var _aim_rig_id := -1
+var _aim_slot_id := -1
+var _aim_factor := 1.0
+var _aim_dirty := true
+
+# Gadget slot lookup follows the caller identity; equipment rebuilds invalidate it.
+var _gadget_caller_id: int = -1
+var _gadget_resolved_slot = null
+var _gadget_dirty := true
+
 # Total of every clothing affix currently worn. Called from RTLBoot when the
 # loader or the drop path changes the equipment; the interface post hook keeps
 # it fresh in between.
 func mark_dirty() -> void:
 	_dirty = true
 	_unbreakable_dirty = true
+	_aim_dirty = true
+	_gadget_dirty = true
 
 func setup(lib) -> void:
 	if lib == null:
 		return
 	_lib = lib
-	_lib.hook("character-stamina-pre", Callable(self, "on_stamina_pre"), 1000)
-	_lib.hook("character-stamina-post", Callable(self, "on_stamina_post"), 1000)
-	_lib.hook("character-energy-pre", Callable(self, "on_energy_pre"), 1000)
-	_lib.hook("character-energy-post", Callable(self, "on_energy_post"), 1000)
-	_lib.hook("character-hydration-pre", Callable(self, "on_hydration_pre"), 1000)
-	_lib.hook("character-hydration-post", Callable(self, "on_hydration_post"), 1000)
-	_lib.hook("character-mental-pre", Callable(self, "on_mental_pre"), 1000)
-	_lib.hook("character-mental-post", Callable(self, "on_mental_post"), 1000)
-	_lib.hook("character-health-post", Callable(self, "on_health_post"), 1000)
+	_vitality_owned = (_lib.hook("character-clamp", Callable(self, "_hook_character_clamp"), -999) != -1)
 	_lib.hook("character-_physics_process-pre", Callable(self, "on_physics_process_pre"), 1000)
+	_lib.hook("character-_physics_process-post", Callable(self, "on_physics_process_post"), 1000)
+	if not _vitality_owned:
+		_lib.hook("character-health-post", Callable(self, "on_health_post"), 1000)
 	_lib.hook("interface-updatestats-post", Callable(self, "on_updatestats_post"), 1000)
 	_lib.hook("interface-platecheck-pre", Callable(self, "on_platecheck_pre"), 1000)
 	_lib.hook("interface-platecheck-post", Callable(self, "on_platecheck_post"), 1000)
@@ -63,7 +74,6 @@ func setup(lib) -> void:
 	_lib.hook("interface-helmetcheck-post", Callable(self, "on_helmetcheck_post"), 1000)
 	_lib.hook("lootcontainer-interact-post", Callable(self, "on_lootcontainer_interact_post"), 1000)
 	# replace-hooks for Phase 2 (noise + vitality): owned separately; priority=-1 makes RTL first
-	_vitality_owned = (_lib.hook("character-clamp", Callable(self, "_hook_character_clamp"), -999) != -1)
 	_noise_owned = (_lib.hook("sensor-playerheardetection", Callable(self, "_hook_sensor_playerheardetection"), -999) != -1)
 	_lib.hook("weaponrig-fireevent-pre", Callable(self, "on_fireevent_pre"), 1000)
 	_lib.hook("weaponrig-fireevent-post", Callable(self, "on_fireevent_post"), 1000)
@@ -164,55 +174,65 @@ func _capture(data, meta_key: String, field: String) -> void:
 	if value != null:
 		data.set_meta(meta_key, float(value))
 
-func on_stamina_pre(_delta) -> void:
+static func _clear_tick_metas(instance, data) -> void:
+	if data != null:
+		for key in [META_BODY, META_ARM, META_ENERGY, META_HYDRATION, META_MENTAL]:
+			if data.has_meta(key):
+				data.remove_meta(key)
+	if instance != null and instance.has_meta(META_TICK_DELTA):
+		instance.remove_meta(META_TICK_DELTA)
+
+func on_physics_process_pre(delta) -> void:
 	var instance = _caller()
 	var data = _game_data(instance)
 	if data == null:
+		return
+	_clear_tick_metas(instance, data)
+	if bool(data.get("isTransitioning")) or bool(data.get("isCaching")):
 		return
 	_capture(data, META_BODY, "bodyStamina")
 	_capture(data, META_ARM, "armStamina")
+	_capture(data, META_ENERGY, "energy")
+	_capture(data, META_HYDRATION, "hydration")
+	_capture(data, META_MENTAL, "mental")
+	instance.set_meta(META_TICK_DELTA, float(delta))
+	# frost-resistant: while worn, keep the character at full warmth so the
+	# vanilla Temperature() cannot drain it back below freezing between frames.
+	# Runs before Temperature in Character._physics_process; also clears an
+	# already-active frostbite when the item was equipped after the player started
+	# freezing. A floor of 1.0 was not enough: the winter tick drained it in ~6 s.
+	var totals := _ensure_totals()
+	if float(totals.get("frost_resistant", 0.0)) <= 0.0:
+		return
+	if float(data.get("temperature")) < 100.0:
+		data.set("temperature", 100.0)
+	if bool(data.get("frostbite")):
+		data.set("frostbite", false)
 
-func on_stamina_post(_delta) -> void:
+func on_physics_process_post(_delta) -> void:
 	var instance = _caller()
 	var data = _game_data(instance)
 	if data == null:
 		return
-	var factor := Stats.reduction_factor(_ensure_totals(), "stamina_drain")
-	var body := _scaled_tick(data, META_BODY, float(data.get("bodyStamina")), factor)
-	var arm := _scaled_tick(data, META_ARM, float(data.get("armStamina")), factor)
-	data.set("bodyStamina", body)
-	data.set("armStamina", arm)
-
-func on_energy_pre(_delta) -> void:
-	_capture(_game_data(_caller()), META_ENERGY, "energy")
-
-func on_energy_post(_delta) -> void:
-	_apply_tick(META_ENERGY, "energy", "hunger_drain")
-
-func on_hydration_pre(_delta) -> void:
-	_capture(_game_data(_caller()), META_HYDRATION, "hydration")
-
-func on_hydration_post(_delta) -> void:
-	_apply_tick(META_HYDRATION, "hydration", "thirst_drain")
-
-func on_mental_pre(_delta) -> void:
-	_capture(_game_data(_caller()), META_MENTAL, "mental")
-
-func on_mental_post(_delta) -> void:
-	_apply_tick(META_MENTAL, "mental", "mental_drain")
-
-func _apply_tick(meta_key: String, field: String, stat: String) -> void:
-	var data = _game_data(_caller())
-	if data == null:
+	if bool(data.get("isTransitioning")) or bool(data.get("isCaching")):
+		_clear_tick_metas(instance, data)
 		return
-	var factor := Stats.reduction_factor(_ensure_totals(), stat)
+	var totals := _ensure_totals()
+	_apply_scaled_field(data, META_BODY, "bodyStamina", totals, "stamina_drain")
+	_apply_scaled_field(data, META_ARM, "armStamina", totals, "stamina_drain")
+	_apply_scaled_field(data, META_ENERGY, "energy", totals, "hunger_drain")
+	_apply_scaled_field(data, META_HYDRATION, "hydration", totals, "thirst_drain")
+	_apply_scaled_field(data, META_MENTAL, "mental", totals, "mental_drain")
+	_clear_tick_metas(instance, data)
+
+func _apply_scaled_field(data, meta_key: String, field: String, totals: Dictionary, stat: String) -> void:
+	var factor := Stats.reduction_factor(totals, stat)
 	var now := _scaled_tick(data, meta_key, float(data.get(field)), factor)
 	data.set(field, now)
 
 # Health runs before Clamp(), and death is already decided before the post hook,
 # so a dead character is never healed back.
-func on_health_post(delta) -> void:
-	var data = _game_data(_caller())
+func _apply_health_regen(data, delta) -> void:
 	if data == null:
 		return
 	var dead = data.get("isDead")
@@ -226,25 +246,8 @@ func on_health_post(delta) -> void:
 		return
 	data.set("health", minf(1000.0, float(data.get("health")) + rate * float(delta)))
 
-# frost-resistant: while worn, keep the character at full warmth so the
-# vanilla Temperature() cannot drain it back below freezing between frames.
-# Runs before Temperature in Character._physics_process; also clears an
-# already-active frostbite when the item was equipped after the player started
-# freezing. A floor of 1.0 was not enough: the winter tick drained it in ~6 s.
-func on_physics_process_pre(_delta) -> void:
-	var totals := _ensure_totals()
-	if float(totals.get("frost_resistant", 0.0)) <= 0.0:
-		return
-	var character = _caller()
-	if character == null:
-		return
-	var data = _game_data(character)
-	if data == null:
-		return
-	if float(data.get("temperature")) < 100.0:
-		data.set("temperature", 100.0)
-	if bool(data.get("frostbite")):
-		data.set("frostbite", false)
+func on_health_post(delta) -> void:
+	_apply_health_regen(_game_data(_caller()), delta)
 
 # --- capacity, insulation, sprint ----------------------------------------
 
@@ -254,6 +257,8 @@ func on_updatestats_post(update_labels) -> void:
 		return
 	_dirty = false
 	_unbreakable_dirty = true
+	_aim_dirty = true
+	_gadget_dirty = true
 	_totals = totals_from_equipment(iface.get("equipment"))
 	_apply_capacity(iface, update_labels)
 	_apply_insulation(iface)
@@ -430,6 +435,17 @@ func _ammo_save(rig, slot_data, pre) -> void:
 # Слот батарейки у каждого вызывающего свой: Flashlight/NVG держат его полем,
 # кассетный плеер лежит 21-м ребёнком equipmentUI.
 func _gadget_slot(instance) -> Variant:
+	if instance == null:
+		return null
+	var caller_id: int = instance.get_instance_id()
+	if not _gadget_dirty and caller_id == _gadget_caller_id and _gadget_resolved_slot != null and is_instance_valid(_gadget_resolved_slot):
+		return _gadget_resolved_slot
+	_gadget_caller_id = caller_id
+	_gadget_resolved_slot = _resolve_gadget_slot(instance)
+	_gadget_dirty = false
+	return _gadget_resolved_slot
+
+func _resolve_gadget_slot(instance) -> Variant:
 	if instance == null:
 		return null
 	if "lightSlot" in instance:
@@ -684,6 +700,11 @@ func _hook_character_clamp() -> void:
 	var game_data = instance.get("gameData")
 	if game_data == null:
 		return
+	var delta := 0.0
+	if instance.has_meta(META_TICK_DELTA):
+		delta = float(instance.get_meta(META_TICK_DELTA))
+		instance.remove_meta(META_TICK_DELTA)
+	_apply_health_regen(game_data, delta)
 	game_data.set("health", clampf(float(game_data.get("health")), 0.0, max_health))
 	game_data.set("energy", clampf(float(game_data.get("energy")), 0.0, 100.0))
 	game_data.set("hydration", clampf(float(game_data.get("hydration")), 0.0, 100.0))
@@ -752,6 +773,24 @@ func on_damage_physics_process_post(_delta) -> void:
 	instance.rotation.y *= factor
 	instance.rotation.z *= factor
 
+func _aim_factor_for(rig) -> float:
+	if rig == null or not is_instance_valid(rig):
+		return 1.0
+	var slot = rig.get("slotData")
+	if slot == null or not is_instance_valid(slot):
+		return 1.0
+	var rig_id: int = rig.get_instance_id()
+	var slot_id: int = slot.get_instance_id()
+	if not _aim_dirty and rig_id == _aim_rig_id and slot_id == _aim_slot_id:
+		return _aim_factor
+	_aim_rig = rig
+	_aim_rig_id = rig_id
+	_aim_slot_id = slot_id
+	var affixes := {"loot_affixes": Store.affixes(slot)}
+	_aim_factor = Stats.reduction_factor(Stats.weapon_totals(affixes), "aim_wobble")
+	_aim_dirty = false
+	return _aim_factor
+
 func on_noise_physics_process_post(_delta) -> void:
 	var instance = _caller()
 	if instance == null or not is_instance_valid(instance):
@@ -764,8 +803,7 @@ func on_noise_physics_process_post(_delta) -> void:
 	var rig = _active_weapon_rig()
 	if rig == null or not ("slotData" in rig) or rig.slotData == null:
 		return
-	var totals := Stats.weapon_totals(rig.slotData)
-	var factor := Stats.reduction_factor(totals, "aim_wobble")
+	var factor := _aim_factor_for(rig)
 	if factor >= 0.999:
 		return
 	instance.rotation.x *= factor
@@ -847,13 +885,16 @@ func _caller() -> Variant:
 
 func _active_weapon_rig():
 	var iface = _iface()
-	if iface == null:
-		return null
-	for key in ["weaponRig", "activeWeapon", "weapon_rig", "active_weapon"]:
-		if key in iface:
-			var rig = iface.get(key)
-			if rig != null and is_instance_valid(rig):
-				return rig
+	if iface != null:
+		for key in ["weaponRig", "activeWeapon", "weapon_rig", "active_weapon"]:
+			if key in iface:
+				var rig = iface.get(key)
+				if rig != null and is_instance_valid(rig):
+					return rig
+	if _aim_rig != null and is_instance_valid(_aim_rig) and _aim_rig.is_inside_tree():
+		var slot = _aim_rig.get("slotData")
+		if slot != null and is_instance_valid(slot):
+			return _aim_rig
 	var tree = get_tree()
 	if tree == null:
 		return null

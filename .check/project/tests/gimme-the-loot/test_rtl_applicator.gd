@@ -41,6 +41,18 @@ class FakeIface extends Node:
 class FakeGameData extends RefCounted:
 	var temperature := -5.0
 	var frostbite := true
+	var bodyStamina := 100.0
+	var armStamina := 100.0
+	var energy := 100.0
+	var hydration := 100.0
+	var mental := 100.0
+	var cat := 100.0
+	var oxygen := 100.0
+	var reputation := 0.0
+	var health := 100.0
+	var isDead := false
+	var isTransitioning := false
+	var isCaching := false
 
 class FakeCharacter extends Node:
 	var gameData = null
@@ -299,6 +311,65 @@ func _init() -> void:
 	iface_node.free()
 	lib._caller = rig
 
+	# --- aim_wobble: фактор пересчитывается только по смене rig или mark_dirty ---
+	var wobble_appl := Appl.new()
+	var wobble_slot := FakeSlot.new()
+	wobble_slot.loot_affixes = [{"stat": "aim_wobble", "value": 0.5, "unit": "pct"}]
+	var wobble_rig := FakeRig.new()
+	wobble_rig.slotData = wobble_slot
+
+	ck(absf(wobble_appl._aim_factor_for(wobble_rig) - 0.5) < 0.001,
+		"aim factor comes from the weapon affix")
+	wobble_slot.loot_affixes = [{"stat": "aim_wobble", "value": 0.1, "unit": "pct"}]
+	ck(absf(wobble_appl._aim_factor_for(wobble_rig) - 0.5) < 0.001,
+		"aim factor is cached while the rig is unchanged")
+	wobble_appl.mark_dirty()
+	ck(absf(wobble_appl._aim_factor_for(wobble_rig) - 0.9) < 0.001,
+		"mark_dirty refreshes the aim factor")
+
+	wobble_rig.free()
+	wobble_appl.free()
+
+	# --- battery_save: слот гаджета кэшируется до mark_dirty ---
+	var cache_appl := Appl.new()
+	var cache_lib := FakeLib.new()
+	cache_appl._lib = cache_lib
+	var cache_gadget := FakeGadget.new()
+	var slot_a := FakeSlot.new()
+	slot_a.loot_affixes = [{"stat": "battery_save", "value": 0.5, "unit": "pct"}]
+	slot_a.condition = 100.0
+	cache_gadget.lightSlot = _make_slot(slot_a)
+	cache_lib._caller = cache_gadget
+
+	cache_appl.on_consumption_pre(0.1)
+	slot_a.condition = 90.0
+	cache_appl.on_consumption_post(0.1)
+	ck(absf(slot_a.condition - 95.0) < 0.001, "first drain is halved")
+
+	var slot_b := FakeSlot.new()
+	slot_b.loot_affixes = [{"stat": "battery_save", "value": 0.5, "unit": "pct"}]
+	slot_b.condition = 100.0
+	cache_gadget.lightSlot = _make_slot(slot_b)
+	slot_a.condition = 100.0
+	slot_b.condition = 100.0
+	cache_appl.on_consumption_pre(0.1)
+	slot_a.condition = 80.0
+	slot_b.condition = 80.0
+	cache_appl.on_consumption_post(0.1)
+	ck(absf(slot_a.condition - 90.0) < 0.001, "cached slot is reused")
+	ck(absf(slot_b.condition - 80.0) < 0.001, "replaced slot is ignored until dirty")
+
+	cache_appl.mark_dirty()
+	slot_b.condition = 100.0
+	cache_appl.on_consumption_pre(0.1)
+	slot_a.condition = 70.0
+	slot_b.condition = 70.0
+	cache_appl.on_consumption_post(0.1)
+	ck(absf(slot_b.condition - 85.0) < 0.001, "mark_dirty refreshes the gadget slot")
+
+	cache_gadget.free()
+	cache_appl.free()
+
 	# --- never_jam: replace-хук WeaponRig.Malfunction ---
 	var rifle_slot := FakeSlot.new()
 	rifle_slot.condition = 100
@@ -386,6 +457,68 @@ func _init() -> void:
 
 	fr_char.free()
 	fr_appl.free()
+
+	# --- character cluster: one pre/post pair scales all five ticks ---
+	var tick_appl := Appl.new()
+	var tick_lib := FakeLib.new()
+	tick_appl._lib = tick_lib
+	var tick_char := FakeCharacter.new()
+	var tick_data := FakeGameData.new()
+	tick_char.gameData = tick_data
+	tick_lib._caller = tick_char
+	tick_appl._totals = {
+		"stamina_drain": 0.5, "hunger_drain": 0.5, "thirst_drain": 0.5,
+		"mental_drain": 0.5, "regen": 20.0, "low_hp_regen": 10.0,
+	}
+	tick_appl._dirty = false
+
+	ck(Callable(tick_appl, "on_physics_process_pre").get_argument_count() == 1,
+		"physics pre takes delta")
+	ck(Callable(tick_appl, "on_physics_process_post").get_argument_count() == 1,
+		"physics post takes delta")
+
+	tick_appl.on_physics_process_pre(0.1)
+	tick_data.bodyStamina -= 10.0
+	tick_data.armStamina -= 10.0
+	tick_data.energy -= 10.0
+	tick_data.hydration -= 10.0
+	tick_data.mental -= 10.0
+	tick_appl.on_physics_process_post(0.1)
+	ck(absf(tick_data.bodyStamina - 95.0) < 0.001, "body stamina halved once")
+	ck(absf(tick_data.armStamina - 95.0) < 0.001, "arm stamina halved once")
+	ck(absf(tick_data.energy - 95.0) < 0.001, "energy halved once")
+	ck(absf(tick_data.hydration - 95.0) < 0.001, "hydration halved once")
+	ck(absf(tick_data.mental - 95.0) < 0.001, "mental halved once")
+	ck(not tick_data.has_meta("rtl_tick_body"), "post consumes body snapshot")
+	ck(not tick_data.has_meta("rtl_tick_energy"), "post consumes energy snapshot")
+
+	# переход: ваниль не тикает, старые снимки не должны примениться позже
+	tick_data.isTransitioning = true
+	tick_appl.on_physics_process_pre(0.1)
+	ck(not tick_data.has_meta("rtl_tick_body"), "transition does not snapshot")
+	tick_data.energy -= 10.0
+	tick_appl.on_physics_process_post(0.1)
+	ck(absf(tick_data.energy - 85.0) < 0.001, "transition drain is untouched")
+	tick_data.isTransitioning = false
+
+	# реген живёт до клэмпа и не зависит от владельца Clamp
+	tick_data.health = 25.0
+	tick_data.isDead = false
+	tick_appl.on_physics_process_pre(0.1)
+	tick_data.health -= 5.0
+	tick_appl._hook_character_clamp()
+	ck(tick_lib.skipped, "our clamp skips the vanilla clamp")
+	ck(absf(tick_data.health - 23.0) < 0.001,
+		"regen runs before clamp: 20 + (20 + 10) * 0.1 = 23")
+	ck(not tick_char.has_meta("rtl_tick_delta"), "clamp consumes tick delta")
+
+	tick_data.health = 25.0
+	tick_appl._vitality_owned = false
+	tick_appl.on_health_post(0.1)
+	ck(absf(tick_data.health - 28.0) < 0.001, "fallback health post still regenerates")
+
+	tick_char.free()
+	tick_appl.free()
 
 	# --- blocked_stats: только невзятые replace-хуки ---
 	appl._noise_owned = true
