@@ -87,7 +87,7 @@ func _ready() -> void:
 		_lib.hook("interface-open-post", Callable(self, "on_interface_open_post"), 100)
 		_lib.hook("interface-hidealltools-post", Callable(self, "on_hide_all_tools_post"), 100)
 		_display.attach(get_tree())
-	_affix_panel = AffixPanel.new()
+		_affix_panel = AffixPanel.new()
 
 func register_mcm() -> void:
 	if not ResourceLoader.exists(MCM_HELPERS):
@@ -1345,6 +1345,8 @@ func _iface_node():
 	var iface = _iface()
 	if iface != null:
 		return iface
+	if not is_instance_valid(_gtl_iface):
+		_gtl_iface = null
 	return _gtl_iface
 
 func _inject_gtl(iface) -> void:
