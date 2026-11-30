@@ -1,6 +1,6 @@
 # Battery Extractor
 
-**Version:** 1.0.0
+**Version:** 1.0.2
 
 A small mod that lets you take the battery back out of your battery-powered gear, with whatever charge is left in it.
 
