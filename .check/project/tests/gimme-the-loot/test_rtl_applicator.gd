@@ -85,10 +85,81 @@ func _fire(appl, rig, amount_before: int, amount_after: int, chamber_before: boo
 	rig.slotData.chamber = chamber_after
 	appl.on_fireevent_post()
 
+func _stats_of(groups: Array, name: String) -> Array:
+	var out: Array = []
+	for g in groups:
+		if str(g["name"]) == name:
+			for s in g["stats"]:
+				out.append(str(s["stat"]))
+	return out
+
 func _init() -> void:
 	# пустое или неподходящее снаряжение
 	ck(Appl.totals_from_equipment(null).is_empty(), "null equipment -> empty")
 	ck(Appl.totals_from_equipment({}).is_empty(), "non-node equipment -> empty")
+
+	# --- effect groups: Defense / Survival / Loot and Speed из тоталов ---
+	ck(Stats.effect_groups({}).is_empty(), "no affixes -> no effect groups")
+
+	var defense_groups: Array = Stats.effect_groups({
+		"protection": 2.0, "hit_damping": 0.1, "insulation": 4.0,
+		"frost_resistant": 1.0, "max_hp": 5.0,
+	})
+	ck(defense_groups.size() == 1, "defense alone -> one group")
+	ck(str(defense_groups[0]["name"]) == "Defense", "defense group name is English")
+	ck(_stats_of(defense_groups, "Defense") == ["protection", "hit_damping", "insulation", "frost_resistant", "max_hp"],
+		"defense members keep the design order")
+
+	var survival_groups: Array = Stats.effect_groups({
+		"stamina_drain": 0.15, "thirst_drain": 0.1, "hunger_drain": 0.05,
+		"mental_drain": 0.02, "noise": 0.2, "battery_save": 0.9,
+	})
+	ck(survival_groups.size() == 1, "survival alone -> one group")
+	ck(str(survival_groups[0]["name"]) == "Survival", "survival group name is English")
+	ck(_stats_of(survival_groups, "Survival") == ["stamina_drain", "thirst_drain", "hunger_drain", "mental_drain", "noise", "battery_save"],
+		"survival members keep the design order")
+
+	var loot_groups: Array = Stats.effect_groups({
+		"capacity": 5.0, "extra_loot": 0.03, "sprint": 0.08,
+	})
+	ck(loot_groups.size() == 1, "loot and speed alone -> one group")
+	ck(str(loot_groups[0]["name"]) == "Loot & Speed", "loot and speed group name")
+	ck(_stats_of(loot_groups, "Loot & Speed") == ["capacity", "extra_loot", "sprint"], "loot and speed members keep design order")
+
+	var groups: Array = Stats.effect_groups({
+		"protection": 2.0, "max_hp": 5.0,
+		"stamina_drain": 0.15, "noise": 0.2,
+		"capacity": 5.0, "sprint": 0.08,
+	})
+	ck(groups.size() == 3, "mixed totals -> three groups")
+	ck(str(groups[0]["name"]) == "Defense", "group order: defense first")
+	ck(str(groups[1]["name"]) == "Survival", "group order: survival second")
+	ck(str(groups[2]["name"]) == "Loot & Speed", "group order: loot and speed last")
+	ck(_stats_of(groups, "Defense") == ["protection", "max_hp"], "defense keeps only applied members")
+	ck(_stats_of(groups, "Survival") == ["stamina_drain", "noise"], "survival keeps only applied members")
+	ck(_stats_of(groups, "Loot & Speed") == ["capacity", "sprint"], "loot and speed keeps only applied members")
+	ck(absf(float(groups[0]["stats"][0]["value"]) - 2.0) < 0.001, "defense value passes through: " + str(groups[0]["stats"][0]["value"]))
+	ck(absf(float(groups[1]["stats"][0]["value"]) - 0.15) < 0.001, "survival value passes through: " + str(groups[1]["stats"][0]["value"]))
+	ck(absf(float(groups[2]["stats"][0]["value"]) - 5.0) < 0.001, "loot value passes through: " + str(groups[2]["stats"][0]["value"]))
+
+	# weapon affixes are not part of the summed groups: they are per-weapon
+	var weapon_groups: Array = Stats.effect_groups({
+		"damage": 0.2, "protection": 2.0,
+	})
+	ck(weapon_groups.size() == 1, "weapon affix creates no group of its own")
+	ck(str(weapon_groups[0]["name"]) == "Defense", "weapon affix lands in the design group of its effect")
+	ck(_stats_of(weapon_groups, "Defense") == ["protection"], "weapon affix is excluded from the members")
+
+	var stray_groups: Array = Stats.effect_groups({"regen": 0.05})
+	ck(stray_groups.is_empty(), "stats outside the effect groups are ignored")
+
+	var affix_groups: Array = Stats.effect_groups([
+		{"stat": "capacity", "value": 5.0, "unit": "kg"},
+		{"stat": "capacity", "value": 10.0, "unit": "kg"},
+	])
+	ck(affix_groups.size() == 1, "affix array -> loot and speed group")
+	ck(_stats_of(affix_groups, "Loot & Speed") == ["capacity"], "affix array sums capacity")
+	ck(absf(float(affix_groups[0]["stats"][0]["value"]) - 15.0) < 0.001, "affix array sums to 15: " + str(affix_groups[0]["stats"][0]["value"]))
 
 	# обычный SlotData-словарь: одежда считается, оружие и пустой слот — нет
 	var equipment := Node.new()

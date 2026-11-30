@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Rows = preload("res://mods/RoadToLoot/RTLRows.gd")
+
 const KNOWN_STATS := ["regen", "low_hp_regen", "capacity", "stamina_drain",
 	"insulation", "thirst_drain", "hunger_drain", "mental_drain",
 	"damage", "recoil", "aim_wobble", "fire_rate", "low_hp_damage", "sprint", "noise",
@@ -13,6 +15,16 @@ const PER_SLOT_STATS := ["battery_save"]
 # Ниже этого порога срабатывают low_hp_damage и low_hp_regen.
 const LOW_HP_FRACTION := 0.3
 const MAX_HEALTH := 100.0
+
+# Effect groups of the applied-affix totals for the GTL affixes panel: group
+# name in English plus the member stats in display order. Defense / Survival /
+# Loot and Speed; weapon affixes are per-weapon and never reach the totals the
+# groups are built from.
+const EFFECT_GROUPS: Array = [
+	{"name": "Defense", "stats": ["protection", "hit_damping", "insulation", "frost_resistant", "max_hp"]},
+	{"name": "Survival", "stats": ["stamina_drain", "thirst_drain", "hunger_drain", "mental_drain", "noise", "battery_save"]},
+	{"name": "Loot & Speed", "stats": ["capacity", "extra_loot", "sprint"]},
+]
 
 # «Меньше — лучше»: 0.12 значит x0.88. Балансного капа нет: остаётся только
 # нижняя граница множителя, чтобы легаси-значение не ушло в минус.
@@ -114,3 +126,28 @@ static func battery_factor(affixes: Array) -> float:
 		if a is Dictionary and str(a.get("stat", "")) == "battery_save":
 			t += float(a.get("value", 0.0))
 	return clampf(1.0 - t, 0.0, 1.0)
+
+# Effect groups from applied-affix totals: Defense / Survival / Loot and Speed
+# with member stats and values. Takes the pure totals dictionary (a stat -> value
+# map as produced by clothing_totals/weapon_totals) or an array of affixes to sum
+# first; weapon affixes are excluded because only clothing and gadget totals are
+# summed. Groups without an applied member are not returned.
+static func effect_groups(totals) -> Array:
+	var source: Dictionary = {}
+	if totals is Dictionary:
+		source = totals
+	elif totals is Array:
+		source = Rows.totals(totals)
+	var groups: Array = []
+	for group in EFFECT_GROUPS:
+		var member_stats: Array = group["stats"]
+		var stats: Array = []
+		for stat in member_stats:
+			if not source.has(stat):
+				continue
+			stats.append({"stat": stat, "value": float(source.get(stat))})
+		if stats.is_empty():
+			continue
+		groups.append({"name": group["name"], "stats": stats})
+	return groups
+
