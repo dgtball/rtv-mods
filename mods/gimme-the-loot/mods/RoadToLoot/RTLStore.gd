@@ -74,16 +74,54 @@ static func mirror(src, dst) -> bool:
 	if src == null or dst == null:
 		return false
 	var t: int = tier(src)
-	if t <= 0:
-		return false
-	stamp(dst, t, affixes(src))
-	var uid := Sidecar.get_uid(src)
-	if uid != "":
-		Sidecar.set_uid(dst, uid)
-	var plate := Sidecar.get_plate(src)
-	if plate > 0:
-		Sidecar.set_plate(dst, plate)
-	return true
+	var copied := false
+	if t > 0:
+		stamp(dst, t, affixes(src))
+		var uid := Sidecar.get_uid(src)
+		if uid != "":
+			Sidecar.set_uid(dst, uid)
+		var plate := Sidecar.get_plate(src)
+		if plate > 0:
+			Sidecar.set_plate(dst, plate)
+		copied = true
+	if mirror_nested(src, dst) > 0:
+		copied = true
+	return copied
+
+static func mirror_nested(src, dst) -> int:
+	if src == null or dst == null:
+		return 0
+	if not ("nested" in src) or not ("nested" in dst):
+		return 0
+	var sn = src.nested
+	var dn = dst.nested
+	if not (sn is Array) or not (dn is Array) or sn.is_empty() or dn.is_empty():
+		return 0
+	var done := 0
+	var n := mini(sn.size(), dn.size())
+	for i in n:
+		var s = sn[i]
+		var d = dn[i]
+		if s == null or d == null:
+			continue
+		if mirror(s, d):
+			done += 1
+	# Fallback by uid for reordered nested arrays
+	if done < sn.size():
+		for s in sn:
+			if s == null or not is_stamped(s):
+				continue
+			var uid := Sidecar.get_uid(s)
+			if uid == "":
+				continue
+			for d in dn:
+				if d == null:
+					continue
+				if Sidecar.get_uid(d) == uid:
+					if mirror(s, d):
+						done += 1
+					break
+	return done
 
 # Fills a freshly initialized SlotData from the copy vanilla hands to
 # Item.Initialize(). That copy has been through Update(), so the roll lives

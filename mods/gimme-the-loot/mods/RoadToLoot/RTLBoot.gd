@@ -747,6 +747,37 @@ const SIDECAR_TMP := "user://roadtoloot_moddata.json.tmp"
 const SIDECAR_VERSION := 3
 const CHARACTER_PATH := "user://Character.tres"
 
+func _restore_nested_plates(slotData, by_uid: Dictionary) -> int:
+	if slotData == null or not ("nested" in slotData):
+		return 0
+	var nested = slotData.nested
+	if not (nested is Array) or by_uid.is_empty():
+		return 0
+	var restored := 0
+	for i in range(nested.size()):
+		var itemData = nested[i]
+		if itemData == null or not Category.is_armor_plate(itemData):
+			continue
+		if Store.has_tier(itemData):
+			continue
+		var uid := RTLSidecar.get_uid(itemData)
+		if uid != "" and by_uid.has(uid):
+			var entry = by_uid[uid]
+			if entry is Dictionary:
+				Store.stamp(itemData, int(entry.get("t", 0)), entry.get("a", []))
+				RTLSidecar.set_uid(itemData, uid)
+				restored += 1
+				continue
+		var file := RTLSidecar._item_file(itemData)
+		if file == "":
+			continue
+		for puk in by_uid.keys():
+			var pe = by_uid[puk]
+			if pe is Dictionary and str(pe.get("file", "")) == file and Category.is_armor_plate(itemData):
+				# only restore when uid matches file fallback is ambiguous; prefer uid-only
+				pass
+	return restored
+
 func _collect_grid(kind: String, grid, out: Dictionary) -> void:
 	if grid == null:
 		return
@@ -846,6 +877,7 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 		var itemData = slotData.itemData
 		if itemData == null:
 			continue
+		_restore_nested_plates(slotData, by_uid)
 		if kind == "cont":
 			var uid = RTLSidecar.get_uid(slotData)
 			if uid != "" and by_uid.has(uid):
@@ -930,6 +962,7 @@ func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
 			if "slotData" in c and c.slotData != null and c.slotData.itemData != null:
 				var slotData_c = c.slotData
 				var itemData = slotData_c.itemData
+				_restore_nested_plates(slotData_c, by_uid)
 				if kind == "cont":
 					var uid_c = RTLSidecar.get_uid(slotData_c)
 					if uid_c != "" and by_uid.has(uid_c):
@@ -972,6 +1005,9 @@ func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
 func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
 	if equipment == null:
 		return
+	var by_uid: Dictionary = {}
+	if data.has("by_uid") and data["by_uid"] is Dictionary:
+		by_uid = data["by_uid"]
 	for slot in equipment.get_children():
 		if not _is_equipment_slot(slot) or slot.get_child_count() == 0:
 			continue
@@ -981,6 +1017,7 @@ func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
 		var itemData = item.slotData.itemData
 		if itemData == null:
 			continue
+		_restore_nested_plates(item.slotData, by_uid)
 		# Same rule as _apply_grid: metadata wins, the sidecar only fills gaps
 		# left by saves written by older builds.
 		if Store.has_tier(item.slotData):
@@ -1148,14 +1185,21 @@ func _sidecar_write() -> void:
 	if container_node != null:
 		_scan_collect_slots(container_node, all_slots)
 	for sd in all_slots:
-		if sd == null: continue
-		if not ("itemData" in sd) or sd.itemData == null: continue
+		if sd == null:
+			continue
+		var f_live := ""
+		if "itemData" in sd and sd.itemData != null:
+			f_live = str(sd.itemData.file)
+		else:
+			f_live = RTLSidecar._item_file(sd)
+		if f_live == "":
+			continue
 		var t_live := Store.tier(sd)
-		if t_live <= 0: continue
+		if t_live <= 0:
+			continue
 		var u_live := RTLSidecar.get_uid(sd)
-		if u_live == "": continue
-		var f_live := str(sd.itemData.file)
-		if f_live == "": continue
+		if u_live == "":
+			continue
 		var a_live := Store.affixes(sd)
 		if not merged_by_uid.has(u_live):
 			merged_by_uid[u_live] = {"t": t_live, "a": a_live, "file": f_live}
@@ -1216,9 +1260,20 @@ func _scan_collect_slots(node: Node, out: Array) -> void:
 		return
 	if "slotData" in node and node.slotData != null:
 		out.append(node.slotData)
+		_scan_collect_nested(node.slotData, out)
 	for c in node.get_children():
 		if c != null:
 			_scan_collect_slots(c, out)
+
+func _scan_collect_nested(slotData, out: Array) -> void:
+	if slotData == null or not ("nested" in slotData):
+		return
+	var nested = slotData.nested
+	if not (nested is Array):
+		return
+	for itemData in nested:
+		if itemData != null and Category.is_armor_plate(itemData):
+			out.append(itemData)
 
 func _sidecar_read() -> Dictionary:
 	if not _sidecar_cache_valid:

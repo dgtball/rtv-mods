@@ -13,6 +13,9 @@ class ProbeItemData extends RefCounted:
 	var file: String = ""
 	var slots: Array = []
 
+class ProbeItem extends Panel:
+	var slotData = null
+
 var fails := 0
 
 func ck(cond: bool, msg: String) -> void:
@@ -100,6 +103,37 @@ func _init() -> void:
 	ck(Sidecar.get_uid(nested_plate) != "", "nested plate has uid")
 	ck(not Store.has_tier(nested_other), "non-plate nested untouched")
 	ck(not Store.is_stamped(nested_other), "non-plate nested not stamped")
+
+	var boot := Boot.new()
+	var p_plate := _item("AP", "Armor", [])
+	var p_uid := "uid-plate-1"
+	Sidecar.set_uid(p_plate, p_uid)
+	Store.stamp(p_plate, 2, [{"stat": "wear", "value": 0.15, "unit": "pct"}])
+	var p_rig_sd := SlotData.new()
+	p_rig_sd.itemData = _item("Rig2", "Rig", ["Rig"])
+	p_rig_sd.nested = [p_plate]
+	var sidecar_data := {
+		"v": 3,
+		"items": {},
+		"by_uid": {p_uid: {"t": 2, "a": [{"stat": "wear", "value": 0.15, "unit": "pct"}], "file": p_plate.file}},
+		"by_ft": {}
+	}
+	var live_plate := _item("AP2", "Armor", [])
+	Sidecar.set_uid(live_plate, p_uid)
+	var live_rig := SlotData.new()
+	live_rig.itemData = _item("Rig2b", "Rig", ["Rig"])
+	live_rig.nested = [live_plate]
+	var panel := ProbeItem.new()
+	panel.slotData = live_rig
+	var grid := Node.new()
+	grid.add_child(panel)
+	boot.call("_apply_grid", "inv", grid, sidecar_data)
+	ck(Store.tier(live_plate) == 2, "nested plate restored from by_uid")
+	ck(Store.affixes(live_plate).size() == 1, "nested plate affix restored")
+
+	panel.free()
+	grid.free()
+	boot.free()
 
 	print("")
 	if fails > 0:
