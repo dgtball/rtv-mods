@@ -87,6 +87,23 @@ func _init() -> void:
 	ck(not Cat.stat_allowed({"type": "Knife", "slots": ["Knife"]}, "unbreakable"),
 		"knife blocks unbreakable")
 
+	ck(Cat.profile_of({"type":"Weapon","slots":["Primary"]}) == "weapon_firearm", "rifle profile")
+	ck(Cat.profile_of({"type":"Knife","slots":["Knife"]}) == "weapon_melee", "knife profile")
+	ck(Cat.profile_of({"type":"Rig","slots":["Rig"]}) == "rig", "rig profile")
+	ck(Cat.profile_of({"type":"Helmet","slots":["Head"]}) == "helmet", "helmet profile")
+	ck(Cat.profile_of({"type":"Armor","slots":[]}) == "armor_plate", "armor plate profile")
+	ck(Cat.profile_of({"type":"Clothing","slots":["Torso"]}) == "clothing_body", "torso profile")
+	ck(Cat.profile_of({"type":"Backpack","slots":["Backpack"]}) == "clothing_body", "backpack profile")
+	ck(Cat.profile_of({"type":"Belt Pouch","slots":["Belt"]}) == "clothing_body", "belt profile")
+	ck(Cat.profile_of({"type":"Headlamp","slots":["Light"]}) == "gadget_battery", "light gadget profile")
+	ck(Cat.profile_of({"type":"NVG","slots":["NVG"]}) == "gadget_battery", "nvg gadget profile")
+	ck(Cat.profile_of({"type":"Watch","slots":["Time"]}) == "gadget_comfort", "watch gadget profile")
+	ck(Cat.profile_of({"type":"Map","slots":["Map"]}) == "gadget_comfort", "map gadget profile")
+	ck(Cat.profile_of({"type":"Player","slots":["Player"]}) == "gadget_player", "player gadget profile")
+	ck(Cat.category_of_profile("armor_plate") == Cat.CLOTHING, "armor plate bucket clothing")
+	ck(Cat.category_of_profile("gadget_player") == Cat.GADGET, "player gadget bucket")
+	ck(Cat.of_item({"type":"Armor","slots":[]}) == Cat.CLOTHING, "armor plate bucket compat")
+
 	print("")
 	if fails > 0:
 		print("FAILED: %d" % fails)

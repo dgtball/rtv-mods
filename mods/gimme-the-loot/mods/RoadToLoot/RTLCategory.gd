@@ -5,6 +5,17 @@ const CLOTHING := "clothing"
 const GADGET := "gadget"
 const OTHER := "other"
 
+const PROFILE_WEAPON_FIREARM := "weapon_firearm"
+const PROFILE_WEAPON_MELEE := "weapon_melee"
+const PROFILE_RIG := "rig"
+const PROFILE_HELMET := "helmet"
+const PROFILE_ARMOR_PLATE := "armor_plate"
+const PROFILE_CLOTHING_BODY := "clothing_body"
+const PROFILE_GADGET_BATTERY := "gadget_battery"
+const PROFILE_GADGET_COMFORT := "gadget_comfort"
+const PROFILE_GADGET_PLAYER := "gadget_player"
+const PROFILE_OTHER := "other"
+
 const WEAPON_SLOTS := ["Primary", "Secondary", "Knife"]
 const CLOTHING_SLOTS := ["Backpack", "Rig", "Helmet", "Head", "Torso", "Legs", "Belt", "Feet", "Hands"]
 const GADGET_BATTERY_SLOTS := ["Light", "NVG", "Player"]
@@ -37,22 +48,46 @@ static func _has_any(slots: Array, allowed: Array) -> bool:
 			return true
 	return false
 
-static func of_item(itemData) -> String:
+static func profile_of(itemData) -> String:
 	if itemData == null:
-		return OTHER
+		return PROFILE_OTHER
 	var t := _field_str(itemData, "type")
 	if NON_WEAPON_TYPES.has(t):
-		return OTHER
+		return PROFILE_OTHER
 	var slots := _slots(itemData)
 	if _has_any(slots, WEAPON_SLOTS):
-		return WEAPON
+		if t == KNIFE_TYPE:
+			return PROFILE_WEAPON_MELEE
+		return PROFILE_WEAPON_FIREARM
 	if _has_any(slots, CLOTHING_SLOTS):
-		return CLOTHING
-	if _has_any(slots, GADGET_BATTERY_SLOTS) or _has_any(slots, GADGET_COMFORT_SLOTS):
-		return GADGET
-	if t == "Armor":
-		return CLOTHING
-	return OTHER
+		if t == "Rig":
+			return PROFILE_RIG
+		if t == "Helmet":
+			return PROFILE_HELMET
+		return PROFILE_CLOTHING_BODY
+	if _has_any(slots, ["Player"]):
+		return PROFILE_GADGET_PLAYER
+	if _has_any(slots, ["Light", "NVG"]):
+		return PROFILE_GADGET_BATTERY
+	if _has_any(slots, GADGET_COMFORT_SLOTS):
+		return PROFILE_GADGET_COMFORT
+	if is_armor_plate(itemData):
+		return PROFILE_ARMOR_PLATE
+	return PROFILE_OTHER
+
+static func category_of_profile(profile: String) -> String:
+	match profile:
+		PROFILE_WEAPON_FIREARM, PROFILE_WEAPON_MELEE:
+			return WEAPON
+		PROFILE_RIG, PROFILE_HELMET, PROFILE_ARMOR_PLATE, PROFILE_CLOTHING_BODY:
+			return CLOTHING
+		PROFILE_GADGET_BATTERY, PROFILE_GADGET_COMFORT, PROFILE_GADGET_PLAYER:
+			return GADGET
+		_:
+			return OTHER
+
+static func of_item(itemData) -> String:
+	return category_of_profile(profile_of(itemData))
 
 # Какой аффиксный набор получает гаджет: батарейный или комфортный.
 static func gadget_kind(itemData) -> String:
