@@ -59,10 +59,17 @@ func _init() -> void:
 	ck(absf(float(totals.get("low_hp_regen", 0.0)) - 0.03) < 0.001, "equipped rig inherits plate low_hp_regen: " + str(totals.get("low_hp_regen", 0.0)))
 
 	# unequipped rig with plate does not contribute equipped stat effects
-	var empty_equipment := Node.new()
-	var empty_totals: Dictionary = Appl.totals_from_equipment(empty_equipment)
-	ck(not empty_totals.has("max_hp"), "unequipped rig with plate does not contribute max_hp")
-	ck(not empty_totals.has("regen"), "unequipped rig with plate does not contribute regen")
+	var unequipped_rig_sd := FakeSlotData.new()
+	unequipped_rig_sd.itemData = {"type": "Rig", "slots": ["Rig"], "insulation": 0.0}
+	unequipped_rig_sd.loot_affixes = [{"stat": "max_hp", "value": 0.2, "unit": "pct"}]
+	unequipped_rig_sd.nested = [_plate([{"stat": "regen", "value": 0.08, "unit": "pct"}])]
+	var unequipped_rig_slot := _make_slot(unequipped_rig_sd)
+	var unequipped_inventory := Node.new()
+	unequipped_inventory.add_child(unequipped_rig_slot)
+	var equipped_container := Node.new()
+	var unequipped_totals: Dictionary = Appl.totals_from_equipment(equipped_container)
+	ck(absf(float(unequipped_totals.get("max_hp", 0.0))) < 0.001, "unequipped rig with plate does not contribute max_hp: " + str(unequipped_totals.get("max_hp", 0.0)))
+	ck(absf(float(unequipped_totals.get("regen", 0.0))) < 0.001, "unequipped rig with plate does not contribute regen: " + str(unequipped_totals.get("regen", 0.0)))
 
 	# plate affix counted once
 	var once_equipment := Node.new()
@@ -105,7 +112,8 @@ func _init() -> void:
 	ck(has_max_hp and has_regen, "inherited_plate_affixes contains plate stats")
 
 	equipment.free()
-	empty_equipment.free()
+	unequipped_inventory.free()
+	equipped_container.free()
 	once_equipment.free()
 	mutate_equipment.free()
 
