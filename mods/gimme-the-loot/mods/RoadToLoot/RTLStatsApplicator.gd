@@ -125,11 +125,35 @@ static func totals_from_equipment(equipment) -> Dictionary:
 		var cat: String = Category.of_item(item_data)
 		if cat != Category.CLOTHING and cat != Category.GADGET:
 			continue
+		var aff: Array = Store.affixes(slot_data)
+		var inherited: Array = inherited_plate_affixes(slot_data)
+		if not inherited.is_empty():
+			aff.append_array(inherited)
 		rows.append({
 			"item_data": {"insulation": _num(item_data.get("insulation"), 0.0)},
-			"slot_data": {"loot_affixes": Store.affixes(slot_data)},
+			"slot_data": {"loot_affixes": aff},
 		})
 	return Stats.clothing_totals(rows)
+
+static func inherited_plate_affixes(rig_slot_data) -> Array:
+	var out: Array = []
+	if rig_slot_data == null or not ("nested" in rig_slot_data):
+		return out
+	var nested = rig_slot_data.nested
+	if not (nested is Array):
+		return out
+	for itemData in nested:
+		if itemData == null:
+			continue
+		if not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		var affixes: Array = Store.affixes(itemData)
+		if affixes.is_empty():
+			continue
+		for a in affixes:
+			if a is Dictionary:
+				out.append(a.duplicate(true))
+	return out
 
 static func _num(value, fallback: float) -> float:
 	if value == null:
