@@ -128,7 +128,7 @@ static func battery_factor(affixes: Array) -> float:
 			t += float(a.get("value", 0.0))
 	return clampf(1.0 - t, 0.0, 1.0)
 
-# Effect groups from applied-affix totals: Defense / Survival / Loot and Speed
+# Effect groups from applied-affix totals: Vitality / Survival / Loot & Mobility
 # with member stats and values. Takes the pure totals dictionary (a stat -> value
 # map as produced by clothing_totals/weapon_totals) or an array of affixes to sum
 # first; weapon affixes are excluded because only clothing and gadget totals are

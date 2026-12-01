@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.2.16] - 2026-12-01
+
+### Changed
+- The GTL panel now groups stats into Vitality, Survival, and Loot & Mobility.
+- The panel shows the full stat list in each group, including Regen and Low HP Regen.
+- Insulation and Frost Resistant are shown in Survival.
+- Protection and Battery Save are no longer shown in the panel.
+
+### Fixed
+- Protection bonuses from gear no longer stack onto other equipped items during protection checks.
+
+## [1.2.15] - 2026-12-01
+
+### Added
+- `Walk Speed` affix for clothing, separate from `Sprint Speed`.
+
+### Changed
+- The GTL panel now shows all stats in a compact format: `Before -> After`
+  for Insulation, Max HP, Noise, and Capacity; other stats show their current
+  value directly.
+
 ## [1.2.14] - 2026-11-30
 
 ### Changed

@@ -1,6 +1,6 @@
 # **Gimme the Loot**
 
-**Version:** 1.2.14  
+**Version:** 1.2.16  
 **Mod ID:** `gimme-the-loot`  
 **Author:** CaptiveAI
 
@@ -54,6 +54,7 @@ slower battery drain.
 | sanity_drain                       | −1–−5%         | −5–−10%        | −15–−25%       |
 | noise                              | −1–−5%         | −5–−10%        | −15–−25%       |
 | sprint                             | 1–5%           | 5–15%          | 15–25%         |
+| walk_speed                         | 1–5%           | 5–15%          | 15–25%         |
 | extra_loot                         | 1%             | 2–3%           | 5–10%          |
 | protection                         | —              | +1 level       | +1 level       |
 | max_hp                             | 1–5%           | 5–15%          | 15–30%         |
