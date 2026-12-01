@@ -2,6 +2,7 @@ extends SceneTree
 
 const Boot = preload("res://mods/RoadToLoot/RTLBoot.gd")
 const Category = preload("res://mods/RoadToLoot/RTLCategory.gd")
+const Display = preload("res://mods/RoadToLoot/RTLDisplay.gd")
 const Pool = preload("res://mods/RoadToLoot/RTLPool.gd")
 const RTLRoll = preload("res://mods/RoadToLoot/RTLRoll.gd")
 const Store = preload("res://mods/RoadToLoot/RTLStore.gd")
@@ -134,6 +135,19 @@ func _init() -> void:
 	panel.free()
 	grid.free()
 	boot.free()
+
+	var disp := Display.new()
+	var d_rig_sd := SlotData.new()
+	d_rig_sd.itemData = _item("RigD", "Rig", ["Rig"])
+	var d_plate := _item("Steel Plate", "Armor", [])
+	Store.stamp(d_plate, 2, [{"stat": "wear", "value": 0.15, "unit": "pct"}])
+	d_rig_sd.nested = [d_plate]
+	var specs: Array = disp._nested_plate_specs(d_rig_sd, Color(1, 1, 1, 1))
+	ck(specs.size() == 1, "nested plate tooltip spec built")
+	if specs.size() > 0:
+		var s0: Dictionary = specs[0]
+		ck(str(s0.get("label", "")).find("Steel Plate") != -1, "plate name in tooltip label")
+		ck(str(s0.get("label", "")).find("Wear Resistance") != -1, "plate affix label in tooltip")
 
 	print("")
 	if fails > 0:

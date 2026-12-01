@@ -213,12 +213,13 @@ func apply_tooltip(hint) -> void:
 		_clear_all()
 		return
 	var tier: int = Store.tier(item.slotData)
+	var has_plate_affixes := _has_nested_plate_affixes(item.slotData)
+	if tier <= 0 and not has_plate_affixes:
+		_clear_all()
+		return
 	if tier > 0 and _last_tooltip_item_id != item_id:
 		_last_tooltip_item_id = item_id
 		Log.line("apply_tooltip item=" + str(item) + " tier=" + str(tier))
-	if tier <= 0:
-		_clear_all()
-		return
 	if _cfg != null and not _cfg.show_affix_block:
 		_clear_all()
 		return
@@ -329,6 +330,7 @@ func _clear_merges_values() -> void:
 func _sync_rows(parent, item, tier: int, item_id: int, merged: Array) -> void:
 	var built: Dictionary = Rows.build(Store.affixes(item.slotData), merged, _border_color(tier))
 	var specs: Array = built["rows"]
+	specs.append_array(_nested_plate_specs(item.slotData, _border_color(tier)))
 	if _cfg != null and _cfg.debug_enabled and not built["skipped"].is_empty() and not _warned_hidden:
 		_warned_hidden = true
 		Log.line("tooltip: affix stats not shown: " + str(built["skipped"]))
@@ -342,6 +344,47 @@ func _sync_rows(parent, item, tier: int, item_id: int, merged: Array) -> void:
 	for i in range(specs.size()):
 		_write_row(_rows[i], specs[i])
 	_rows_root = parent
+
+func _has_nested_plate_affixes(slotData) -> bool:
+	if slotData == null or not ("nested" in slotData):
+		return false
+	var nested = slotData.nested
+	if not (nested is Array):
+		return false
+	for itemData in nested:
+		if itemData == null or not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		if not Store.affixes(itemData).is_empty():
+			return true
+	return false
+
+func _nested_plate_specs(slotData, color: Color) -> Array:
+	var out: Array = []
+	if slotData == null or not ("nested" in slotData):
+		return out
+	var nested = slotData.nested
+	if not (nested is Array):
+		return out
+	for itemData in nested:
+		if itemData == null:
+			continue
+		if not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		var affixes: Array = Store.affixes(itemData)
+		if affixes.is_empty():
+			continue
+		var pname := str(itemData.get("name")) if itemData.get("name") != null else "Plate"
+		var pcolor := color
+		var ptier := Store.tier(itemData)
+		if ptier > 0:
+			pcolor = _border_color(ptier)
+		var built: Dictionary = Rows.build(affixes, [], pcolor)
+		for row in built["rows"]:
+			if row is Dictionary:
+				var r: Dictionary = row.duplicate()
+				r["label"] = pname + " " + str(r.get("label", ""))
+				out.append(r)
+	return out
 
 # Клон ванильной строки для наших аффиксов. У оружия ваниль может не показывать Capacity,
 # поэтому ищем любой подходящий шаблон с дочерним Label Value.
