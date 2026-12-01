@@ -5,6 +5,7 @@ const Store = preload("res://mods/RoadToLoot/RTLStore.gd")
 const Pool = preload("res://mods/RoadToLoot/RTLPool.gd")
 const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 const Rows = preload("res://mods/RoadToLoot/RTLRows.gd")
+const StatsApplicator = preload("res://mods/RoadToLoot/RTLStatsApplicator.gd")
 
 const BORDER_NAME := "_rtl_border"
 const BORDER_TAG := "rtl_border"
@@ -293,8 +294,8 @@ func _apply_merges(parent, item, tier: int) -> Array:
 	else:
 		_clear_merges_values()
 	var out: Array = []
-	var by_stat: Dictionary = Rows.totals(Store.affixes(item.slotData))
-	var color := _border_color(tier)
+	var by_stat: Dictionary = Rows.totals(combined_tooltip_affixes(item.slotData))
+	var color := _tooltip_color(item.slotData, tier)
 	for stat in Pool.MERGED:
 		if not by_stat.has(stat):
 			continue
@@ -328,9 +329,9 @@ func _clear_merges_values() -> void:
 	_merged_values.clear()
 
 func _sync_rows(parent, item, tier: int, item_id: int, merged: Array) -> void:
-	var built: Dictionary = Rows.build(Store.affixes(item.slotData), merged, _border_color(tier))
+	var color := _tooltip_color(item.slotData, tier)
+	var built: Dictionary = Rows.build(combined_tooltip_affixes(item.slotData), merged, color)
 	var specs: Array = built["rows"]
-	specs.append_array(_nested_plate_specs(item.slotData, _border_color(tier)))
 	if _cfg != null and _cfg.debug_enabled and not built["skipped"].is_empty() and not _warned_hidden:
 		_warned_hidden = true
 		Log.line("tooltip: affix stats not shown: " + str(built["skipped"]))
@@ -345,6 +346,35 @@ func _sync_rows(parent, item, tier: int, item_id: int, merged: Array) -> void:
 		_write_row(_rows[i], specs[i])
 	_rows_root = parent
 
+func combined_tooltip_affixes(slotData) -> Array:
+	var affixes: Array = Store.affixes(slotData)
+	var inherited: Array = StatsApplicator.inherited_plate_affixes(slotData)
+	if not inherited.is_empty():
+		affixes.append_array(inherited)
+	return affixes
+
+func tooltip_affix_specs(slotData, color: Color, merged: Array = []) -> Array:
+	return Rows.build(combined_tooltip_affixes(slotData), merged, color)["rows"]
+
+func _tooltip_color(slotData, tier: int) -> Color:
+	if tier > 0:
+		return _border_color(tier)
+	if slotData == null or not ("nested" in slotData):
+		return _border_color(tier)
+	var nested = slotData.nested
+	if not (nested is Array):
+		return _border_color(tier)
+	var best := 0
+	for itemData in nested:
+		if itemData == null or not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		var pt: int = Store.tier(itemData)
+		if pt > best:
+			best = pt
+	if best > 0:
+		return _border_color(best)
+	return Color(1, 1, 1, 1)
+
 func _has_nested_plate_affixes(slotData) -> bool:
 	if slotData == null or not ("nested" in slotData):
 		return false
@@ -357,34 +387,6 @@ func _has_nested_plate_affixes(slotData) -> bool:
 		if not Store.affixes(itemData).is_empty():
 			return true
 	return false
-
-func _nested_plate_specs(slotData, color: Color) -> Array:
-	var out: Array = []
-	if slotData == null or not ("nested" in slotData):
-		return out
-	var nested = slotData.nested
-	if not (nested is Array):
-		return out
-	for itemData in nested:
-		if itemData == null:
-			continue
-		if not ("type" in itemData) or str(itemData.type) != "Armor":
-			continue
-		var affixes: Array = Store.affixes(itemData)
-		if affixes.is_empty():
-			continue
-		var pname := str(itemData.get("name")) if itemData.get("name") != null else "Plate"
-		var pcolor := color
-		var ptier := Store.tier(itemData)
-		if ptier > 0:
-			pcolor = _border_color(ptier)
-		var built: Dictionary = Rows.build(affixes, [], pcolor)
-		for row in built["rows"]:
-			if row is Dictionary:
-				var r: Dictionary = row.duplicate()
-				r["label"] = pname + " " + str(r.get("label", ""))
-				out.append(r)
-	return out
 
 # Клон ванильной строки для наших аффиксов. У оружия ваниль может не показывать Capacity,
 # поэтому ищем любой подходящий шаблон с дочерним Label Value.

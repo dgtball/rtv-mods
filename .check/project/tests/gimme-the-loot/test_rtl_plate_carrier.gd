@@ -174,17 +174,67 @@ func _init() -> void:
 	boot2.free()
 
 	var disp := Display.new()
+	var d_color := Color(1, 1, 1, 1)
+
+	# standalone plate tooltip shows plate's own affixes
+	var standalone_plate := _item("Solo Plate", "Armor", [])
+	var standalone_sd := SlotData.new()
+	standalone_sd.itemData = standalone_plate
+	Store.stamp(standalone_sd, 2, [{"stat": "wear", "value": 0.15, "unit": "pct"}])
+	var solo_specs: Array = disp.tooltip_affix_specs(standalone_sd, d_color)
+	ck(solo_specs.size() == 1, "standalone plate tooltip shows its own affix row")
+	if solo_specs.size() > 0:
+		ck(str(solo_specs[0].get("label", "")).find("Wear Resistance") != -1, "standalone plate affix label")
+		ck(str(solo_specs[0].get("label", "")).find("Solo Plate") == -1, "standalone plate has no source prefix")
+
+	# rig with own affix + plate with 6 affixes => normal rows, no prefix, no duplicates
 	var d_rig_sd := SlotData.new()
 	d_rig_sd.itemData = _item("RigD", "Rig", ["Rig"])
+	Store.stamp(d_rig_sd, 3, [{"stat": "max_hp", "value": 0.1, "unit": "pct"}])
 	var d_plate := _item("Steel Plate", "Armor", [])
-	Store.stamp(d_plate, 2, [{"stat": "wear", "value": 0.15, "unit": "pct"}])
+	Store.stamp(d_plate, 2, [
+		{"stat": "wear", "value": 0.15, "unit": "pct"},
+		{"stat": "protection", "value": 1.0, "unit": "flat"},
+		{"stat": "max_hp", "value": 0.05, "unit": "pct"},
+		{"stat": "regen", "value": 0.02, "unit": "rate"},
+		{"stat": "low_hp_regen", "value": 0.03, "unit": "rate"},
+		{"stat": "unbreakable", "value": 1.0, "unit": "flag"},
+	])
 	d_rig_sd.nested = [d_plate]
-	var specs: Array = disp._nested_plate_specs(d_rig_sd, Color(1, 1, 1, 1))
-	ck(specs.size() == 1, "nested plate tooltip spec built")
-	if specs.size() > 0:
-		var s0: Dictionary = specs[0]
-		ck(str(s0.get("label", "")).find("Steel Plate") != -1, "plate name in tooltip label")
-		ck(str(s0.get("label", "")).find("Wear Resistance") != -1, "plate affix label in tooltip")
+	var specs: Array = disp.tooltip_affix_specs(d_rig_sd, d_color)
+	var labels: Array = []
+	var stats: Array = []
+	for s in specs:
+		if s is Dictionary:
+			labels.append(str(s.get("label", "")))
+			stats.append(str(s.get("stat", "")))
+	ck(specs.size() == 6, "rig+plate 6 affixes produce 6 rows (max_hp sums): " + str(stats))
+	for lbl in labels:
+		ck(str(lbl).find("Steel Plate") == -1, "no plate name prefix in tooltip: " + str(lbl))
+		ck(str(lbl).find("Armor Plate") == -1, "no Armor Plate prefix in tooltip: " + str(lbl))
+	var max_hp_rows := 0
+	for st in stats:
+		if st == "max_hp":
+			max_hp_rows += 1
+	ck(max_hp_rows == 1, "same stat from rig and plate sums into one row")
+	ck(stats.has("wear"), "inherited plate wear shown")
+	ck(stats.has("unbreakable"), "inherited plate unbreakable shown")
+	ck(stats.has("protection"), "inherited plate protection shown")
+	ck(stats.has("regen"), "inherited plate regen shown")
+	ck(stats.has("low_hp_regen"), "inherited plate low_hp_regen shown")
+
+	# tooltip reflects inherited plate affixes even when rig is viewed unequipped
+	var uneq_rig_sd := SlotData.new()
+	uneq_rig_sd.itemData = _item("RigU", "Rig", ["Rig"])
+	var uneq_plate := _item("Uneq Plate", "Armor", [])
+	Store.stamp(uneq_plate, 1, [{"stat": "regen", "value": 0.04, "unit": "rate"}])
+	uneq_rig_sd.nested = [uneq_plate]
+	var uneq_specs: Array = disp.tooltip_affix_specs(uneq_rig_sd, d_color)
+	var uneq_stats: Array = []
+	for s in uneq_specs:
+		if s is Dictionary:
+			uneq_stats.append(str(s.get("stat", "")))
+	ck(uneq_stats.has("regen"), "unequipped rig tooltip includes inherited plate affix")
 
 	print("")
 	if fails > 0:
