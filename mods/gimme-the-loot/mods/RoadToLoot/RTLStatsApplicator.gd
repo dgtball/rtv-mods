@@ -27,6 +27,7 @@ const META_SHOT_PRE := "rtl_shot_pre"
 const META_BATTERY_PRE := "rtl_battery_pre"
 const META_HELMET_WEAR_PRE := "rtl_helmet_wear_pre"
 const META_PLATE_WEAR_PRE := "rtl_plate_wear_pre"
+const META_CARRIER_UNBREAKABLE := "rtl_unbreakable_carrier_base"
 
 const RECOIL_FIELDS := ["horizontalRecoil", "verticalRecoil", "kick"]
 
@@ -921,7 +922,31 @@ static func has_unbreakable(equipment) -> bool:
 		var item = slot.get_child(0)
 		if item == null or not ("slotData" in item) or item.slotData == null:
 			continue
-		for a in Store.affix_ref(item.slotData):
+		var slot_data = item.slotData
+		if _direct_unbreakable_affix(slot_data) != null:
+			return true
+		if _nested_plate_has_unbreakable(slot_data):
+			return true
+	return false
+
+static func _direct_unbreakable_affix(slot_data) -> Variant:
+	if slot_data == null:
+		return null
+	for a in Store.affix_ref(slot_data):
+		if a is Dictionary and str(a.get("stat", "")) == "unbreakable":
+			return a
+	return null
+
+static func _nested_plate_has_unbreakable(slot_data) -> bool:
+	if slot_data == null or not ("nested" in slot_data):
+		return false
+	var nested = slot_data.nested
+	if not (nested is Array):
+		return false
+	for itemData in nested:
+		if itemData == null or not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		for a in Store.affix_ref(itemData):
 			if a is Dictionary and str(a.get("stat", "")) == "unbreakable":
 				return true
 	return false
@@ -932,12 +957,16 @@ func _process(_delta: float) -> void:
 	var iface = _iface()
 	if iface == null:
 		return
+	var equipment = iface.get("equipmentUI")
 	if _unbreakable_dirty:
-		_unbreakable_present = has_unbreakable(iface.get("equipmentUI"))
+		_unbreakable_present = has_unbreakable(equipment)
 		_unbreakable_dirty = false
+		if not _unbreakable_present:
+			clear_carrier_unbreakable(equipment)
+			return
 	if not _unbreakable_present:
 		return
-	freeze_equipment(iface.get("equipmentUI"))
+	freeze_equipment(equipment)
 
 # Индексы слотов не зашиты: игру перестраивают, а кто носит unbreakable — решает
 # сам аффикс, который роллится только на оружие, шлеме и разгрузке. Обход
@@ -957,22 +986,52 @@ func freeze_equipment(equipment) -> void:
 func _freeze_condition(item, slot_data) -> void:
 	if not ("condition" in slot_data):
 		return
-	var affix: Dictionary = {}
-	for a in Store.affix_ref(slot_data):
-		if a is Dictionary and str(a.get("stat", "")) == "unbreakable":
-			affix = a
-			break
-	if affix.is_empty():
+	var affix = _direct_unbreakable_affix(slot_data)
+	if affix != null:
+		_clear_carrier_unbreakable(slot_data)
+		var base := float(affix.get("base", -1.0))
+		var condition := float(slot_data.condition)
+		var step := Stats.unbreakable_step(base, condition)
+		if not bool(step.get("changed", false)):
+			return
+		affix["base"] = float(step.get("base", condition))
+		slot_data.condition = float(step.get("condition", condition))
+		if item != null and item.has_method("UpdateDetails"):
+			item.UpdateDetails()
 		return
-	var base := float(affix.get("base", -1.0))
-	var condition := float(slot_data.condition)
-	var step := Stats.unbreakable_step(base, condition)
-	if not bool(step.get("changed", false)):
+	if _nested_plate_has_unbreakable(slot_data):
+		var carrier_base := -1.0
+		if slot_data is Object and slot_data.has_meta(META_CARRIER_UNBREAKABLE):
+			carrier_base = float(slot_data.get_meta(META_CARRIER_UNBREAKABLE))
+		var condition2 := float(slot_data.condition)
+		var step2 := Stats.unbreakable_step(carrier_base, condition2)
+		if not bool(step2.get("changed", false)):
+			return
+		if slot_data is Object:
+			slot_data.set_meta(META_CARRIER_UNBREAKABLE, float(step2.get("base", condition2)))
+		slot_data.condition = float(step2.get("condition", condition2))
+		if item != null and item.has_method("UpdateDetails"):
+			item.UpdateDetails()
 		return
-	affix["base"] = float(step.get("base", condition))
-	slot_data.condition = float(step.get("condition", condition))
-	if item.has_method("UpdateDetails"):
-		item.UpdateDetails()
+	_clear_carrier_unbreakable(slot_data)
+
+static func _clear_carrier_unbreakable(slot_data) -> void:
+	if slot_data == null or not (slot_data is Object):
+		return
+	if slot_data.has_meta(META_CARRIER_UNBREAKABLE):
+		slot_data.remove_meta(META_CARRIER_UNBREAKABLE)
+
+static func clear_carrier_unbreakable(equipment) -> void:
+	if equipment == null or not (equipment is Object) or not equipment.has_method("get_child_count"):
+		return
+	for index in equipment.get_child_count():
+		var slot = equipment.get_child(index)
+		if slot == null or not (slot is Node) or slot.get_child_count() == 0:
+			continue
+		var item = slot.get_child(0)
+		if item == null or not ("slotData" in item) or item.slotData == null:
+			continue
+		_clear_carrier_unbreakable(item.slotData)
 
 func _caller() -> Variant:
 	if _lib == null or not ("_caller" in _lib):
