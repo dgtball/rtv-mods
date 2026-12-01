@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Boot = preload("res://mods/RoadToLoot/RTLBoot.gd")
 const Category = preload("res://mods/RoadToLoot/RTLCategory.gd")
 const Pool = preload("res://mods/RoadToLoot/RTLPool.gd")
 const RTLRoll = preload("res://mods/RoadToLoot/RTLRoll.gd")
@@ -87,6 +88,18 @@ func _init() -> void:
 	ck(helmet_wear_seen, "helmet can roll wear")
 	ck(not rig_wear_seen, "rig never rolls wear")
 	ck(plate_wear_seen, "armor plate can roll wear")
+
+	var rig_sd := SlotData.new()
+	rig_sd.itemData = rig
+	var nested_plate := _item("SteelPlate", "Armor", [])
+	var nested_other := _item("Battery", "Electronics", ["Light"])
+	rig_sd.nested = [nested_other, nested_plate]
+	var rolled := Boot.roll_nested_plates(rig_sd, {"rarity_roll": 1, "corpse": false, "joker": false}, 1.0, 3, [])
+	ck(rolled == 1, "rolled one nested plate")
+	ck(Store.has_tier(nested_plate), "nested plate stamped")
+	ck(Sidecar.get_uid(nested_plate) != "", "nested plate has uid")
+	ck(not Store.has_tier(nested_other), "non-plate nested untouched")
+	ck(not Store.is_stamped(nested_other), "non-plate nested not stamped")
 
 	print("")
 	if fails > 0:

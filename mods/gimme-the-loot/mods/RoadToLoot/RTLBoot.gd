@@ -248,6 +248,7 @@ func reroll_item(item) -> bool:
 		r = {"tier": Roll.pick_tier(Roll.tier_weights(ctx, _cfg.freq_mult, 1), randf()),
 			 "affixes": Roll.build_affixes(Category.of_item(item.slotData.itemData), 1, item.slotData.itemData, blocked_stats(), RandomNumberGenerator.new(), _slot_condition(item.slotData))}
 	Store.stamp(item.slotData, r["tier"], r["affixes"])
+	_roll_nested_plates_runtime(item.slotData, ctx, true)
 	_pending_add_container(item.slotData)
 	_display.paint(item)
 	_display.invalidate_tooltip()
@@ -490,6 +491,7 @@ func _roll_into(slotData, ctx: Dictionary, persist: bool = true) -> void:
 	if r["tier"] <= 0 and Store.has_tier(slotData):
 		return
 	Store.stamp(slotData, r["tier"], r["affixes"])
+	_roll_nested_plates_runtime(slotData, ctx, persist)
 	if not persist:
 		# World loot is rebuilt on every map load: stamping the slot is enough,
 		# a sidecar entry per pickup would grow the file without bound.
@@ -546,6 +548,65 @@ func roll_for(itemData, ctx: Dictionary, rng: RandomNumberGenerator, condition: 
 	var tier: int = Roll.pick_tier(weights, rng.randf())
 	var affixes: Array = Roll.build_affixes(cat, tier, itemData, blocked_stats(), rng, condition)
 	return {"tier": tier, "affixes": affixes}
+
+func roll_for_plate(itemData, ctx: Dictionary) -> Dictionary:
+	if itemData == null or not Category.is_armor_plate(itemData):
+		return {"tier": 0, "affixes": []}
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var rarity_roll: int = int(ctx.get("rarity_roll", 100))
+	var ctx_dict := {"rarity_roll": rarity_roll, "corpse": bool(ctx.get("corpse", false)), "joker": bool(ctx.get("joker", false))}
+	var weights: Array = Roll.tier_weights(ctx_dict, _cfg.freq_mult, _debug.force_tier())
+	var tier: int = Roll.pick_tier(weights, rng.randf())
+	var affixes: Array = Roll.build_affixes("clothing", tier, itemData, blocked_stats(), rng, -1.0)
+	return {"tier": tier, "affixes": affixes}
+
+static func roll_nested_plates(slotData, ctx: Dictionary, freq_mult: float, force_tier: int, blocked: Array) -> int:
+	if slotData == null or not ("nested" in slotData):
+		return 0
+	var nested = slotData.nested
+	if not (nested is Array):
+		return 0
+	var rolled := 0
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for i in range(nested.size()):
+		var itemData = nested[i]
+		if itemData == null or not Category.is_armor_plate(itemData):
+			continue
+		if Store.is_stamped(itemData):
+			continue
+		var rarity_roll: int = int(ctx.get("rarity_roll", 100))
+		var ctx_dict := {"rarity_roll": rarity_roll, "corpse": bool(ctx.get("corpse", false)), "joker": bool(ctx.get("joker", false))}
+		var weights: Array = Roll.tier_weights(ctx_dict, freq_mult, force_tier)
+		var tier: int = Roll.pick_tier(weights, rng.randf())
+		var affixes: Array = Roll.build_affixes("clothing", tier, itemData, blocked, rng, -1.0)
+		Store.stamp(itemData, tier, affixes)
+		RTLSidecar.ensure_uid(itemData)
+		rolled += 1
+	return rolled
+
+func _roll_nested_plates_runtime(slotData, ctx: Dictionary, persist: bool) -> void:
+	if slotData == null or not ("nested" in slotData):
+		return
+	var nested = slotData.nested
+	if not (nested is Array):
+		return
+	for i in range(nested.size()):
+		var itemData = nested[i]
+		if itemData == null or not Category.is_armor_plate(itemData):
+			continue
+		if Store.is_stamped(itemData):
+			if persist:
+				var uid0 := RTLSidecar.ensure_uid(itemData)
+				if uid0 != "":
+					_sidecar_upsert_uid(uid0, RTLSidecar._item_file(itemData), Store.tier(itemData), Store.affixes(itemData))
+			continue
+		var r: Dictionary = roll_for_plate(itemData, ctx)
+		Store.stamp(itemData, int(r.get("tier", 0)), r.get("affixes", []))
+		var uid := RTLSidecar.ensure_uid(itemData)
+		if persist and uid != "":
+			_sidecar_upsert_uid(uid, RTLSidecar._item_file(itemData), int(r.get("tier", 0)), r.get("affixes", []))
 
 # Статы, чей replace-хук занят другим модом: ролл такого стата был бы пустышкой.
 func blocked_stats() -> Array:
