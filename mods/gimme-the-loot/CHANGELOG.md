@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.17] - 2026-12-01
+
+### Fixed
+- The GTL panel now refreshes its stats while it stays open.
+- Reopening the inventory with TAB no longer leaves the GTL panel empty.
+
 ## [1.2.16] - 2026-12-01
 
 ### Changed

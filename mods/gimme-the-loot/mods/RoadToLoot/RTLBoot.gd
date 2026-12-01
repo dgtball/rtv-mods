@@ -86,6 +86,7 @@ func _ready() -> void:
 		_lib.hook("loader-loadshelter-post", Callable(self, "on_shelter_loaded"), 100)
 		_lib.hook("interface-open-post", Callable(self, "on_interface_open_post"), 100)
 		_lib.hook("interface-hidealltools-post", Callable(self, "on_hide_all_tools_post"), 100)
+		_lib.hook("interface-updatestats-post", Callable(self, "on_interface_updatestats_post"), 100)
 		_display.attach(get_tree())
 		_affix_panel = AffixPanel.new()
 
@@ -1329,8 +1330,15 @@ func on_interface_open_post() -> void:
 	var iface = _gtl_caller_iface()
 	if iface == null:
 		iface = _iface()
+	var was_visible: bool = _gtl_panel_root != null and is_instance_valid(_gtl_panel_root) and _gtl_panel_root.visible
 	_inject_gtl(iface)
-	_hide_gtl_panel()
+	if was_visible:
+		_rebuild_gtl_content(iface)
+		_affix_panel.show()
+		if _gtl_button != null and is_instance_valid(_gtl_button):
+			_gtl_button.set_pressed_no_signal(true)
+	else:
+		_hide_gtl_panel()
 
 func on_hide_all_tools_post() -> void:
 	# `_gtl_opening` guards the call we make ourselves from `_on_gtl_pressed`:
@@ -1338,6 +1346,17 @@ func on_hide_all_tools_post() -> void:
 	if _gtl_opening:
 		return
 	_hide_gtl_panel()
+
+func on_interface_updatestats_post(_update_labels = null) -> void:
+	if _gtl_panel_root == null or not is_instance_valid(_gtl_panel_root):
+		return
+	if not _gtl_panel_root.visible:
+		return
+	var iface = _iface_node()
+	if iface == null:
+		return
+	_rebuild_gtl_content(iface)
+	_affix_panel.show()
 
 func _gtl_caller_iface():
 	if _lib == null or not ("_caller" in _lib):
