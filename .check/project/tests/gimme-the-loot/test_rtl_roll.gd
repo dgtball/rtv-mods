@@ -24,7 +24,7 @@ func _init() -> void:
 
 	# --- релизный гейт: 8 оружейных, 18 одежды, 3 гаджетных ---
 	ck(Pool.entries("weapon").size() == 8, "weapon pool: 8 entries")
-	ck(Pool.entries("clothing").size() == 18, "clothing pool: 18 entries")
+	ck(Pool.entries("clothing").size() == 17, "clothing pool: 17 entries")
 	ck(Pool.entries("gadget").size() == 3, "gadget pool: 3 entries")
 
 	# --- статы, снятые в 0.3.0 ---
@@ -42,8 +42,8 @@ func _init() -> void:
 	ck(not Pool.affix_ids("gadget").has("never_jam"), "gadget: no never_jam")
 	ck(Pool.entry("clothing", "unbreakable") == Pool.entry("weapon", "unbreakable"),
 		"unbreakable is one shared entry")
-	ck(Pool.entry("clothing", "extra_loot") == Pool.entry("gadget", "extra_loot"),
-		"extra_loot is one shared entry")
+	ck(Pool.entry("clothing", "extra_loot").is_empty(), "extra_loot not in clothing bucket")
+	ck(not Pool.entry("gadget", "extra_loot").is_empty(), "extra_loot is in gadget bucket")
 
 	# --- wear теперь сопротивление, а не ускорение износа ---
 	var wr: Dictionary = Pool.entry("weapon", "wear")
@@ -119,7 +119,8 @@ func _init() -> void:
 	var ammo: Dictionary = Pool.entry("weapon", "ammo_save")
 	ck(not ammo.is_empty(), "ammo_save in weapon pool")
 	ck(str(ammo.get("unit", "")) == "pct", "ammo_save unit pct")
-	ck(str(ammo.get("needs", "")) == "firearm", "ammo_save needs firearm")
+	ck(ammo.get("profiles", []).has("weapon_firearm"), "ammo_save profile weapon_firearm")
+	ck(not ammo.get("profiles", []).has("weapon_melee"), "ammo_save not melee")
 	ck(float(ammo.get("weight", 0.0)) == 0.6, "ammo_save weight 0.6")
 	var ar: Dictionary = ammo.get("ranges", {})
 	ck(ar.has(1) and ar.has(2) and ar.has(3), "ammo_save ranges cover all tiers")
@@ -220,8 +221,8 @@ func _init() -> void:
 		for a in Roll.build_affixes("gadget", 3, gadget_map, [], rgm, -1.0):
 			map_stats.append(str(a["stat"]))
 	ck(not torch_stats.is_empty(), "flashlight rolls something")
-	ck(not torch_stats.has("extra_loot"), "flashlight never rolls extra_loot: " + str(torch_stats))
-	ck(not torch_stats.has("mental_drain"), "flashlight never rolls mental_drain")
+	ck(torch_stats.has("extra_loot"), "flashlight can roll extra_loot")
+	ck(torch_stats.has("mental_drain"), "flashlight can roll mental_drain")
 	ck(torch_stats.has("battery_save"), "flashlight rolls battery_save")
 	ck(map_stats.has("extra_loot"), "map rolls extra_loot")
 	ck(map_stats.has("mental_drain"), "map rolls mental_drain")

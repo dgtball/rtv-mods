@@ -134,12 +134,18 @@ static func build_affixes(category: String, tier: int, item_data, blocked: Array
 		if e["ranges"].has(tier):
 			candidates.append(e)
 
-	# Apply needs filters
+	# Profile allowlist is the primary eligibility gate; data needs remain.
 	var filtered: Array = []
+	var item_profile := Category.profile_of(item_data)
 	for e in candidates:
+		var profiles = e.get("profiles", null)
+		if profiles is Array:
+			if not profiles.has(item_profile):
+				continue
 		var need: String = str(e.get("needs", ""))
-		if _needs_ok(need, item_data):
-			filtered.append(e)
+		if need != "" and not _needs_ok(need, item_data):
+			continue
+		filtered.append(e)
 	candidates = filtered
 
 	# Маска категории: нож не усиливает отдачу и темп (RTL не знает имён типов)

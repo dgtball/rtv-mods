@@ -27,9 +27,9 @@ func _init() -> void:
 	ck(Pool.entry("clothing", "condition").is_empty(), "clothing: no condition entry")
 	ck(Pool.POOL.size() == 25, "POOL: 25 entries")
 
-	# --- релизный гейт: 8 оружейных, 18 одежды, 3 гаджетных ---
+	# --- релизный гейт: 8 оружейных, 17 одежды, 3 гаджетных ---
 	ck(Pool.entries("weapon").size() == 8, "weapon pool: 8 entries")
-	ck(Pool.entries("clothing").size() == 18, "clothing pool: 18 entries")
+	ck(Pool.entries("clothing").size() == 17, "clothing pool: 17 entries")
 	ck(Pool.entries("gadget").size() == 3, "gadget pool: 3 entries")
 
 	# --- статы, снятые в 0.3.0 ---
@@ -47,8 +47,8 @@ func _init() -> void:
 	ck(not Pool.affix_ids("gadget").has("never_jam"), "gadget: no never_jam")
 	ck(Pool.entry("clothing", "unbreakable") == Pool.entry("weapon", "unbreakable"),
 		"unbreakable is one shared entry")
-	ck(Pool.entry("clothing", "extra_loot") == Pool.entry("gadget", "extra_loot"),
-		"extra_loot is one shared entry")
+	ck(Pool.entry("clothing", "extra_loot").is_empty(), "extra_loot not in clothing bucket")
+	ck(not Pool.entry("gadget", "extra_loot").is_empty(), "extra_loot is in gadget bucket")
 
 	# --- 1.2.4: новая матрица значений ---
 	ck_range("weapon", "damage", 1, "[1, 5]")
@@ -103,9 +103,9 @@ func _init() -> void:
 	ck_range("clothing", "walk_speed", 1, "[1, 5]")
 	ck_range("clothing", "walk_speed", 2, "[5, 15]")
 	ck_range("clothing", "walk_speed", 3, "[15, 25]")
-	ck_range("clothing", "extra_loot", 1, "[1, 1]")
-	ck_range("clothing", "extra_loot", 2, "[2, 3]")
-	ck_range("clothing", "extra_loot", 3, "[5, 10]")
+	ck_range("gadget", "extra_loot", 1, "[1, 1]")
+	ck_range("gadget", "extra_loot", 2, "[2, 3]")
+	ck_range("gadget", "extra_loot", 3, "[5, 10]")
 	ck_range("clothing", "hit_damping", 1, "[1, 5]")
 	ck_range("clothing", "hit_damping", 2, "[6, 10]")
 	ck_range("clothing", "hit_damping", 3, "[10, 20]")
@@ -146,7 +146,30 @@ func _init() -> void:
 	ck(Pool.affix_ids("clothing").has("hit_damping"), "clothing: hit_damping")
 	ck(Pool.entry("weapon", "hit_damping").is_empty(), "hit_damping not on weapons")
 	ck(Pool.entry("clothing", "aim_wobble").is_empty(), "aim_wobble not on clothing")
-	ck(str(Pool.entry("clothing", "hit_damping").get("needs", "")) == "hit_damping", "hit_damping needs hit_damping")
+	ck(str(Pool.entry("clothing", "hit_damping").get("needs", "")) == "", "hit_damping has no string needs gate")
+	ck(not Pool.entry("clothing", "hit_damping").has("needs") or str(Pool.entry("clothing", "hit_damping").get("needs", "")) == "", "hit_damping needs removed")
+
+	# --- Task 2: profile schema ---
+	ck(Pool.entry("clothing", "protection").get("profiles", []).has("armor_plate"), "protection allows armor plate")
+	ck(Pool.entry("clothing", "protection").get("profiles", []).has("helmet"), "protection allows helmet")
+	ck(not Pool.entry("clothing", "protection").get("profiles", []).has("rig"), "protection disallows rig")
+	ck(Pool.entry("clothing", "unbreakable").get("profiles", []).has("armor_plate"), "unbreakable allows armor plate")
+	ck(Pool.entry("clothing", "unbreakable").get("profiles", []).has("helmet"), "helmet keeps unbreakable")
+	ck(not Pool.entry("clothing", "unbreakable").get("profiles", []).has("rig"), "rig loses unbreakable")
+	ck(Pool.entry("gadget", "extra_loot").get("profiles", []).has("gadget_battery"), "extra_loot all gadgets battery")
+	ck(Pool.entry("gadget", "extra_loot").get("profiles", []).has("gadget_comfort"), "extra_loot comfort")
+	ck(Pool.entry("gadget", "extra_loot").get("profiles", []).has("gadget_player"), "extra_loot player")
+	ck(Pool.entry("clothing", "mental_drain").get("profiles", []).has("gadget_battery"), "mental_drain battery gadget")
+	ck(Pool.entry("gadget", "battery_save").get("profiles", []).has("gadget_player"), "battery_save player")
+	ck(not Pool.entry("gadget", "battery_save").get("profiles", []).has("gadget_comfort"), "battery_save not comfort")
+	for s in ["max_hp","regen","low_hp_regen","wear","protection","unbreakable"]:
+		ck(Pool.entry("clothing", s).get("profiles", []).has("armor_plate"), "armor plate allows " + s)
+	var no_needs := ["armor","wear_target","firearm","battery","comfort","mental","hit_damping","durable"]
+	for e in Pool.POOL:
+		var n := str(e.get("needs", ""))
+		ck(not no_needs.has(n), "no string needs on " + str(e.get("stat", "")) + ": " + n)
+		var profiles = e.get("profiles", [])
+		ck(profiles is Array and profiles.size() > 0, "profiles present on " + str(e.get("stat", "")))
 
 	# --- MERGED: только те, у кого есть ванильная строка ---
 	var merge_keys: Array = Pool.MERGED.keys()
