@@ -18,6 +18,14 @@ class FakeUnbreakableRigSD extends RefCounted:
 	var loot_affixes: Array = []
 	var nested: Array = []
 
+class FakeIface extends RefCounted:
+	var equipmentUI = null
+
+class FakeAppl extends Appl:
+	var fake_iface = null
+	func _iface() -> Variant:
+		return fake_iface
+
 var fails := 0
 
 func ck(cond: bool, msg: String) -> void:
@@ -137,10 +145,44 @@ func _init() -> void:
 	appl.freeze_equipment(eq3)
 	ck(absf(float(helm_sd.condition) - 55.0) < 0.001, "helmet unbreakable restores condition")
 
+	# --- carrier meta cleared when plate unbreakable no longer applies ---
+	var appl4 := FakeAppl.new()
+	var iface4 := FakeIface.new()
+	var eq4 := Node.new()
+	iface4.equipmentUI = eq4
+	appl4.fake_iface = iface4
+	var rig_slot_node4 := Node.new()
+	var rig_item4 := FakeUnbreakableItem.new()
+	var rig_sd4 := FakeUnbreakableRigSD.new()
+	rig_sd4.condition = 64.0
+	rig_sd4.loot_affixes = []
+	var ub_plate4 := FakePlate.new()
+	ub_plate4.protection = 20
+	ub_plate4.set_meta("rtl_loot_affixes", [{"stat": "unbreakable", "value": 1.0, "unit": "flag"}])
+	rig_sd4.nested = [ub_plate4]
+	rig_item4.slotData = rig_sd4
+	rig_slot_node4.add_child(rig_item4)
+	eq4.add_child(rig_slot_node4)
+	appl4.mark_dirty()
+	appl4._process(0.0)
+	rig_sd4.condition = 30.0
+	appl4._process(0.0)
+	ck(absf(float(rig_sd4.condition) - 64.0) < 0.001, "carrier protects rig before plate removal")
+	ck(rig_sd4.has_meta("rtl_unbreakable_carrier_base"), "carrier base present while plate unbreakable applies")
+	ub_plate4.set_meta("rtl_loot_affixes", [])
+	appl4.mark_dirty()
+	appl4._process(0.0)
+	ck(not rig_sd4.has_meta("rtl_unbreakable_carrier_base"), "carrier base cleared when plate unbreakable removed")
+	rig_sd4.condition = 30.0
+	appl4._process(0.0)
+	ck(absf(float(rig_sd4.condition) - 30.0) < 0.001, "rig condition no longer snaps back after carrier removal")
+
 	eq.free()
 	eq2.free()
 	eq3.free()
+	eq4.free()
 	appl.free()
+	appl4.free()
 
 	print("")
 	if fails > 0:
