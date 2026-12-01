@@ -137,6 +137,42 @@ func _init() -> void:
 	grid.free()
 	boot.free()
 
+	var allowed_plate := ["protection", "wear", "unbreakable", "max_hp", "regen", "low_hp_regen"]
+	var boot2 := Boot.new()
+	boot2._debug._enabled = true
+	boot2._debug._force_tier = 3
+	var plate_only_ok := true
+	for s in range(120):
+		var rpp := RandomNumberGenerator.new()
+		rpp.seed = 7000 + s
+		var pr: Dictionary = boot2.roll_for_plate(_item("Plate%d" % s, "Armor", []), {"rarity_roll": 1})
+		var pa: Array = pr.get("affixes", [])
+		for a in pa:
+			if not allowed_plate.has(str(a.get("stat", ""))):
+				plate_only_ok = false
+	ck(plate_only_ok, "plate rolled by helper has only allowed 6 stats")
+
+	var rig_no_ub := true
+	for s in range(200):
+		var rgr := RandomNumberGenerator.new()
+		rgr.seed = 8000 + s
+		var rr: Dictionary = boot2.roll_for(_item("Rig%d" % s, "Rig", ["Rig"]), {"rarity_roll": 1}, rgr, -1.0)
+		for a in rr.get("affixes", []):
+			if str(a.get("stat", "")) == "unbreakable":
+				rig_no_ub = false
+	ck(rig_no_ub, "rig rolled at legendary does not contain unbreakable")
+
+	var helmet_ub := false
+	for s in range(800):
+		var rgh := RandomNumberGenerator.new()
+		rgh.seed = 9000 + s
+		var hr: Dictionary = boot2.roll_for(_item("Helm%d" % s, "Helmet", ["Helmet"]), {"rarity_roll": 1}, rgh, -1.0)
+		for a in hr.get("affixes", []):
+			if str(a.get("stat", "")) == "unbreakable":
+				helmet_ub = true
+	ck(helmet_ub, "helmet may contain unbreakable when forced/eligible by profile")
+	boot2.free()
+
 	var disp := Display.new()
 	var d_rig_sd := SlotData.new()
 	d_rig_sd.itemData = _item("RigD", "Rig", ["Rig"])
