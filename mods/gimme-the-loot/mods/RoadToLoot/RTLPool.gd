@@ -162,7 +162,7 @@ static func profiles_for(stat: String) -> Array:
 	for e in POOL:
 		if str(e.get("stat", "")) == stat:
 			var p = e.get("profiles", [])
-			return p if p is Array else []
+			return p.duplicate() if p is Array else []
 	return []
 
 static func validate() -> Array:

@@ -139,9 +139,8 @@ static func build_affixes(category: String, tier: int, item_data, blocked: Array
 	var item_profile := Category.profile_of(item_data)
 	for e in candidates:
 		var profiles = e.get("profiles", null)
-		if profiles is Array:
-			if not profiles.has(item_profile):
-				continue
+		if not (profiles is Array) or not profiles.has(item_profile):
+			continue
 		var need: String = str(e.get("needs", ""))
 		if need != "" and not _needs_ok(need, item_data):
 			continue
