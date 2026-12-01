@@ -51,6 +51,8 @@ const POOL: Array = [
 		"ranges": {1: [1, 5], 2: [5, 10], 3: [15, 25]}, "release": 2},
 	{"stat": "sprint", "category": "clothing", "unit": "pct", "weight": 0.8,
 		"ranges": {1: [1, 5], 2: [5, 15], 3: [15, 25]}, "release": 2},
+	{"stat": "walk_speed", "category": "clothing", "unit": "pct", "weight": 0.8,
+		"ranges": {1: [1, 5], 2: [5, 15], 3: [15, 25]}, "release": 4},
 	{"stat": "extra_loot", "category": "clothing", "unit": "pct", "weight": 0.5,
 		"ranges": {1: [1, 1], 2: [2, 3], 3: [5, 10]}, "release": 2,
 		"categories": ["clothing", "gadget"], "needs": "comfort"},
@@ -89,7 +91,7 @@ const ROW_ORDER := [
 	"recoil", "aim_wobble", "low_hp_damage", "wear", "ammo_save", "never_jam", "unbreakable",
 	"regen", "low_hp_regen",
 	"stamina_drain", "thirst_drain", "hunger_drain", "mental_drain",
-	"noise", "sprint", "extra_loot", "max_hp", "frost_resistant", "hit_damping", "battery_save",
+	"noise", "sprint", "walk_speed", "extra_loot", "max_hp", "frost_resistant", "hit_damping", "battery_save",
 ]
 
 # ACTIVE_RELEASE: активный релиз пула. 4 = 1.2.2: статы релизов 1-4.

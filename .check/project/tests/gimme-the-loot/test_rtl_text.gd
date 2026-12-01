@@ -24,6 +24,7 @@ func _init() -> void:
 	ck(Text.stat_label("sanity_drain") == "Mental Drain:", "label legacy sanity_drain aliases to Mental Drain")
 	ck(Text.stat_label("hit_damping") == "Hit Damping:", "label hit_damping")
 	ck(Text.stat_label("aim_wobble") == "Aim Wobble:", "label aim_wobble")
+	ck(Text.stat_label("walk_speed") == "Walk Speed:", "label walk_speed")
 	ck(Text.stat_label("sway") == "Sway:", "label unknown falls back")
 
 	# --- stat_value: знаки (D6) ---

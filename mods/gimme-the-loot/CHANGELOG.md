@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.18] - 2026-12-01
+
+### Fixed
+- The GTL panel now shows the current mod version.
+- Walk Speed can now roll on clothing as intended.
+
 ## [1.2.17] - 2026-12-01
 
 ### Fixed

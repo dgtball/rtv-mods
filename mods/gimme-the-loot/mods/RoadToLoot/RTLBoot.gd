@@ -162,12 +162,7 @@ static func build_config() -> ConfigFile:
 # Version lives in mod.txt; pack.ps1 also drops it into version.txt. Read the
 # copy rather than parsing mod.txt, so the number cannot drift from the release.
 static func mod_version() -> String:
-	var vf := FileAccess.open("res://mods/RoadToLoot/version.txt", FileAccess.READ)
-	if vf == null:
-		return "unknown"
-	var v := vf.get_as_text().strip_edges()
-	vf.close()
-	return v if v != "" else "unknown"
+	return AffixPanel.mod_version()
 
 # A hand-edited config.ini may hold either MCM's dictionary form
 # (`debug_enabled={"value": true}`) or a plain bool, which is what people
@@ -1213,12 +1208,14 @@ func _sidecar_parse() -> Dictionary:
 	return {}
 
 func on_save_character() -> void:
-	Log.line("[RTL-DBG] HOOK on_save_character called")
+	if _debug.should_log():
+		Log.line("[RTL-DBG] HOOK on_save_character called")
 	# Runs on every character save, not only while a container is open: the
 	# metadata pass is what keeps the roll inside the save file itself.
 	_patch_character_save()
 	if _pending_container.is_empty() and _container_watch <= 0:
-		Log.line("[RTL-DBG] HOOK on_save_character: SKIP sidecar write (no pending)")
+		if _debug.should_log():
+			Log.line("[RTL-DBG] HOOK on_save_character: SKIP sidecar write (no pending)")
 		return
 	_sidecar_write()
 
@@ -1283,7 +1280,8 @@ func _live_equip_slots(equipment) -> Array:
 
 func on_load_character() -> void:
 	_stats_dirty()
-	Log.line("[RTL-DBG] HOOK on_load_character called")
+	if _debug.should_log():
+		Log.line("[RTL-DBG] HOOK on_load_character called")
 	var data := _sidecar_read()
 	var data_count := 0
 	if data is Dictionary:
@@ -1291,14 +1289,17 @@ func on_load_character() -> void:
 			data_count += data["items"].size()
 		if data.has("by_uid") and data["by_uid"] is Dictionary:
 			data_count += data["by_uid"].size()
-	Log.line("[RTL-DBG] on_load_character: data.size=" + str(data_count))
+	if _debug.should_log():
+		Log.line("[RTL-DBG] on_load_character: data.size=" + str(data_count))
 	if data.is_empty():
 		return
 	var iface = _iface()
-	Log.line("[RTL-DBG] on_load_character: iface=" + str(iface))
+	if _debug.should_log():
+		Log.line("[RTL-DBG] on_load_character: iface=" + str(iface))
 	if iface == null:
 		return
-	Log.line("[RTL-DBG] on_load_character: about to apply grid/cat/slots/cont")
+	if _debug.should_log():
+		Log.line("[RTL-DBG] on_load_character: about to apply grid/cat/slots/cont")
 	_apply_grid("inv", iface.get("inventoryGrid"), data)
 	_apply_grid("cat", iface.get("catalogGrid"), data)
 	var container_node2 = iface.get_node_or_null("Container")

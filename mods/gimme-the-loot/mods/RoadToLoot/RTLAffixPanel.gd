@@ -8,7 +8,7 @@ const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 const Pool = preload("res://mods/RoadToLoot/RTLPool.gd")
 const Stats = preload("res://mods/RoadToLoot/RTLStats.gd")
 
-const TITLE := "Gimme The Loot v: 1.2.16"
+const VERSION_FILE := "res://mods/RoadToLoot/version.txt"
 const VALUE_GREEN := Color(0.58, 0.75, 0.48)
 const ACCENT := Color(0.72, 0.63, 0.40)
 const GROUP_BG := Color(0.047, 0.063, 0.067, 0.96)
@@ -20,6 +20,14 @@ const STAT_COLOR := Color(0.76, 0.76, 0.76, 1.0)
 const BEFORE_AFTER_STATS := ["insulation", "max_hp", "noise", "capacity"]
 
 var _root = null
+
+static func mod_version() -> String:
+	var vf := FileAccess.open(VERSION_FILE, FileAccess.READ)
+	if vf == null:
+		return "unknown"
+	var v := vf.get_as_text().strip_edges()
+	vf.close()
+	return v if v != "" else "unknown"
 
 func attach(iface) -> bool:
 	return iface != null and is_instance_valid(iface)
@@ -56,7 +64,7 @@ func content_build_from_groups(groups: Array, totals: Dictionary = {}, iface = n
 
 	var title := Label.new()
 	title.name = "AffixPanelHeader"
-	title.text = TITLE
+	title.text = "Gimme The Loot v: " + mod_version()
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", TITLE_COLOR)
 	title.add_theme_font_size_override("font_size", 15)

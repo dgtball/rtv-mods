@@ -25,11 +25,11 @@ func _init() -> void:
 	ck(not Pool.affix_ids("clothing").has("condition"), "clothing: condition removed")
 	ck(Pool.entry("weapon", "condition").is_empty(), "weapon: no condition entry")
 	ck(Pool.entry("clothing", "condition").is_empty(), "clothing: no condition entry")
-	ck(Pool.POOL.size() == 24, "POOL: 24 entries")
+	ck(Pool.POOL.size() == 25, "POOL: 25 entries")
 
-	# --- релизный гейт: 7 оружейных, 15 одежды, 3 гаджетных ---
+	# --- релизный гейт: 8 оружейных, 17 одежды, 3 гаджетных ---
 	ck(Pool.entries("weapon").size() == 8, "weapon pool: 8 entries")
-	ck(Pool.entries("clothing").size() == 16, "clothing pool: 16 entries")
+	ck(Pool.entries("clothing").size() == 17, "clothing pool: 17 entries")
 	ck(Pool.entries("gadget").size() == 3, "gadget pool: 3 entries")
 
 	# --- статы, снятые в 0.3.0 ---
@@ -100,6 +100,9 @@ func _init() -> void:
 	ck_range("clothing", "sprint", 1, "[1, 5]")
 	ck_range("clothing", "sprint", 2, "[5, 15]")
 	ck_range("clothing", "sprint", 3, "[15, 25]")
+	ck_range("clothing", "walk_speed", 1, "[1, 5]")
+	ck_range("clothing", "walk_speed", 2, "[5, 15]")
+	ck_range("clothing", "walk_speed", 3, "[15, 25]")
 	ck_range("clothing", "extra_loot", 1, "[1, 1]")
 	ck_range("clothing", "extra_loot", 2, "[2, 3]")
 	ck_range("clothing", "extra_loot", 3, "[5, 10]")
