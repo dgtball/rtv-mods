@@ -25,6 +25,8 @@ const META_FIRE_RATE := "rtl_fire_rate_applied"
 const META_WEAPON_BASE := "rtl_weapon_base"
 const META_SHOT_PRE := "rtl_shot_pre"
 const META_BATTERY_PRE := "rtl_battery_pre"
+const META_HELMET_WEAR_PRE := "rtl_helmet_wear_pre"
+const META_PLATE_WEAR_PRE := "rtl_plate_wear_pre"
 
 const RECOIL_FIELDS := ["horizontalRecoil", "verticalRecoil", "kick"]
 
@@ -552,7 +554,8 @@ func on_platecheck_pre(_penetration) -> void:
 	rigSlot = rigSlot.get_child(7)
 	if rigSlot == null or not (rigSlot is Node) or rigSlot.get_child_count() == 0:
 		return
-	var sd = rigSlot.get_child(0).slotData if "slotData" in rigSlot.get_child(0) else null
+	var rig_item = rigSlot.get_child(0)
+	var sd = rig_item.slotData if "slotData" in rig_item else null
 	if sd == null:
 		return
 	if not ("nested" in sd):
@@ -562,6 +565,10 @@ func on_platecheck_pre(_penetration) -> void:
 		return
 	for itemData in nested:
 		_stash_apply_protection(itemData, itemData)
+	if not ("condition" in sd):
+		return
+	var decisive = decisive_plate(nested, sd, int(_penetration))
+	rig_item.set_meta(META_PLATE_WEAR_PRE, {"before": float(sd.condition), "source": decisive})
 
 func on_platecheck_post(_penetration, _result) -> void:
 	var iface = _caller()
@@ -573,7 +580,8 @@ func on_platecheck_post(_penetration, _result) -> void:
 	rigSlot = rigSlot.get_child(7)
 	if rigSlot == null or rigSlot.get_child_count() == 0:
 		return
-	var sd = rigSlot.get_child(0).slotData if "slotData" in rigSlot.get_child(0) else null
+	var rig_item = rigSlot.get_child(0)
+	var sd = rig_item.slotData if "slotData" in rig_item else null
 	if sd == null or not ("nested" in sd):
 		return
 	var nested = sd.nested
@@ -581,6 +589,7 @@ func on_platecheck_post(_penetration, _result) -> void:
 		return
 	for itemData in nested:
 		_restore_protection(itemData)
+	_apply_wear_restore(rig_item, sd, META_PLATE_WEAR_PRE)
 
 func on_helmetcheck_pre(_penetration) -> void:
 	var iface = _caller()
@@ -595,6 +604,8 @@ func on_helmetcheck_pre(_penetration) -> void:
 	var item = helmetSlot.get_child(0)
 	if item == null or not ("slotData" in item) or item.slotData == null:
 		return
+	if "condition" in item.slotData:
+		item.set_meta(META_HELMET_WEAR_PRE, float(item.slotData.condition))
 	var itemData = item.slotData.itemData
 	_stash_apply_protection(itemData, item.slotData)
 
@@ -613,6 +624,59 @@ func on_helmetcheck_post(_penetration, _result) -> void:
 		return
 	var itemData = item.slotData.itemData
 	_restore_protection(itemData)
+	_apply_wear_restore(item, item.slotData, META_HELMET_WEAR_PRE)
+
+static func wear_should_restore(before: float, after: float, wear: float, roll: float) -> bool:
+	return before >= 0.0 and after < before and wear > 0.0 and roll < wear
+
+func _apply_wear_restore(item, slotData, meta_key: String, wear_source = null, roll: float = -1.0) -> bool:
+	if item == null or slotData == null or not item.has_meta(meta_key):
+		return false
+	var meta = item.get_meta(meta_key)
+	item.remove_meta(meta_key)
+	var before := -1.0
+	var src = wear_source if wear_source != null else slotData
+	if meta is Dictionary:
+		before = float(meta.get("before", -1.0))
+		if wear_source == null and meta.has("source"):
+			src = meta.get("source")
+	elif meta is float or meta is int:
+		before = float(meta)
+	else:
+		return false
+	if not ("condition" in slotData):
+		return false
+	var after := float(slotData.condition)
+	var wear := _source_wear(src)
+	var r := roll if roll >= 0.0 else randf()
+	if wear_should_restore(before, after, wear, r):
+		slotData.condition = before
+		return true
+	return false
+
+func _source_wear(source) -> float:
+	var total := 0.0
+	for affix in Store.affixes(source):
+		if affix is Dictionary and str(affix.get("stat", "")) == "wear":
+			total += float(affix.get("value", 0.0))
+	return clampf(total, 0.0, 1.0)
+
+static func decisive_plate(nested: Array, rig_sd, penetration: int):
+	if rig_sd == null or not ("condition" in rig_sd):
+		return null
+	if int(rig_sd.condition) == 0:
+		return null
+	for itemData in nested:
+		if itemData == null:
+			continue
+		if not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		if not ("protection" in itemData):
+			continue
+		var prot := int(itemData.protection)
+		if prot >= penetration:
+			return itemData
+	return null
 
 func _stash_apply_protection(itemData, source) -> void:
 	if itemData == null or not (itemData is Object):
