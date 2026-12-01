@@ -50,6 +50,8 @@ static func of_item(itemData) -> String:
 		return CLOTHING
 	if _has_any(slots, GADGET_BATTERY_SLOTS) or _has_any(slots, GADGET_COMFORT_SLOTS):
 		return GADGET
+	if t == "Armor":
+		return CLOTHING
 	return OTHER
 
 # Какой аффиксный набор получает гаджет: батарейный или комфортный.

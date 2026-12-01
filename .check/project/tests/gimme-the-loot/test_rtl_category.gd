@@ -28,7 +28,7 @@ func _init() -> void:
 	ck(Cat.of_item({"type": "Helmet", "slots": ["Helmet"]}) == Cat.CLOTHING, "helmet -> clothing")
 	ck(Cat.of_item({"type": "Belt Pouch", "slots": ["Belt"]}) == Cat.CLOTHING, "belt pouch -> clothing")
 	# прочее
-	ck(Cat.of_item({"type": "Armor", "slots": []}) == Cat.OTHER, "armor plate -> other")
+	ck(Cat.of_item({"type": "Armor", "slots": []}) == Cat.CLOTHING, "armor plate -> clothing")
 	ck(Cat.of_item({"type": "Attachment", "slots": []}) == Cat.OTHER, "attachment -> other")
 	ck(Cat.of_item({"type": "Grenade", "slots": ["Grenade_1", "Grenade_2"]}) == Cat.OTHER, "grenade -> other")
 	# гаджеты: часы/карта — комфорт, фонарь/ПНВ/плеер — батарейка
@@ -53,7 +53,7 @@ func _init() -> void:
 	ck(Cat.rollable({"type": "Weapon", "slots": ["Primary"]}), "rifle rollable")
 	ck(Cat.rollable({"type": "Knife", "slots": ["Knife"]}), "knife rollable")
 	ck(Cat.rollable({"type": "Belt Pouch", "slots": ["Belt"]}), "belt pouch rollable")
-	ck(not Cat.rollable({"type": "Armor", "slots": []}), "armor plate not rollable")
+	ck(Cat.rollable({"type": "Armor", "slots": []}), "armor plate rollable")
 	ck(not Cat.rollable({"type": "Attachment", "slots": []}), "attachment not rollable")
 	ck(not Cat.rollable(null), "null not rollable")
 

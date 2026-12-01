@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.20] - 2026-12-01
+
+### Fixed
+- Standalone armor plates found in loot can now roll and show affixes.
+
 ## [1.2.19] - 2026-12-01
 
 ### Added

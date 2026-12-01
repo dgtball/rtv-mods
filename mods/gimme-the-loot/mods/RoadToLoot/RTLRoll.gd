@@ -66,6 +66,8 @@ static func affix_count(tier: int, rng: RandomNumberGenerator) -> int:
 
 static func _needs_ok(need: String, item_data) -> bool:
 	if need == "":
+		if item_data != null and Category.is_armor_plate(item_data):
+			return false
 		return true
 	if need == "armor":
 		var t: String = ""
@@ -88,6 +90,8 @@ static func _needs_ok(need: String, item_data) -> bool:
 	if need == "comfort":
 		return Category.gadget_kind(item_data) == "comfort"
 	if need == "mental":
+		if Category.is_armor_plate(item_data):
+			return false
 		var cat := Category.of_item(item_data)
 		if cat == Category.CLOTHING:
 			return true
