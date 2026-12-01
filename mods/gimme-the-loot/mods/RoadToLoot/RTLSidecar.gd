@@ -17,15 +17,35 @@ static func ensure_uid(slotData) -> String:
 		var u := str(slotData.get_meta(META_UID))
 		if u != "":
 			return u
-	if not ("itemData" in slotData) or slotData.itemData == null:
+	var itemData = _item_data(slotData)
+	if itemData == null:
 		return ""
-	var itemData = slotData.itemData
-	var file := str(itemData.file)
+	var file := _item_file(itemData)
 	if file.is_empty():
 		return ""
 	var u := "%s|%d|%d" % [file, Time.get_ticks_msec(), randi_range(100000, 999999)]
 	slotData.set_meta(META_UID, u)
 	return u
+
+static func _item_data(obj):
+	if obj == null:
+		return null
+	if "itemData" in obj and obj.itemData != null:
+		return obj.itemData
+	if "file" in obj or "resource_path" in obj or "type" in obj:
+		return obj
+	return null
+
+static func _item_file(itemData) -> String:
+	if itemData == null:
+		return ""
+	if "file" in itemData:
+		var f := str(itemData.file)
+		if f != "":
+			return f
+	if "resource_path" in itemData:
+		return str(itemData.resource_path)
+	return ""
 
 static func get_plate(slotData) -> int:
 	if slotData == null:

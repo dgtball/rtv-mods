@@ -131,7 +131,7 @@ $tests = [ordered]@{
         "res://tests/gimme-the-loot/test_rtl_text.gd", "res://tests/gimme-the-loot/test_sidecar.gd",
         "res://tests/gimme-the-loot/test_store.gd", "res://tests/gimme-the-loot/test_rtl_world.gd",
         "res://tests/gimme-the-loot/test_rtl_config.gd", "res://tests/gimme-the-loot/test_rtl_reroll.gd",
-        "res://tests/gimme-the-loot/test_rtl_sidecar_identity.gd")
+        "res://tests/gimme-the-loot/test_rtl_sidecar_identity.gd", "res://tests/gimme-the-loot/test_rtl_plate_carrier.gd")
     "knife-or-pistol" = @(
         "res://tests/knife-or-pistol/test_rules.gd")
     "stop-spitting" = @(

@@ -76,6 +76,11 @@ static func is_durable(itemData) -> bool:
 	var t := _field_str(itemData, "type")
 	return t == "Helmet" or t == "Rig"
 
+static func is_armor_plate(itemData) -> bool:
+	if itemData == null:
+		return false
+	return _field_str(itemData, "type") == "Armor"
+
 static func rollable(itemData) -> bool:
 	return of_item(itemData) != OTHER
 
