@@ -22,9 +22,9 @@ func _init() -> void:
 	ck(Pool.entry("clothing", "condition").is_empty(), "clothing: no condition entry")
 	ck(Pool.POOL.size() == 25, "POOL: 25 entries")
 
-	# --- релизный гейт: 8 оружейных, 17 одежды, 3 гаджетных ---
+	# --- релизный гейт: 8 оружейных, 18 одежды, 3 гаджетных ---
 	ck(Pool.entries("weapon").size() == 8, "weapon pool: 8 entries")
-	ck(Pool.entries("clothing").size() == 17, "clothing pool: 17 entries")
+	ck(Pool.entries("clothing").size() == 18, "clothing pool: 18 entries")
 	ck(Pool.entries("gadget").size() == 3, "gadget pool: 3 entries")
 
 	# --- статы, снятые в 0.3.0 ---

@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Category = preload("res://mods/RoadToLoot/RTLCategory.gd")
+const Pool = preload("res://mods/RoadToLoot/RTLPool.gd")
+const RTLRoll = preload("res://mods/RoadToLoot/RTLRoll.gd")
 const Store = preload("res://mods/RoadToLoot/RTLStore.gd")
 const Sidecar = preload("res://mods/RoadToLoot/RTLSidecar.gd")
 
@@ -27,6 +29,18 @@ func _item(n: String, t: String, slots: Array) -> ProbeItemData:
 	i.slots = slots
 	return i
 
+func _clothing_has_wear() -> bool:
+	for e in Pool.entries("clothing"):
+		if str(e.get("stat", "")) == "wear":
+			return true
+	return false
+
+func _has_stat(affixes: Array, stat: String) -> bool:
+	for a in affixes:
+		if a is Dictionary and str(a.get("stat", "")) == stat:
+			return true
+	return false
+
 func _init() -> void:
 	var plate = _item("Plate", "Armor", [])
 	var helmet = _item("Helmet", "Helmet", ["Helmet"])
@@ -45,6 +59,34 @@ func _init() -> void:
 	var uid := Sidecar.ensure_uid(plate)
 	ck(uid != "", "plate uid assigned")
 	ck(Sidecar.get_uid(plate) == uid, "plate uid readable")
+
+	ck(Pool.entry("clothing", "wear").size() > 0 or _clothing_has_wear(), "clothing pool has wear")
+	ck(RTLRoll._needs_ok("wear_target", helmet), "helmet matches wear carrier gate")
+	ck(RTLRoll._needs_ok("wear_target", plate), "armor plate matches wear carrier gate")
+	ck(not RTLRoll._needs_ok("wear_target", rig), "rig excluded from wear carrier gate")
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var helmet_wear_seen := false
+	var rig_wear_seen := false
+	var plate_wear_seen := false
+	for _i in range(120):
+		var hw := RTLRoll.build_affixes("clothing", 3, helmet, [], rng, 80.0)
+		for a in hw:
+			if str(a.get("stat", "")) == "wear":
+				helmet_wear_seen = true
+			ck(str(a.get("stat", "")) != "unbreakable" or not _has_stat(hw, "wear"), "helmet: wear/unbreakable conflict")
+		var rw := RTLRoll.build_affixes("clothing", 3, rig, [], rng, 80.0)
+		for a in rw:
+			if str(a.get("stat", "")) == "wear":
+				rig_wear_seen = true
+		var pw := RTLRoll.build_affixes("clothing", 3, plate, [], rng, 80.0)
+		for a in pw:
+			if str(a.get("stat", "")) == "wear":
+				plate_wear_seen = true
+	ck(helmet_wear_seen, "helmet can roll wear")
+	ck(not rig_wear_seen, "rig never rolls wear")
+	ck(plate_wear_seen, "armor plate can roll wear")
 
 	print("")
 	if fails > 0:

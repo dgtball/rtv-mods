@@ -74,6 +74,13 @@ static func _needs_ok(need: String, item_data) -> bool:
 			if raw != null:
 				t = str(raw).strip_edges()
 		return t == "Armor" or t == "Helmet"
+	if need == "wear_target":
+		if item_data == null:
+			return false
+		if Category.of_item(item_data) == Category.WEAPON:
+			return true
+		var t2 := Category._field_str(item_data, "type")
+		return t2 == "Helmet" or Category.is_armor_plate(item_data)
 	if need == "firearm":
 		return Category.is_firearm(item_data)
 	if need == "battery":
