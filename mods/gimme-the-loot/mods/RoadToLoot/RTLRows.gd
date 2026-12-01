@@ -10,7 +10,7 @@ const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 const HIDDEN := ["condition"]
 
 static func _stat_key(stat: String) -> String:
-	return "mental_drain" if stat == "sanity_drain" else stat
+	return Text.stat_key(stat)
 
 # affix stat -> сумма значений. Два ролла одного стата (легаси-сейв,
 # ручная правка) складываются, а не перезаписываются.

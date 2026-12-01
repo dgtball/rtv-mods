@@ -975,7 +975,8 @@ func _get_container_grid(iface) -> Node:
 
 func _sidecar_write() -> void:
 	var iface = _iface()
-	Log.line("[RTL-DBG] _sidecar_write: iface=" + str(iface) + " (null=" + str(iface == null) + ")")
+	if _debug.should_log():
+		Log.line("[RTL-DBG] _sidecar_write: iface=" + str(iface) + " (null=" + str(iface == null) + ")")
 	if iface == null:
 		return
 
@@ -989,9 +990,9 @@ func _sidecar_write() -> void:
 	_collect_slots("eq", iface.get("equipment"), items)
 	var container_node = iface.get_node_or_null("Container")
 	var by_uid: Dictionary = {}
-	var scanned_live_by_uid := false
 	var prev_raw: Dictionary = _sidecar_read()
-	Log.line("[RTL-DBG] _sidecar_write: prev sidecar size=" + str(prev_raw.size()))
+	if _debug.should_log():
+		Log.line("[RTL-DBG] _sidecar_write: prev sidecar size=" + str(prev_raw.size()))
 	var prev_by_uid: Dictionary = {}
 	if prev_raw.has("by_uid") and prev_raw["by_uid"] is Dictionary:
 		prev_by_uid = prev_raw["by_uid"]
@@ -1046,7 +1047,6 @@ func _sidecar_write() -> void:
 				_collect_all_under("cont", container_node, items, by_uid, true)
 			else:
 				_collect_grid("cont", cont, items)
-			scanned_live_by_uid = true
 			by_uid[uid_e] = {"t": t2, "a": Store.affixes(sd_e).duplicate(true), "file": file2}
 			var ftk2 := file2 + "|" + str(t2)
 			if not (prev_by_ft.has(ftk2) and prev_by_ft[ftk2] is Array):
@@ -1062,7 +1062,8 @@ func _sidecar_write() -> void:
 		_collect_all_under("cont", container_node, items, by_uid, true)
 	elif cont != null:
 		_collect_grid("cont", cont, items)
-	Log.line("[RTL-DBG] _sidecar_write: collected rolls=" + str(items.size()))
+	if _debug.should_log():
+		Log.line("[RTL-DBG] _sidecar_write: collected rolls=" + str(items.size()))
 	var prev_items: Dictionary = {}
 	if prev_raw.has("items") and prev_raw["items"] is Dictionary:
 		prev_items = prev_raw["items"]
@@ -1110,15 +1111,19 @@ func _sidecar_write() -> void:
 					me["t"] = t_live
 					me["file"] = f_live
 					merged_by_uid[u_live] = me
-	Log.line("[RTL-DBG] _sidecar_write: after merge size=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (_container_watch=" + str(_container_watch) + ")")
+	if _debug.should_log():
+		Log.line("[RTL-DBG] _sidecar_write: after merge size=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (_container_watch=" + str(_container_watch) + ")")
 	if merged.is_empty() and merged_by_uid.is_empty():
-		Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (no rolls)")
+		if _debug.should_log():
+			Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (no rolls)")
 		return
 	if merged.size() == prev_items.size() and merged_by_uid.size() == prev_by_uid.size() and pending_added == 0:
 		if _container_watch <= 0:
-			Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (no new rolls and not watching)")
+			if _debug.should_log():
+				Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (no new rolls and not watching)")
 			return
-		Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (watching but unchanged)")
+		if _debug.should_log():
+			Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (watching but unchanged)")
 		return
 	var f = FileAccess.open(SIDECAR_TMP, FileAccess.WRITE)
 	if f == null:
@@ -1135,7 +1140,8 @@ func _sidecar_write() -> void:
 		_sidecar_invalidate()
 		return
 	_sidecar_invalidate()
-	Log.line("[RTL-DBG] _sidecar_write: wrote items=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (prev_items=" + str(prev_items.size()) + " prev_by_uid=" + str(prev_by_uid.size()) + " new=" + str(items.size()) + ")")
+	if _debug.should_log():
+		Log.line("[RTL-DBG] _sidecar_write: wrote items=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (prev_items=" + str(prev_items.size()) + " prev_by_uid=" + str(prev_by_uid.size()) + " new=" + str(items.size()) + ")")
 	if _debug.should_log():
 		Log.line("sidecar: wrote " + str(merged.size()) + " rolls (new=" + str(items.size()) + ")")
 
@@ -1433,7 +1439,7 @@ func _rebuild_gtl_content(iface) -> void:
 	var totals := StatsAppl.totals_from_equipment(equipment)
 	var groups: Array = Stats.effect_groups(totals)
 	# Rebuild panel content from current equipment; keep panel position.
-	var panel: Control = _affix_panel.content_build_from_groups(groups)
+	var panel: Control = _affix_panel.content_build_from_groups(groups, totals, iface)
 	_replace_gtl_panel(iface, panel)
 
 # Swap in a fresh panel root under `Tools`, replacing any previous one. Removes

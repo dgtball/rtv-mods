@@ -265,10 +265,6 @@ func clear_tooltip() -> void:
 	_last_merge_item_id = 0
 	_clear_all()
 
-# affix stat -> суммарное значение. Сумма живёт в чистой модели строк,
-# чтобы тултип и строки не разошлись в округлении.
-func _affix_map(item) -> Dictionary:
-	return Rows.totals(Store.affixes(item.slotData))
 
 # Ванильная база строки: ItemData.damage/capacity/insulation/protection.
 # Имя поля берётся из MERGED_BASE: у carry база лежит в `capacity`.

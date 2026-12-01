@@ -178,12 +178,6 @@ static func build_affixes(category: String, tier: int, item_data, blocked: Array
 			pool = kept
 	return out
 
-static func build_affixes_from(category: String, tier: int, stat: String, rng: RandomNumberGenerator, condition: float = -1.0) -> Dictionary:
-	var e: Dictionary = Pool.entry(category, stat)
-	if e.is_empty() or not e["ranges"].has(tier):
-		return {}
-	return _roll_one(e, tier, rng, condition)
-
 static func _weighted_pick(pool: Array, rng: RandomNumberGenerator) -> Dictionary:
 	var total: float = 0.0
 	for e in pool:

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Rows = preload("res://mods/RoadToLoot/RTLRows.gd")
+const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 
 const KNOWN_STATS := ["regen", "low_hp_regen", "capacity", "stamina_drain",
 	"insulation", "thirst_drain", "hunger_drain", "mental_drain",
@@ -29,7 +30,7 @@ const EFFECT_GROUPS: Array = [
 # «Меньше — лучше»: 0.12 значит x0.88. Балансного капа нет: остаётся только
 # нижняя граница множителя, чтобы легаси-значение не ушло в минус.
 static func _stat_key(stat: String) -> String:
-	return "mental_drain" if stat == "sanity_drain" else stat
+	return Text.stat_key(stat)
 
 static func reduction_factor(totals: Dictionary, stat: String) -> float:
 	var t := float(totals.get(stat, 0.0))

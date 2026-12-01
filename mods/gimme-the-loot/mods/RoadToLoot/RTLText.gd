@@ -14,21 +14,25 @@ const STAT_LABELS := {
 	"mental_drain": "Mental Drain",
 	"hit_damping": "Hit Damping",
 	"aim_wobble": "Aim Wobble",
+	"walk_speed": "Walk Speed",
 }
 
 # Меньше — лучше: минус читается как бонус, плюс сбивал бы с толку.
 const NEGATIVE_STATS := ["stamina_drain", "thirst_drain", "hunger_drain", "mental_drain", "noise", "recoil", "aim_wobble", "hit_damping"]
 
-static func _stat_key(stat: String) -> String:
+static func stat_key(stat: String) -> String:
 	return "mental_drain" if stat == "sanity_drain" else stat
 
+static func _stat_key(stat: String) -> String:
+	return stat_key(stat)
+
 static func stat_label(stat: String) -> String:
-	var key := _stat_key(stat)
+	var key := stat_key(stat)
 	var label: String = STAT_LABELS.get(key, key.capitalize().replace("_", " "))
 	return label + ":"
 
 static func stat_sign(stat: String) -> String:
-	return "-" if NEGATIVE_STATS.has(_stat_key(stat)) else "+"
+	return "-" if NEGATIVE_STATS.has(stat_key(stat)) else "+"
 
 static func stat_value(stat: String, value: float, unit: String) -> String:
 	if unit == "flag":

@@ -19,11 +19,9 @@ const STAT_COLOR := Color(0.76, 0.76, 0.76, 1.0)
 
 const BEFORE_AFTER_STATS := ["insulation", "max_hp", "noise", "capacity"]
 
-var _iface = null
 var _root = null
 
 func attach(iface) -> bool:
-	_iface = iface
 	return iface != null and is_instance_valid(iface)
 
 func show() -> void:
