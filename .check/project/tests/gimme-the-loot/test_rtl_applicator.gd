@@ -2,6 +2,8 @@ extends SceneTree
 
 const Appl = preload("res://mods/RoadToLoot/RTLStatsApplicator.gd")
 const Stats = preload("res://mods/RoadToLoot/RTLStats.gd")
+const Pool = preload("res://mods/RoadToLoot/RTLPool.gd")
+const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 
 class FakeItem extends Node:
 	var slotData = null
@@ -98,68 +100,86 @@ func _init() -> void:
 	ck(Appl.totals_from_equipment(null).is_empty(), "null equipment -> empty")
 	ck(Appl.totals_from_equipment({}).is_empty(), "non-node equipment -> empty")
 
-	# --- effect groups: Defense / Survival / Loot and Speed из тоталов ---
+	# --- effect groups: Vitality / Survival / Loot & Mobility из тоталов ---
 	ck(Stats.effect_groups({}).is_empty(), "no affixes -> no effect groups")
 
-	var defense_groups: Array = Stats.effect_groups({
-		"protection": 2.0, "hit_damping": 0.1, "insulation": 4.0,
-		"frost_resistant": 1.0, "max_hp": 5.0,
+	var vitality_groups: Array = Stats.effect_groups({
+		"hit_damping": 0.1, "max_hp": 0.15, "regen": 0.05, "low_hp_regen": 0.1,
 	})
-	ck(defense_groups.size() == 1, "defense alone -> one group")
-	ck(str(defense_groups[0]["name"]) == "Defense", "defense group name is English")
-	ck(_stats_of(defense_groups, "Defense") == ["protection", "hit_damping", "insulation", "frost_resistant", "max_hp"],
-		"defense members keep the design order")
+	ck(vitality_groups.size() == 1, "vitality alone -> one group")
+	ck(str(vitality_groups[0]["name"]) == "Vitality", "vitality group name is English")
+	ck(_stats_of(vitality_groups, "Vitality") == ["hit_damping", "max_hp", "regen", "low_hp_regen"],
+		"vitality members keep the design order")
 
 	var survival_groups: Array = Stats.effect_groups({
-		"stamina_drain": 0.15, "thirst_drain": 0.1, "hunger_drain": 0.05,
-		"mental_drain": 0.02, "noise": 0.2, "battery_save": 0.9,
+		"insulation": 4.0, "frost_resistant": 1.0, "stamina_drain": 0.15,
+		"thirst_drain": 0.1, "hunger_drain": 0.05, "mental_drain": 0.02, "noise": 0.2,
 	})
 	ck(survival_groups.size() == 1, "survival alone -> one group")
 	ck(str(survival_groups[0]["name"]) == "Survival", "survival group name is English")
-	ck(_stats_of(survival_groups, "Survival") == ["stamina_drain", "thirst_drain", "hunger_drain", "mental_drain", "noise", "battery_save"],
+	ck(_stats_of(survival_groups, "Survival") == ["insulation", "frost_resistant", "stamina_drain", "thirst_drain", "hunger_drain", "mental_drain", "noise"],
 		"survival members keep the design order")
 
 	var loot_groups: Array = Stats.effect_groups({
-		"capacity": 5.0, "extra_loot": 0.03, "sprint": 0.08,
+		"capacity": 5.0, "extra_loot": 0.03, "sprint": 0.08, "walk_speed": 0.1,
 	})
-	ck(loot_groups.size() == 1, "loot and speed alone -> one group")
-	ck(str(loot_groups[0]["name"]) == "Loot & Speed", "loot and speed group name")
-	ck(_stats_of(loot_groups, "Loot & Speed") == ["capacity", "extra_loot", "sprint"], "loot and speed members keep design order")
+	ck(loot_groups.size() == 1, "loot and mobility alone -> one group")
+	ck(str(loot_groups[0]["name"]) == "Loot & Mobility", "loot and mobility group name")
+	ck(_stats_of(loot_groups, "Loot & Mobility") == ["capacity", "extra_loot", "sprint", "walk_speed"],
+		"loot and mobility members keep design order")
 
 	var groups: Array = Stats.effect_groups({
-		"protection": 2.0, "max_hp": 5.0,
-		"stamina_drain": 0.15, "noise": 0.2,
-		"capacity": 5.0, "sprint": 0.08,
+		"max_hp": 0.15, "regen": 0.05,
+		"insulation": 4.0, "stamina_drain": 0.15, "noise": 0.2,
+		"capacity": 5.0, "sprint": 0.08, "walk_speed": 0.1,
 	})
 	ck(groups.size() == 3, "mixed totals -> three groups")
-	ck(str(groups[0]["name"]) == "Defense", "group order: defense first")
+	ck(str(groups[0]["name"]) == "Vitality", "group order: vitality first")
 	ck(str(groups[1]["name"]) == "Survival", "group order: survival second")
-	ck(str(groups[2]["name"]) == "Loot & Speed", "group order: loot and speed last")
-	ck(_stats_of(groups, "Defense") == ["protection", "max_hp"], "defense keeps only applied members")
-	ck(_stats_of(groups, "Survival") == ["stamina_drain", "noise"], "survival keeps only applied members")
-	ck(_stats_of(groups, "Loot & Speed") == ["capacity", "sprint"], "loot and speed keeps only applied members")
-	ck(absf(float(groups[0]["stats"][0]["value"]) - 2.0) < 0.001, "defense value passes through: " + str(groups[0]["stats"][0]["value"]))
-	ck(absf(float(groups[1]["stats"][0]["value"]) - 0.15) < 0.001, "survival value passes through: " + str(groups[1]["stats"][0]["value"]))
+	ck(str(groups[2]["name"]) == "Loot & Mobility", "group order: loot and mobility last")
+	ck(_stats_of(groups, "Vitality") == ["max_hp", "regen"], "vitality keeps only applied members")
+	ck(_stats_of(groups, "Survival") == ["insulation", "stamina_drain", "noise"], "survival keeps only applied members")
+	ck(_stats_of(groups, "Loot & Mobility") == ["capacity", "sprint", "walk_speed"], "loot and mobility keeps only applied members")
+	ck(absf(float(groups[0]["stats"][0]["value"]) - 0.15) < 0.001, "vitality value passes through: " + str(groups[0]["stats"][0]["value"]))
+	ck(absf(float(groups[1]["stats"][0]["value"]) - 4.0) < 0.001, "survival value passes through: " + str(groups[1]["stats"][0]["value"]))
 	ck(absf(float(groups[2]["stats"][0]["value"]) - 5.0) < 0.001, "loot value passes through: " + str(groups[2]["stats"][0]["value"]))
 
 	# weapon affixes are not part of the summed groups: they are per-weapon
 	var weapon_groups: Array = Stats.effect_groups({
-		"damage": 0.2, "protection": 2.0,
+		"damage": 0.2, "max_hp": 0.15,
 	})
 	ck(weapon_groups.size() == 1, "weapon affix creates no group of its own")
-	ck(str(weapon_groups[0]["name"]) == "Defense", "weapon affix lands in the design group of its effect")
-	ck(_stats_of(weapon_groups, "Defense") == ["protection"], "weapon affix is excluded from the members")
+	ck(str(weapon_groups[0]["name"]) == "Vitality", "mixed totals land in their design groups")
+	ck(_stats_of(weapon_groups, "Vitality") == ["max_hp"], "weapon affix is excluded from the members")
 
-	var stray_groups: Array = Stats.effect_groups({"regen": 0.05})
-	ck(stray_groups.is_empty(), "stats outside the effect groups are ignored")
+	ck(_stats_of(Stats.effect_groups({"protection": 2.0, "max_hp": 0.1}), "Vitality") == ["max_hp"],
+		"protection is excluded from panel groups")
+	ck(Stats.effect_groups({"battery_save": 0.9}).is_empty(), "battery_save is excluded from panel groups")
+
+	var walk_groups: Array = Stats.effect_groups({"walk_speed": 0.1})
+	ck(walk_groups.size() == 1, "walk speed alone -> one group")
+	if walk_groups.size() > 0:
+		ck(str(walk_groups[0]["name"]) == "Loot & Mobility", "walk speed lands in Loot & Mobility")
+		ck(_stats_of(walk_groups, "Loot & Mobility") == ["walk_speed"], "walk speed group member")
 
 	var affix_groups: Array = Stats.effect_groups([
 		{"stat": "capacity", "value": 5.0, "unit": "kg"},
 		{"stat": "capacity", "value": 10.0, "unit": "kg"},
 	])
-	ck(affix_groups.size() == 1, "affix array -> loot and speed group")
-	ck(_stats_of(affix_groups, "Loot & Speed") == ["capacity"], "affix array sums capacity")
+	ck(affix_groups.size() == 1, "affix array -> loot and mobility group")
+	ck(_stats_of(affix_groups, "Loot & Mobility") == ["capacity"], "affix array sums capacity")
 	ck(absf(float(affix_groups[0]["stats"][0]["value"]) - 15.0) < 0.001, "affix array sums to 15: " + str(affix_groups[0]["stats"][0]["value"]))
+
+	var Panel := preload("res://mods/RoadToLoot/RTLAffixPanel.gd")
+	var panel = Panel.new()
+	var root: Control = panel.content_build_from_groups([], {"max_hp": 0.15}, null)
+	var labels := []
+	for n in root.find_children("*", "Label", true, false):
+		labels.append(str(n.text))
+	ck(labels.has("Regen"), "full panel shows Regen even at zero")
+	ck(labels.has("Low HP Regen"), "full panel shows Low HP Regen even at zero")
+	ck(not labels.has("Protection"), "full panel hides Protection")
+	ck(not labels.has("Battery Save"), "full panel hides Battery Save")
 
 	# обычный SlotData-словарь: одежда считается, оружие и пустой слот — нет
 	var equipment := Node.new()
@@ -582,6 +602,24 @@ func _init() -> void:
 	ck(absf(tick_data.health - 23.0) < 0.001,
 		"regen runs before clamp: 20 + (20 + 10) * 0.1 = 23")
 	ck(not tick_char.has_meta("rtl_tick_delta"), "clamp consumes tick delta")
+
+	# --- walk speed: отдельный clothing-стат, не часть sprint ---
+	var walk_ctrl := CharacterBody3D.new()
+	var ws := GDScript.new()
+	ws.source_code = "extends CharacterBody3D\nvar walkSpeed = 2.5\nvar sprintSpeed = 5.0\n"
+	ws.reload()
+	walk_ctrl.set_script(ws)
+	get_root().add_child(walk_ctrl)
+	var walk_appl := Appl.new()
+	walk_appl._totals = {"walk_speed": 0.1}
+	walk_appl._apply_walk(walk_ctrl)
+	ck(absf(float(walk_ctrl.walkSpeed) - 2.75) < 0.001, "walk speed scales independently: " + str(walk_ctrl.walkSpeed))
+	ck(absf(float(walk_ctrl.sprintSpeed) - 5.0) < 0.001, "walk speed does not touch sprint: " + str(walk_ctrl.sprintSpeed))
+	walk_appl._totals = {}
+	walk_appl._apply_walk(walk_ctrl)
+	ck(absf(float(walk_ctrl.walkSpeed) - 2.5) < 0.001, "walk speed restores base: " + str(walk_ctrl.walkSpeed))
+	walk_ctrl.free()
+	walk_appl.free()
 
 	tick_data.health = 25.0
 	tick_appl._vitality_owned = false

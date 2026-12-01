@@ -1,7 +1,7 @@
 [mod]
 name="Gimme The Loot | GTL"
 id="gimme-the-loot"
-version="1.2.12"
+version="1.2.14"
 priority=-1
 author="CaptiveAI"
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.2.14] - 2026-11-30
+
+### Changed
+- The GTL panel uses a clearer card layout, closer to the smel tool style.
+- Insulation is shown as points (for example `+6 pts`) instead of a misleading
+  percent total.
+
+## [1.2.13] - 2026-11-30
+
+### Changed
+- The GTL panel now shows its title as a centered header, including when no
+  affixes are equipped.
+- Group headers are easier to distinguish, and group/row text uses clearer
+  font sizes.
+
 ## [1.2.12] - 2026-11-30
 
 ### Added

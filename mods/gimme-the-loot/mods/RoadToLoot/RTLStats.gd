@@ -4,7 +4,7 @@ const Rows = preload("res://mods/RoadToLoot/RTLRows.gd")
 
 const KNOWN_STATS := ["regen", "low_hp_regen", "capacity", "stamina_drain",
 	"insulation", "thirst_drain", "hunger_drain", "mental_drain",
-	"damage", "recoil", "aim_wobble", "fire_rate", "low_hp_damage", "sprint", "noise",
+	"damage", "recoil", "aim_wobble", "fire_rate", "low_hp_damage", "sprint", "walk_speed", "noise",
 	"protection", "extra_loot", "wear", "max_hp", "ammo_save",
 	"never_jam", "unbreakable", "battery_save", "frost_resistant", "hit_damping"]
 
@@ -17,13 +17,13 @@ const LOW_HP_FRACTION := 0.3
 const MAX_HEALTH := 100.0
 
 # Effect groups of the applied-affix totals for the GTL affixes panel: group
-# name in English plus the member stats in display order. Defense / Survival /
-# Loot and Speed; weapon affixes are per-weapon and never reach the totals the
+# name in English plus the member stats in display order. Vitality / Survival /
+# Loot & Mobility; weapon affixes are per-weapon and never reach the totals the
 # groups are built from.
 const EFFECT_GROUPS: Array = [
-	{"name": "Defense", "stats": ["protection", "hit_damping", "insulation", "frost_resistant", "max_hp"]},
-	{"name": "Survival", "stats": ["stamina_drain", "thirst_drain", "hunger_drain", "mental_drain", "noise", "battery_save"]},
-	{"name": "Loot & Speed", "stats": ["capacity", "extra_loot", "sprint"]},
+	{"name": "Vitality", "stats": ["hit_damping", "max_hp", "regen", "low_hp_regen"]},
+	{"name": "Survival", "stats": ["insulation", "frost_resistant", "stamina_drain", "thirst_drain", "hunger_drain", "mental_drain", "noise"]},
+	{"name": "Loot & Mobility", "stats": ["capacity", "extra_loot", "sprint", "walk_speed"]},
 ]
 
 # «Меньше — лучше»: 0.12 значит x0.88. Балансного капа нет: остаётся только
