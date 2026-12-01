@@ -65,10 +65,11 @@ func _init() -> void:
 	ck(uid != "", "plate uid assigned")
 	ck(Sidecar.get_uid(plate) == uid, "plate uid readable")
 
-	ck(Pool.entry("clothing", "wear").size() > 0 or _clothing_has_wear(), "clothing pool has wear")
-	ck(RTLRoll._needs_ok("wear_target", helmet), "helmet matches wear carrier gate")
-	ck(RTLRoll._needs_ok("wear_target", plate), "armor plate matches wear carrier gate")
-	ck(not RTLRoll._needs_ok("wear_target", rig), "rig excluded from wear carrier gate")
+	var wear_profiles: Array = Pool.entry("clothing", "wear").get("profiles", [])
+	ck(wear_profiles.size() > 0 or _clothing_has_wear(), "clothing pool has wear")
+	ck(wear_profiles.has("helmet"), "helmet in wear profiles")
+	ck(wear_profiles.has("armor_plate"), "armor plate in wear profiles")
+	ck(not wear_profiles.has("rig"), "rig excluded from wear profiles")
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345

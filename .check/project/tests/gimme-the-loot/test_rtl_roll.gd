@@ -370,6 +370,32 @@ func _init() -> void:
 	ck(hd_rig, "rig can roll hit_damping")
 	ck(not hd_torso, "torso never rolls hit_damping")
 
+	# --- Task 3: profile-driven eligibility ---
+	ck(Roll._needs_ok("capacity", {"type":"Backpack","slots":["Backpack"],"capacity":10.0}), "capacity data need ok")
+	ck(not Roll._needs_ok("capacity", {"type":"Armor","slots":[],"capacity":0.0}), "capacity data need rejects zero")
+	ck(Roll._needs_ok("", {"type":"Armor","slots":[]}), "empty need allows armor plate")
+	ck(Roll._needs_ok("insulation", {"type":"Clothing","slots":["Torso"],"insulation":5.0}), "insulation data need ok")
+	ck(not Roll._needs_ok("insulation", {"type":"Clothing","slots":["Torso"],"insulation":0.0}), "insulation data need rejects zero")
+	ck(not Roll._needs_ok("firearm", {"type":"Weapon","slots":["Primary"]}), "unknown need firearm rejected")
+	ck(not Roll._needs_ok("armor", {"type":"Armor","slots":[]}), "unknown need armor rejected")
+	ck(not Roll._needs_ok("wear_target", {"type":"Weapon","slots":["Primary"]}), "unknown need wear_target rejected")
+	ck(not Roll._needs_ok("durable", {"type":"Helmet","slots":["Helmet"]}), "unknown need durable rejected")
+	var plate := {"type":"Armor","slots":[]}
+	var p_rng := RandomNumberGenerator.new()
+	p_rng.seed = 42
+	var p_aff := Roll.build_affixes("clothing", 3, plate, [], p_rng, -1.0)
+	# all affixes must be in allowed 6
+	for a in p_aff:
+		ck(["protection","wear","unbreakable","max_hp","regen","low_hp_regen"].has(str(a.get("stat",""))), "plate affix allowed")
+	var rig2 := {"type":"Rig","slots":["Rig"],"capacity":10.0}
+	var r_rng := RandomNumberGenerator.new()
+	r_rng.seed = 42
+	var r_aff := Roll.build_affixes("clothing", 3, rig2, [], r_rng, -1.0)
+	for a in r_aff:
+		ck(str(a.get("stat","")) != "unbreakable", "rig cannot roll unbreakable")
+		ck(str(a.get("stat","")) != "protection", "rig cannot roll protection")
+		ck(str(a.get("stat","")) != "wear", "rig cannot roll wear")
+
 	print("")
 	if fails > 0:
 		print("FAILED: %d" % fails)

@@ -66,61 +66,13 @@ static func affix_count(tier: int, rng: RandomNumberGenerator) -> int:
 
 static func _needs_ok(need: String, item_data) -> bool:
 	if need == "":
-		if item_data != null and Category.is_armor_plate(item_data):
-			return false
 		return true
-	if need == "armor":
-		var t: String = ""
-		if item_data != null:
-			var raw = item_data.get("type")
-			if raw != null:
-				t = str(raw).strip_edges()
-		return t == "Armor" or t == "Helmet"
-	if need == "wear_target":
+	if need == "capacity" or need == "insulation":
 		if item_data == null:
 			return false
-		if Category.of_item(item_data) == Category.WEAPON:
-			return true
-		var t2 := Category._field_str(item_data, "type")
-		return t2 == "Helmet" or Category.is_armor_plate(item_data)
-	if need == "firearm":
-		return Category.is_firearm(item_data)
-	if need == "battery":
-		return Category.gadget_kind(item_data) == "battery"
-	if need == "comfort":
-		return Category.gadget_kind(item_data) == "comfort"
-	if need == "mental":
-		if Category.is_armor_plate(item_data):
-			return false
-		var cat := Category.of_item(item_data)
-		if cat == Category.CLOTHING:
-			return true
-		if Category.gadget_kind(item_data) == "comfort":
-			return true
-		# Cassette player lives in the Player gadget slot.
-		if item_data != null:
-			var slots = item_data.get("slots")
-			if slots is Array:
-				for sl in slots:
-					if str(sl).strip_edges() == "Player":
-						return true
-		return false
-	if need == "hit_damping":
-		if Category.of_item(item_data) != Category.CLOTHING:
-			return false
-		var t: String = ""
-		if item_data != null:
-			var raw = item_data.get("type")
-			if raw != null:
-				t = str(raw).strip_edges()
-		return t == "Helmet" or t == "Rig"
-
-	if need == "durable":
-		return Category.is_durable(item_data)
-	if item_data == null:
-		return false
-	var v = item_data.get(need)
-	return v != null and float(v) > 0.0
+		var v = item_data.get(need)
+		return v != null and float(v) > 0.0
+	return false
 
 static func build_affixes(category: String, tier: int, item_data, blocked: Array, rng: RandomNumberGenerator, condition: float = -1.0) -> Array:
 	var out: Array = []
@@ -154,11 +106,11 @@ static func build_affixes(category: String, tier: int, item_data, blocked: Array
 			filtered.append(e)
 	candidates = filtered
 
-	# unbreakable на оружии: только пока прочность выше половины. Броня всегда
-	# спавнится со 100%, поэтому её гейт не касается.
+	# unbreakable на оружии: только пока прочность выше половины. Гейт только для
+	# weapon_firearm; броня/риг не ограничиваются прочностью подбора.
 	filtered = []
 	for e in candidates:
-		if str(e["stat"]) == "unbreakable" and Category.of_item(item_data) == Category.WEAPON and condition <= 50.0:
+		if str(e["stat"]) == "unbreakable" and item_profile == Category.PROFILE_WEAPON_FIREARM and condition <= 50.0:
 			continue
 		filtered.append(e)
 	candidates = filtered
