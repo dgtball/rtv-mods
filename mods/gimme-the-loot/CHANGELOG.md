@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.19] - 2026-12-01
+
+### Added
+- Wear Resistance can now roll on helmets and armor plates.
+- Armor plates inside rigs can now roll and keep their own affixes.
+
+### Changed
+- Armor plate affixes are shown in the rig tooltip.
+
 ## [1.2.18] - 2026-12-01
 
 ### Fixed
