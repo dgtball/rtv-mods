@@ -20,6 +20,7 @@ const META_MENTAL := "rtl_tick_mental"
 const META_TICK_DELTA := "rtl_tick_delta"
 
 const META_SPRINT := "rtl_sprint_applied"
+const META_WALK := "rtl_walk_applied"
 const META_FIRE_RATE := "rtl_fire_rate_applied"
 const META_WEAPON_BASE := "rtl_weapon_base"
 const META_SHOT_PRE := "rtl_shot_pre"
@@ -263,6 +264,7 @@ func on_updatestats_post(update_labels) -> void:
 	_apply_capacity(iface, update_labels)
 	_apply_insulation(iface)
 	_apply_sprint()
+	_apply_walk()
 
 func _apply_capacity(iface, update_labels) -> void:
 	var bonus := Stats.capacity_bonus(_totals)
@@ -314,25 +316,36 @@ func _apply_insulation(iface) -> void:
 # next to the base it came from: a second pass over the same value is a no-op,
 # a value written by someone else becomes the new base, and dropping the affix
 # restores the original speed.
-func _apply_sprint() -> void:
-	var controller = _controller()
+func _apply_sprint(controller = null) -> void:
+	if controller == null:
+		controller = _controller()
 	if controller == null or not ("sprintSpeed" in controller):
 		return
-	var factor := Stats.bonus_factor(_totals, "sprint")
-	var current := float(controller.sprintSpeed)
-	var applied = controller.get_meta(META_SPRINT) if controller.has_meta(META_SPRINT) else null
+	_apply_speed(controller, "sprint", "sprintSpeed", META_SPRINT)
+
+func _apply_walk(controller = null) -> void:
+	if controller == null:
+		controller = _controller()
+	if controller == null or not ("walkSpeed" in controller):
+		return
+	_apply_speed(controller, "walk_speed", "walkSpeed", META_WALK)
+
+func _apply_speed(controller, stat: String, field: String, meta_key: String) -> void:
+	var factor := Stats.bonus_factor(_totals, stat)
+	var current := float(controller.get(field))
+	var applied = controller.get_meta(meta_key) if controller.has_meta(meta_key) else null
 	if applied is Dictionary and absf(current - float(applied.get("scaled", -1.0))) < 0.00001:
 		if factor <= 1.00001:
-			controller.sprintSpeed = float(applied.get("base", current))
-			controller.remove_meta(META_SPRINT)
+			controller.set(field, float(applied.get("base", current)))
+			controller.remove_meta(meta_key)
 		return
 	if factor <= 1.00001:
 		if applied is Dictionary:
-			controller.remove_meta(META_SPRINT)
+			controller.remove_meta(meta_key)
 		return
 	var scaled := current * factor
-	controller.sprintSpeed = scaled
-	controller.set_meta(META_SPRINT, {"base": current, "scaled": scaled})
+	controller.set(field, scaled)
+	controller.set_meta(meta_key, {"base": current, "scaled": scaled})
 
 # --- weapon ---------------------------------------------------------------
 
@@ -548,7 +561,7 @@ func on_platecheck_pre(_penetration) -> void:
 	if not (nested is Array):
 		return
 	for itemData in nested:
-		_stash_apply_protection(itemData)
+		_stash_apply_protection(itemData, itemData)
 
 func on_platecheck_post(_penetration, _result) -> void:
 	var iface = _caller()
@@ -583,7 +596,7 @@ func on_helmetcheck_pre(_penetration) -> void:
 	if item == null or not ("slotData" in item) or item.slotData == null:
 		return
 	var itemData = item.slotData.itemData
-	_stash_apply_protection(itemData)
+	_stash_apply_protection(itemData, item.slotData)
 
 func on_helmetcheck_post(_penetration, _result) -> void:
 	var iface = _caller()
@@ -601,20 +614,12 @@ func on_helmetcheck_post(_penetration, _result) -> void:
 	var itemData = item.slotData.itemData
 	_restore_protection(itemData)
 
-func _protection_bonus(itemData) -> float:
-	if itemData == null:
-		return 0.0
-	var sd: Variant = null
-	# ItemData itself may carry loot_affixes? No — affixes are on slotData.
-	# For helmets, map through the item's slotData if available is handled by caller.
-	return 0.0
-
-func _stash_apply_protection(itemData) -> void:
+func _stash_apply_protection(itemData, source) -> void:
 	if itemData == null or not (itemData is Object):
 		return
 	if itemData.has_meta(META_PROTECTION):
 		return
-	var bonus := _affix_protection_for(itemData)
+	var bonus := _affix_protection_for_source(source)
 	if bonus <= 0.0:
 		# mark as visited so restore is a no-op
 		itemData.set_meta(META_PROTECTION, {"base": -1.0})
@@ -636,13 +641,16 @@ func _restore_protection(itemData) -> void:
 		if "protection" in itemData:
 			itemData.protection = m.base if m.base is int else int(round(float(m.base)))
 
-func _affix_protection_for(itemData) -> float:
-	# itemData alone has no affixes; the helmet's protection affix is stored on
-	# its SlotData. The Interface HelmetCheck uses slotData.itemData.protection,
-	# and rigSlot-based items use nested itemData without affixes, so this
-	# descriptor resolves the bonus via the currently equipped gear totals.
-	var t: Dictionary = _ensure_totals()
-	return float(t.get("protection", 0.0))
+func _affix_protection_for_source(source) -> float:
+	# Protection bonus comes only from the checked item's own affix source.
+	# Helmet: source is the helmet SlotData. Nested plate: source is the nested
+	# ItemData itself; current RTL flow does not stamp nested ItemData, so this
+	# returns 0 unless rtl affix meta is present.
+	var total := 0.0
+	for affix in Store.affixes(source):
+		if affix is Dictionary and str(affix.get("stat", "")) == "protection":
+			total += float(affix.get("value", 0.0))
+	return total
 
 # --- extra_loot (extra loot on container open) ------------------------------
 

@@ -8,6 +8,9 @@ const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 class FakeItem extends Node:
 	var slotData = null
 
+class FakeProt extends Node:
+	var protection: int = 0
+
 class FakeSlotData extends Resource:
 	var itemData = null
 
@@ -644,6 +647,23 @@ func _init() -> void:
 	ck(Callable(appl, "on_platecheck_post").get_argument_count() == 2, "plate post takes 1 argument + _result")
 	ck(Callable(appl, "on_helmetcheck_pre").get_argument_count() == 1, "helmet pre takes 1 argument")
 	ck(Callable(appl, "on_helmetcheck_post").get_argument_count() == 2, "helmet post takes 1 argument + _result")
+
+	# --- protection: per-source, not global sum ---
+	var prot_item := FakeProt.new()
+	prot_item.protection = 1
+	var prot_source := Node.new()
+	prot_source.set_meta("rtl_loot_affixes", [{"stat": "protection", "value": 1.0, "unit": "flat"}])
+	var other_source := Node.new()
+	other_source.set_meta("rtl_loot_affixes", [{"stat": "protection", "value": 1.0, "unit": "flat"}])
+	var appl2 := Appl.new()
+	appl2.call("_stash_apply_protection", prot_item, prot_source)
+	ck(int(prot_item.protection) == 2, "protection uses only its own source, not global sum")
+	appl2.call("_restore_protection", prot_item)
+	ck(int(prot_item.protection) == 1, "protection restores after per-source stash")
+	prot_item.free()
+	prot_source.free()
+	other_source.free()
+	appl2.free()
 
 	# --- frame consumer: unbreakable presence is scanned only when dirty ---
 	var empty_eq := Node.new()
