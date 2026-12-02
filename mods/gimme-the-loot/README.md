@@ -19,16 +19,16 @@ never jam, unbreakable gear, frost resistance, hit damping and slower battery
 drain.
 
 ## Installation
-
-1. Copy `GimmeTheLoot.vmz` into the game's `mods` folder.
-2. Mod Configuration Menu is optional but recommended.
+1. Install Metro Mod Loader for Road to Vostok
+2. Download `GimmeTheLoot.vmz`
+3. Drop it into `Road to Vostok\mods`
+4. Launch the game
 
 ## Contents summary
 
 - Per-instance tier + affixes survive pick-up, save/load and map travel.
 - Nested implants and plates can receive `protection` and `Wear` affixes.
-- Optional integration with Evolve/ItemClarity **is NOT recommended** for
-  stability: use only one of the three mods.
+
 
 ## Affix values by tier
 
@@ -95,6 +95,18 @@ Notes:
 - Container context hint
 
 Debug section is **dev-only** (requires `user://rtl_dev` file).
+
+
+## ⚠️ Compatibility/Known difficulties
+
+**ItemClarity**  
+For **IC**, it is recommended to set the color Сoding option to "none."  
+Since both mods apply colors to item backgrounds, this is an excellent configuration for using them together.  
+
+**Evolve**  
+Evolve and GTL compete over increasing health and reducing noise. I haven’t fully resolved this issue yet, other than by setting the priority for GTL lower than that of Evolve; if the priorities are equal, the one that reaches the hook first wins.  The rest of Evolve's progression system doesn't cause any issues.
+
+
 
 ## Changelog
 
