@@ -371,14 +371,12 @@ func _roll_into(slotData, ctx: Dictionary, persist: bool = true) -> void:
 	if not persist:
 		# World loot is rebuilt on every map load: stamping the slot is enough,
 		# a sidecar entry per pickup would grow the file without bound.
-		if _debug.should_log():
-			Log.line("world roll " + str(slotData.itemData.name) + " tier=" + str(r["tier"]) + " affixes=" + str(r["affixes"]))
+		_dbg("world roll " + str(slotData.itemData.name) + " tier=" + str(r["tier"]) + " affixes=" + str(r["affixes"]))
 		return
 	var uid := RTLSidecar.get_uid(slotData)
 	if uid == "":
 		uid = RTLSidecar.ensure_uid(slotData)
-	if _debug.should_log():
-		Log.line("roll " + str(slotData.itemData.name) + " by_uid=" + uid + " tier=" + str(r["tier"]) + " affixes=" + str(r["affixes"]))
+	_dbg("roll " + str(slotData.itemData.name) + " by_uid=" + uid + " tier=" + str(r["tier"]) + " affixes=" + str(r["affixes"]))
 	_sidecar_upsert_uid(uid, str(slotData.itemData.file), int(r["tier"]), r["affixes"])
 	_queue_sidecar_save()
 
@@ -477,6 +475,10 @@ func blocked_stats() -> Array:
 	if _stats == null:
 		return []
 	return _stats.blocked_stats()
+
+func _dbg(msg: String) -> void:
+	if _debug.should_log():
+		Log.line(msg)
 
 func _stats_dirty() -> void:
 	if _stats != null:

@@ -23,6 +23,11 @@ func setup(b) -> void:
 func _debug():
 	return boot._debug if boot != null else null
 
+func _dbg(msg: String) -> void:
+	var d = _debug()
+	if d != null and d.should_log():
+		Log.line(msg)
+
 func _display():
 	return boot._display if boot != null else null
 
@@ -493,8 +498,7 @@ func _get_container_grid(iface) -> Node:
 
 func _sidecar_write() -> void:
 	var iface = _iface()
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] _sidecar_write: iface=" + str(iface) + " (null=" + str(iface == null) + ")")
+	_dbg("[RTL-DBG] _sidecar_write: iface=" + str(iface) + " (null=" + str(iface == null) + ")")
 	if iface == null:
 		return
 
@@ -509,8 +513,7 @@ func _sidecar_write() -> void:
 	var container_node = iface.get_node_or_null("Container")
 	var by_uid: Dictionary = {}
 	var prev_raw: Dictionary = _sidecar_read()
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] _sidecar_write: prev sidecar size=" + str(prev_raw.size()))
+	_dbg("[RTL-DBG] _sidecar_write: prev sidecar size=" + str(prev_raw.size()))
 	var prev_by_uid: Dictionary = {}
 	if prev_raw.has("by_uid") and prev_raw["by_uid"] is Dictionary:
 		prev_by_uid = prev_raw["by_uid"]
@@ -580,8 +583,7 @@ func _sidecar_write() -> void:
 		_collect_all_under("cont", container_node, items, by_uid, true)
 	elif cont != null:
 		_collect_grid("cont", cont, items)
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] _sidecar_write: collected rolls=" + str(items.size()))
+	_dbg("[RTL-DBG] _sidecar_write: collected rolls=" + str(items.size()))
 	var prev_items: Dictionary = {}
 	if prev_raw.has("items") and prev_raw["items"] is Dictionary:
 		prev_items = prev_raw["items"]
@@ -636,19 +638,15 @@ func _sidecar_write() -> void:
 					me["t"] = t_live
 					me["file"] = f_live
 					merged_by_uid[u_live] = me
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] _sidecar_write: after merge size=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (_container_watch=" + str(_container_watch) + ")")
+	_dbg("[RTL-DBG] _sidecar_write: after merge size=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (_container_watch=" + str(_container_watch) + ")")
 	if merged.is_empty() and merged_by_uid.is_empty():
-		if _debug() != null and _debug().should_log():
-			Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (no rolls)")
+		_dbg("[RTL-DBG] _sidecar_write: SKIP WRITE (no rolls)")
 		return
 	if merged.size() == prev_items.size() and merged_by_uid.size() == prev_by_uid.size() and pending_added == 0:
 		if _container_watch <= 0:
-			if _debug() != null and _debug().should_log():
-				Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (no new rolls and not watching)")
+			_dbg("[RTL-DBG] _sidecar_write: SKIP WRITE (no new rolls and not watching)")
 			return
-		if _debug() != null and _debug().should_log():
-			Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (watching but unchanged)")
+		_dbg("[RTL-DBG] _sidecar_write: SKIP WRITE (watching but unchanged)")
 		return
 	var by_ft_out: Dictionary = prev_by_ft.duplicate(true)
 	if not (by_ft_out is Dictionary):
@@ -656,10 +654,8 @@ func _sidecar_write() -> void:
 	var payload := {"v": SIDECAR_VERSION, "items": merged, "by_uid": merged_by_uid, "by_ft": by_ft_out}
 	if not _write_sidecar_file(payload):
 		return
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] _sidecar_write: wrote items=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (prev_items=" + str(prev_items.size()) + " prev_by_uid=" + str(prev_by_uid.size()) + " new=" + str(items.size()) + ")")
-	if _debug() != null and _debug().should_log():
-		Log.line("sidecar: wrote " + str(merged.size()) + " rolls (new=" + str(items.size()) + ")")
+	_dbg("[RTL-DBG] _sidecar_write: wrote items=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (prev_items=" + str(prev_items.size()) + " prev_by_uid=" + str(prev_by_uid.size()) + " new=" + str(items.size()) + ")")
+	_dbg("sidecar: wrote " + str(merged.size()) + " rolls (new=" + str(items.size()) + ")")
 
 
 func _write_sidecar_file(payload: Dictionary) -> bool:
@@ -871,14 +867,12 @@ func tick() -> void:
 
 
 func on_save_character() -> void:
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] HOOK on_save_character called")
+	_dbg("[RTL-DBG] HOOK on_save_character called")
 	# Runs on every character save, not only while a container is open: the
 	# metadata pass is what keeps the roll inside the save file itself.
 	_patch_character_save()
 	if _pending_container.is_empty() and _container_watch <= 0:
-		if _debug() != null and _debug().should_log():
-			Log.line("[RTL-DBG] HOOK on_save_character: SKIP sidecar write (no pending)")
+		_dbg("[RTL-DBG] HOOK on_save_character: SKIP sidecar write (no pending)")
 		return
 	_sidecar_write()
 
@@ -889,8 +883,7 @@ func on_save_character() -> void:
 
 func on_load_character() -> void:
 	boot._stats_dirty() if boot != null else null
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] HOOK on_load_character called")
+	_dbg("[RTL-DBG] HOOK on_load_character called")
 	var data := _sidecar_read()
 	var data_count := 0
 	if data is Dictionary:
@@ -898,17 +891,14 @@ func on_load_character() -> void:
 			data_count += data["items"].size()
 		if data.has("by_uid") and data["by_uid"] is Dictionary:
 			data_count += data["by_uid"].size()
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] on_load_character: data.size=" + str(data_count))
+	_dbg("[RTL-DBG] on_load_character: data.size=" + str(data_count))
 	if data.is_empty():
 		return
 	var iface = _iface()
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] on_load_character: iface=" + str(iface))
+	_dbg("[RTL-DBG] on_load_character: iface=" + str(iface))
 	if iface == null:
 		return
-	if _debug() != null and _debug().should_log():
-		Log.line("[RTL-DBG] on_load_character: about to apply grid/cat/slots/cont")
+	_dbg("[RTL-DBG] on_load_character: about to apply grid/cat/slots/cont")
 	_apply_grid("inv", iface.get("inventoryGrid"), data)
 	_apply_grid("cat", iface.get("catalogGrid"), data)
 	var container_node2 = iface.get_node_or_null("Container")
@@ -917,8 +907,7 @@ func on_load_character() -> void:
 	else:
 		_apply_grid("cont", _get_container_grid(iface), data)
 	_apply_slots("eq", iface.get("equipment"), data)
-	if _debug() != null and _debug().should_log():
-		Log.line("sidecar: restored " + str(data_count) + " rolls")
+	_dbg("sidecar: restored " + str(data_count) + " rolls")
 
 
 func on_new_game(_difficulty, _season) -> void:

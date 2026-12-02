@@ -16,6 +16,11 @@ func setup(b) -> void:
 func _debug():
 	return boot._debug if boot != null else null
 
+func _dbg(msg: String) -> void:
+	var d = _debug()
+	if d != null and d.should_log():
+		Log.line(msg)
+
 func _stats_dirty() -> void:
 	if boot != null:
 		boot._stats_dirty()
@@ -53,8 +58,8 @@ func on_drop_post(_target) -> void:
 	for node in _new_children(map, ids, file):
 		if _carry_roll(src, node):
 			carried += 1
-	if carried > 0 and _debug() != null and _debug().should_log():
-		Log.line("drop: carried " + str(carried) + " roll(s) onto the ground")
+	if carried > 0:
+		_dbg("drop: carried " + str(carried) + " roll(s) onto the ground")
 
 # LoadShelter() is a coroutine: the post hook runs after vanilla finished, so the
 # pickups exist. It only receives the shelter's name, so the saved records are
@@ -75,8 +80,8 @@ func on_shelter_loaded(shelter_name) -> void:
 	if saved.is_empty():
 		return
 	var carried: int = _carry_pairs(saved, _new_children(map, ids))
-	if carried > 0 and _debug() != null and _debug().should_log():
-		Log.line("shelter: carried " + str(carried) + " roll(s) back onto the ground")
+	if carried > 0:
+		_dbg("shelter: carried " + str(carried) + " roll(s) back onto the ground")
 
 
 func _map() -> Node:
