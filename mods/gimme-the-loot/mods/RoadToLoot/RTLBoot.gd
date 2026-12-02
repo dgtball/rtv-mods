@@ -231,7 +231,7 @@ func on_item_initialize(_source, data) -> void:
 	if not Store.adopt(sd, data):
 		return
 	Store.sync(sd)
-	_pending_add_container(sd)
+	if _persist != null: _persist._pending_add_container(sd)
 	_display.paint(item)
 
 func _input(event: InputEvent) -> void:
@@ -251,7 +251,7 @@ func reroll_item(item) -> bool:
 			 "affixes": Roll.build_affixes(Category.of_item(item.slotData.itemData), 1, item.slotData.itemData, blocked_stats(), RandomNumberGenerator.new(), _slot_condition(item.slotData))}
 	Store.stamp(item.slotData, r["tier"], r["affixes"])
 	_roll_nested_plates_runtime(item.slotData, ctx, true)
-	_pending_add_container(item.slotData)
+	if _persist != null: _persist._pending_add_container(item.slotData)
 	_display.paint(item)
 	_display.invalidate_tooltip()
 	return true
@@ -261,8 +261,8 @@ func tag_created_loot(item) -> void:
 	if slotData == null or slotData.itemData == null:
 		return
 	_roll_into(slotData, {"item": item, "rarity_roll": _caller_rarity_roll()})
-	_pending_add_container(slotData)
-	_queue_sidecar_save()
+	if _persist != null: _persist._pending_add_container(slotData)
+	if _persist != null: _persist._queue_sidecar_save()
 
 func _created_slot():
 	if _lib == null:
@@ -280,8 +280,8 @@ func tag_ai_loot(slotData) -> void:
 		return
 	var ctx := {"rarity_roll": _caller_rarity_roll()}
 	_roll_into(slotData, ctx)
-	_pending_add_container(slotData)
-	_queue_sidecar_save()
+	if _persist != null: _persist._pending_add_container(slotData)
+	if _persist != null: _persist._queue_sidecar_save()
 
 func on_world_loot_spawned() -> void:
 	# LootSimulation.SpawnItems() is void and takes no arguments: this callback
@@ -377,8 +377,8 @@ func _roll_into(slotData, ctx: Dictionary, persist: bool = true) -> void:
 	if uid == "":
 		uid = RTLSidecar.ensure_uid(slotData)
 	_dbg("roll " + str(slotData.itemData.name) + " by_uid=" + uid + " tier=" + str(r["tier"]) + " affixes=" + str(r["affixes"]))
-	_sidecar_upsert_uid(uid, str(slotData.itemData.file), int(r["tier"]), r["affixes"])
-	_queue_sidecar_save()
+	if _persist != null: _persist._sidecar_upsert_uid(uid, str(slotData.itemData.file), int(r["tier"]), r["affixes"])
+	if _persist != null: _persist._queue_sidecar_save()
 
 
 # «прочности нет» (шлем и разгрузка всегда спавнятся со 100%, но поле у них есть).
@@ -462,13 +462,13 @@ func _roll_nested_plates_runtime(slotData, ctx: Dictionary, persist: bool) -> vo
 			if persist:
 				var uid0 := RTLSidecar.ensure_uid(itemData)
 				if uid0 != "":
-					_sidecar_upsert_uid(uid0, RTLSidecar._item_file(itemData), Store.tier(itemData), Store.affixes(itemData))
+					if _persist != null: _persist._sidecar_upsert_uid(uid0, RTLSidecar._item_file(itemData), Store.tier(itemData), Store.affixes(itemData))
 			continue
 		var r: Dictionary = roll_for_plate(itemData, ctx)
 		Store.stamp(itemData, int(r.get("tier", 0)), r.get("affixes", []))
 		var uid := RTLSidecar.ensure_uid(itemData)
 		if persist and uid != "":
-			_sidecar_upsert_uid(uid, RTLSidecar._item_file(itemData), int(r.get("tier", 0)), r.get("affixes", []))
+			if _persist != null: _persist._sidecar_upsert_uid(uid, RTLSidecar._item_file(itemData), int(r.get("tier", 0)), r.get("affixes", []))
 
 # Статы, чей replace-хук занят другим модом: ролл такого стата был бы пустышкой.
 func blocked_stats() -> Array:
@@ -511,75 +511,7 @@ func on_new_game(_difficulty, _season) -> void:
 	if _persist != null:
 		_persist.on_new_game(_difficulty, _season)
 
-# --- RTLPersist delegates ---
-func _pending_add_container(slotData) -> void:
-	if _persist != null: _persist._pending_add_container(slotData)
 
-func _queue_sidecar_save() -> void:
-	if _persist != null: _persist._queue_sidecar_save()
-
-func try_restore_container() -> void:
-	if _persist != null: _persist.try_restore_container()
-
-func _sidecar_write() -> void:
-	if _persist != null: _persist._sidecar_write()
-
-func _sidecar_read() -> Dictionary:
-	return _persist._sidecar_read() if _persist != null else {}
-
-func _sidecar_invalidate() -> void:
-	if _persist != null: _persist._sidecar_invalidate()
-
-func _sidecar_upsert_uid(uid: String, file: String, tier: int, affixes: Array) -> void:
-	if _persist != null: _persist._sidecar_upsert_uid(uid, file, tier, affixes)
-
-func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictionary = {}) -> int:
-	return _persist._restore_nested_plates(slotData, by_uid, claimed_uids) if _persist != null else 0
-
-func _patch_character_save() -> void:
-	if _persist != null: _persist._patch_character_save()
-
-func _scan_collect_slots(node: Node, out: Array) -> void:
-	if _persist != null: _persist._scan_collect_slots(node, out)
-
-func _scan_collect_nested(slotData, out: Array) -> void:
-	if _persist != null: _persist._scan_collect_nested(slotData, out)
-
-func _collect_grid(kind: String, grid, out: Dictionary) -> void:
-	if _persist != null: _persist._collect_grid(kind, grid, out)
-
-func _collect_all_under(kind: String, root: Node, out: Dictionary, by_uid_out: Dictionary = {}, for_write: bool = false) -> void:
-	if _persist != null: _persist._collect_all_under(kind, root, out, by_uid_out, for_write)
-
-func _is_equipment_slot(slot) -> bool:
-	return _persist._is_equipment_slot(slot) if _persist != null else false
-
-func _collect_slots(kind: String, equipment, out: Dictionary) -> void:
-	if _persist != null: _persist._collect_slots(kind, equipment, out)
-
-func _apply_grid(kind: String, grid, data: Dictionary) -> void:
-	if _persist != null: _persist._apply_grid(kind, grid, data)
-
-func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
-	if _persist != null: _persist._apply_all_under(kind, root, data)
-
-func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
-	if _persist != null: _persist._apply_slots(kind, equipment, data)
-
-func _get_container_grid(iface):
-	return _persist._get_container_grid(iface) if _persist != null else null
-
-func _live_grid_slots(grid) -> Array:
-	return _persist._live_grid_slots(grid) if _persist != null else []
-
-func _live_equip_slots(root: Node) -> Array:
-	return _persist._live_equip_slots(root) if _persist != null else []
-
-func _restore_equipped_nested_plates() -> void:
-	if _persist != null: _persist._restore_equipped_nested_plates()
-
-func _sync_all_slotdata(iface) -> void:
-	if _persist != null: _persist._sync_all_slotdata(iface)
 func on_interface_open_post() -> void:
 	if _gtl_tool != null: _gtl_tool.on_interface_open_post()
 
@@ -589,8 +521,8 @@ func on_hide_all_tools_post() -> void:
 func on_interface_updatestats_post(_update_labels = null) -> void:
 	var iface = _iface()
 	if iface != null:
-		_sync_all_slotdata(iface)
-	_restore_equipped_nested_plates()
+		if _persist != null: _persist._sync_all_slotdata(iface)
+	if _persist != null: _persist._restore_equipped_nested_plates()
 	if _gtl_tool != null: _gtl_tool.on_interface_updatestats_post()
 
 func _iface_node():
@@ -599,21 +531,3 @@ func _iface_node():
 		return iface
 	return _gtl_tool.iface_fallback() if _gtl_tool != null else null
 
-# --- RTLWorldCarry delegates ---
-func _map() -> Node:
-	return _world_carry._map() if _world_carry != null else null
-
-func _id_set(node) -> Dictionary:
-	return _world_carry._id_set(node) if _world_carry != null else {}
-
-func _new_children(map, before: Dictionary, file_filter: String = "") -> Array:
-	return _world_carry._new_children(map, before, file_filter) if _world_carry != null else []
-
-func _carry_roll(src, node) -> bool:
-	return _world_carry._carry_roll(src, node) if _world_carry != null else false
-
-func _carry_pairs(saved: Array, nodes: Array) -> int:
-	return _world_carry._carry_pairs(saved, nodes) if _world_carry != null else 0
-
-func _shelter_saved_items(shelter_name) -> Array:
-	return _world_carry._shelter_saved_items(shelter_name) if _world_carry != null else []

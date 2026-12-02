@@ -170,7 +170,7 @@ func _init() -> void:
 	dst_sd.amount = 7
 	var ground := Pickup.new()
 	ground.slotData = dst_sd
-	ck(boot._carry_roll(src_sd, ground), "carry_roll reports a transfer")
+	ck(boot._world_carry._carry_roll(src_sd, ground), "carry_roll reports a transfer")
 	ck(ground.slotData != dst_sd, "pickup gets a SlotData of its own")
 	ck(Store.tier(ground.slotData) == 3, "tier copied")
 	ck(Store.affixes(ground.slotData).size() == 1, "affixes copied")
@@ -182,10 +182,10 @@ func _init() -> void:
 	plain.itemData = src_sd.itemData
 	var plain_node := Pickup.new()
 	plain_node.slotData = SlotData.new()
-	ck(not boot._carry_roll(plain, plain_node), "no roll -> no transfer")
-	ck(not boot._carry_roll(src_sd, plain_node), "node without itemData -> no transfer")
-	ck(not boot._carry_roll(null, plain_node), "null source -> false")
-	ck(not boot._carry_roll(src_sd, Marker.new()), "node without slotData -> false")
+	ck(not boot._world_carry._carry_roll(plain, plain_node), "no roll -> no transfer")
+	ck(not boot._world_carry._carry_roll(src_sd, plain_node), "node without itemData -> no transfer")
+	ck(not boot._world_carry._carry_roll(null, plain_node), "null source -> false")
+	ck(not boot._world_carry._carry_roll(src_sd, Marker.new()), "node without slotData -> false")
 
 	# --- _new_children: id-diff keeps the pre-existing node out, file filter narrows ---
 	var old_node := Pickup.new()
@@ -193,7 +193,7 @@ func _init() -> void:
 	old_node.slotData.itemData = FakeItem.new()
 	var kids_root := FakeRoot.new()
 	kids_root.kids = [old_node]
-	var before: Dictionary = boot._id_set(kids_root)
+	var before: Dictionary = boot._world_carry._id_set(kids_root)
 	var other_item := FakeItem.new()
 	other_item.file = "res://Items/Weapons/Mosin/Mosin.tres"
 	var other_sd := SlotData.new()
@@ -204,11 +204,11 @@ func _init() -> void:
 	added.slotData = SlotData.new()
 	added.slotData.itemData = FakeItem.new()
 	kids_root.kids = [old_node, homonym, added]
-	ck(boot._new_children(kids_root, before).size() == 2, "id-diff keeps only the nodes added later")
-	ck(boot._new_children(kids_root, before, "res://Items/Weapons/AKM/AKM.tres").size() == 1,
+	ck(boot._world_carry._new_children(kids_root, before).size() == 2, "id-diff keeps only the nodes added later")
+	ck(boot._world_carry._new_children(kids_root, before, "res://Items/Weapons/AKM/AKM.tres").size() == 1,
 		"file filter drops the other model")
-	ck(boot._new_children(kids_root, {}).size() == 3, "empty snapshot sees every node")
-	ck(boot._new_children(null, {}).is_empty(), "null map -> empty")
+	ck(boot._world_carry._new_children(kids_root, {}).size() == 3, "empty snapshot sees every node")
+	ck(boot._world_carry._new_children(null, {}).is_empty(), "null map -> empty")
 
 	# --- _carry_pairs: each saved record finds its own live node ---
 	var saved_a := SlotData.new()
@@ -229,19 +229,19 @@ func _init() -> void:
 		{"file": "res://Items/Weapons/AKM/AKM.tres", "pos": Vector3(1, 0, 1), "slotData": saved_a},
 		{"file": "res://Items/Weapons/AKM/AKM.tres", "pos": Vector3(3, 0, 3), "slotData": saved_c},
 	]
-	ck(boot._carry_pairs(saved_pairs, [ground_a, ground_c]) == 2, "both saved items are carried")
+	ck(boot._world_carry._carry_pairs(saved_pairs, [ground_a, ground_c]) == 2, "both saved items are carried")
 	ck(Store.tier(ground_a.slotData) == 2, "the first live node got its saved roll")
 	ck(Store.tier(ground_c.slotData) == 3, "the second live node got its saved roll")
-	ck(boot._carry_pairs([], [ground_a]) == 0, "no saved items -> nothing carried")
-	ck(boot._carry_pairs(saved_pairs, [Marker.new()]) == 0, "node without slotData is skipped")
+	ck(boot._world_carry._carry_pairs([], [ground_a]) == 0, "no saved items -> nothing carried")
+	ck(boot._world_carry._carry_pairs(saved_pairs, [Marker.new()]) == 0, "node without slotData is skipped")
 
 	# --- arity: one argument each, or callv silently drops the hook ---
 	ck(Callable(boot, "on_drop_pre").get_argument_count() == 1, "drop pre takes 1 argument")
 	ck(Callable(boot, "on_drop_post").get_argument_count() == 1, "drop post takes 1 argument")
 	ck(Callable(boot, "on_shelter_pre").get_argument_count() == 1, "shelter pre takes 1 argument")
 	ck(Callable(boot, "on_shelter_loaded").get_argument_count() == 1, "shelter post takes 1 argument")
-	ck(boot._shelter_saved_items("").is_empty(), "empty shelter name -> no records")
-	ck(boot._shelter_saved_items(null).is_empty(), "null shelter name -> no records")
+	ck(boot._world_carry._shelter_saved_items("").is_empty(), "empty shelter name -> no records")
+	ck(boot._world_carry._shelter_saved_items(null).is_empty(), "null shelter name -> no records")
 
 	boot.free()
 	bare.free()

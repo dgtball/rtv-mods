@@ -129,7 +129,7 @@ func _init() -> void:
 	panel.slotData = live_rig
 	var grid := Node.new()
 	grid.add_child(panel)
-	boot.call("_apply_grid", "inv", grid, sidecar_data)
+	boot._persist._apply_grid("inv", grid, sidecar_data)
 	ck(Store.tier(live_plate) == 2, "nested plate restored from by_uid")
 	ck(Store.affixes(live_plate).size() == 1, "nested plate affix restored")
 

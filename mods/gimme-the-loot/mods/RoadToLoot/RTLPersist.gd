@@ -1,24 +1,29 @@
 extends RefCounted
 
 const Log = preload("res://mods/RoadToLoot/RTLLog.gd")
+const SidecarIO = preload("res://mods/RoadToLoot/RTLSidecarIO.gd")
+const RTLRestore = preload("res://mods/RoadToLoot/RTLRestore.gd")
 const Store = preload("res://mods/RoadToLoot/RTLStore.gd")
 const Category = preload("res://mods/RoadToLoot/RTLCategory.gd")
 const RTLSidecar = preload("res://mods/RoadToLoot/RTLSidecar.gd")
 
-const SIDECAR_PATH := "user://roadtoloot_moddata.json"
-const SIDECAR_TMP := "user://roadtoloot_moddata.json.tmp"
-const SIDECAR_VERSION := 3
+const SIDECAR_PATH := SidecarIO.SIDECAR_PATH
+const SIDECAR_VERSION := SidecarIO.SIDECAR_VERSION
 const CHARACTER_PATH := "user://Character.tres"
 
 var boot = null
+var _io = null
+var _restore = null
 var _sidecar_deferred := false
-var _sidecar_cached: Dictionary = {}
-var _sidecar_cache_valid := false
 var _container_watch := 0
 var _pending_container: Dictionary = {} # instance_id -> { "sd": slotData, "uid": String, "file": String, "t": int, "a": Array }
 
+
 func setup(b) -> void:
 	boot = b
+	_io = SidecarIO.new()
+	_restore = RTLRestore.new()
+	_restore.setup(self)
 
 func _debug():
 	return boot._debug if boot != null else null
@@ -37,7 +42,6 @@ func _iface():
 func _iface_node():
 	return boot._iface_node() if boot != null else null
 
-
 func _pending_add_container(slotData) -> void:
 	if slotData == null:
 		return
@@ -53,7 +57,7 @@ func _pending_add_container(slotData) -> void:
 	var uid := RTLSidecar.get_uid(slotData)
 	var found_in_prev := false
 	if uid == "":
-		var prev := _sidecar_read()
+		var prev: Dictionary = _io._sidecar_read()
 		var pbu = prev.get("by_uid", {})
 		if pbu is Dictionary:
 			for puk in pbu.keys():
@@ -76,7 +80,6 @@ func _pending_add_container(slotData) -> void:
 	}
 	_queue_sidecar_save()
 
-
 func _queue_sidecar_save() -> void:
 	_container_watch = 60
 	if _sidecar_deferred:
@@ -84,25 +87,23 @@ func _queue_sidecar_save() -> void:
 	_sidecar_deferred = true
 	call_deferred("_flush_sidecar_save")
 
-
 func try_restore_container() -> void:
 	var iface = _iface()
 	if iface == null:
 		return
 	var container_node = iface.get_node_or_null("Container")
 	if container_node != null:
-		var data := _sidecar_read()
+		var data: Dictionary = _io._sidecar_read()
 		if not data.is_empty():
 			_apply_all_under("cont", container_node, data)
 			return
 	var cont = _get_container_grid(iface)
 	if cont == null:
 		return
-	var data := _sidecar_read()
+	var data: Dictionary = _io._sidecar_read()
 	if data.is_empty():
 		return
 	_apply_grid("cont", cont, data)
-
 
 func _flush_sidecar_save() -> void:
 	_sidecar_deferred = false
@@ -115,386 +116,10 @@ func _flush_sidecar_save() -> void:
 	_container_watch = max(_container_watch, 15)
 	call_deferred("_retry_sidecar_save")
 
-
 func _retry_sidecar_save() -> void:
 	if _pending_container.size() > 0:
 		_sidecar_write()
 	try_restore_container()
-
-
-func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictionary = {}) -> int:
-	if slotData == null or not ("nested" in slotData):
-		return 0
-	var nested = slotData.nested
-	if not (nested is Array):
-		return 0
-	if by_uid == null or not (by_uid is Dictionary):
-		by_uid = {}
-	var restored := 0
-	for i in range(nested.size()):
-		var itemData = nested[i]
-		if itemData == null or not Category.is_armor_plate(itemData):
-			continue
-		var shared_res := Store.is_shared_res(itemData)
-		var pre_uid := ""
-		var pre_tier := 0
-		var pre_aff: Array = []
-		if shared_res:
-			if itemData.has_meta("rtl_uid"):
-				pre_uid = str(itemData.get_meta("rtl_uid", ""))
-			if itemData.has_meta("rtl_loot_tier"):
-				pre_tier = int(itemData.get_meta("rtl_loot_tier", 0))
-			if itemData.has_meta("rtl_loot_affixes"):
-				var m = itemData.get_meta("rtl_loot_affixes")
-				if m is Array:
-					pre_aff = m.duplicate(true)
-			if itemData.has_meta("rtl_loot_tier"): itemData.remove_meta("rtl_loot_tier")
-			if itemData.has_meta("rtl_loot_affixes"): itemData.remove_meta("rtl_loot_affixes")
-			if itemData.has_meta("rtl_uid"): itemData.remove_meta("rtl_uid")
-			if itemData.has_meta("rtl_plate"): itemData.remove_meta("rtl_plate")
-			if "loot_tier" in itemData: itemData.loot_tier = 0
-			if "loot_affixes" in itemData: itemData.loot_affixes = []
-		else:
-			pre_uid = RTLSidecar.get_uid(itemData)
-			pre_tier = Store.tier(itemData)
-			pre_aff = Store.affixes(itemData)
-		if shared_res:
-			var dup = itemData.duplicate(true)
-			if dup != itemData:
-				nested[i] = dup
-				itemData = dup
-				if pre_uid != "":
-					RTLSidecar.set_uid(itemData, pre_uid)
-				if pre_tier > 0 or not pre_aff.is_empty():
-					Store.stamp(itemData, pre_tier, pre_aff)
-		if Store.has_tier(itemData):
-			continue
-		var uid := RTLSidecar.get_uid(itemData)
-		if uid != "" and by_uid.has(uid):
-			var entry = by_uid[uid]
-			if entry is Dictionary:
-				Store.stamp(itemData, int(entry.get("t", 0)), entry.get("a", []))
-				RTLSidecar.set_uid(itemData, uid)
-				if claimed_uids != null:
-					claimed_uids[uid] = true
-				restored += 1
-				continue
-		var file := RTLSidecar._item_file(itemData)
-		if file == "":
-			continue
-		# File fallback: only when exactly one unclaimed by_uid entry matches this file.
-		var match_uid := ""
-		var match_count := 0
-		for puk in by_uid.keys():
-			var pe = by_uid[puk]
-			if not (pe is Dictionary):
-				continue
-			if str(pe.get("file", "")) != file:
-				continue
-			var puk_s := str(puk)
-			if claimed_uids != null and claimed_uids.has(puk_s):
-				continue
-			match_uid = puk_s
-			match_count += 1
-			if match_count > 1:
-				break
-		if match_count == 1 and match_uid != "" and by_uid.has(match_uid):
-			var entry2 = by_uid[match_uid]
-			if entry2 is Dictionary:
-				Store.stamp(itemData, int(entry2.get("t", 0)), entry2.get("a", []))
-				RTLSidecar.set_uid(itemData, match_uid)
-				if claimed_uids != null:
-					claimed_uids[match_uid] = true
-				restored += 1
-	return restored
-
-
-func _collect_grid(kind: String, grid, out: Dictionary) -> void:
-	if grid == null:
-		return
-	var seen: Dictionary = {}
-	for item in grid.get_children():
-		if item == null or not ("slotData" in item) or item.slotData == null:
-			continue
-		var itemData = item.slotData.itemData
-		if itemData == null:
-			continue
-		var file: String = str(itemData.file)
-		var n: int = int(seen.get(file, 0))
-		seen[file] = n + 1
-		var t: int = Store.tier(item.slotData)
-		if t <= 0:
-			continue
-		out[kind + "|" + file + "|" + str(n)] = {"t": t, "a": Store.affixes(item.slotData)}
-
-
-func _collect_all_under(kind: String, root: Node, out: Dictionary, by_uid_out: Dictionary = {}, for_write: bool = false) -> void:
-	if root == null:
-		return
-	var seen: Dictionary = {}
-	var stack: Array = [root]
-	while stack.size() > 0:
-		var cur = stack.pop_back()
-		if cur == null:
-			continue
-		for c in cur.get_children():
-			if c == null:
-				continue
-			stack.push_back(c)
-			if "slotData" in c and c.slotData != null and c.slotData.itemData != null:
-				var slotData_c = c.slotData
-				var itemData = slotData_c.itemData
-				if kind == "cont":
-					var pid_c: int = slotData_c.get_instance_id()
-					if _pending_container.has(pid_c):
-						_pending_container.erase(pid_c)
-					var t_c := Store.tier(slotData_c)
-					if t_c > 0 and by_uid_out != null:
-						var uid_c := ""
-						if for_write:
-							uid_c = RTLSidecar.get_uid(slotData_c)
-						else:
-							uid_c = RTLSidecar.ensure_uid(slotData_c)
-						if uid_c != "":
-							var file_c := str(itemData.file)
-							if file_c != "":
-								by_uid_out[uid_c] = {"t": t_c, "a": Store.affixes(slotData_c).duplicate(true), "file": file_c}
-					continue
-				var file: String = str(itemData.file)
-				var n: int = int(seen.get(file, 0))
-				seen[file] = n + 1
-				var t: int = Store.tier(slotData_c)
-				if t <= 0:
-					continue
-				out[kind + "|" + file + "|" + str(n)] = {"t": t, "a": Store.affixes(slotData_c)}
-
-
-func _is_equipment_slot(slot) -> bool:
-	if slot == null or not (slot is Node):
-		return false
-	var script = slot.get_script()
-	return script != null and str(script.get_global_name()) == "Slot"
-
-
-func _collect_slots(kind: String, equipment, out: Dictionary) -> void:
-	if equipment == null:
-		return
-	for slot in equipment.get_children():
-		if not _is_equipment_slot(slot) or slot.get_child_count() == 0:
-			continue
-		var item = slot.get_child(0)
-		if item == null or not ("slotData" in item) or item.slotData == null:
-			continue
-		var itemData = item.slotData.itemData
-		if itemData == null:
-			continue
-		var t: int = Store.tier(item.slotData)
-		if t <= 0:
-			continue
-		out[kind + "|" + str(itemData.file) + "|" + str(slot.name)] = {"t": t, "a": Store.affixes(item.slotData)}
-
-
-
-func _cont_try_by_uid(slotData, item_node, by_uid: Dictionary) -> bool:
-	var uid = RTLSidecar.get_uid(slotData)
-	if uid == "" or not by_uid.has(uid):
-		return false
-	var entry_uid = by_uid[uid]
-	if not (entry_uid is Dictionary):
-		return false
-	RTLSidecar.set_uid(slotData, uid)
-	Store.stamp(slotData, int(entry_uid.get("t", 0)), entry_uid.get("a", []))
-	(_display().paint(item_node) if _display() != null else null)
-	return true
-
-func _cont_try_by_ft(slotData, item_node, itemData, by_uid: Dictionary, by_ft: Dictionary, used_ft: Dictionary) -> bool:
-	var t_cur := Store.tier(slotData)
-	if t_cur <= 0 or not (by_ft is Dictionary):
-		return false
-	var file_cand := str(itemData.file)
-	var ftk_cand := file_cand + "|" + str(t_cur)
-	if not by_ft.has(ftk_cand) or not (by_ft[ftk_cand] is Array):
-		return false
-	var arr_c = by_ft[ftk_cand]
-	var idx := int(used_ft.get(ftk_cand, 0))
-	if not (arr_c is Array) or idx >= arr_c.size():
-		return false
-	var cand = arr_c[idx]
-	if not (cand is Dictionary):
-		return false
-	var na = cand.get("a", [])
-	var nuid = str(cand.get("uid", ""))
-	if nuid != "":
-		RTLSidecar.set_uid(slotData, nuid)
-		if not by_uid.has(nuid):
-			by_uid[nuid] = {"t": t_cur, "a": na, "file": file_cand}
-	Store.stamp(slotData, t_cur, na)
-	(_display().paint(item_node) if _display() != null else null)
-	used_ft[ftk_cand] = idx + 1
-	return true
-func _apply_grid(kind: String, grid, data: Dictionary) -> void:
-	if grid == null or data.is_empty():
-		return
-	var by_uid: Dictionary = {}
-	if data.has("by_uid") and data["by_uid"] is Dictionary:
-		by_uid = data["by_uid"]
-	var by_ft: Dictionary = {}
-	if data.has("by_ft") and data["by_ft"] is Dictionary:
-		by_ft = data["by_ft"]
-	var seen: Dictionary = {}
-	var used_ft: Dictionary = {}
-	for item in grid.get_children():
-		if item == null or not ("slotData" in item) or item.slotData == null:
-			continue
-		var slotData = item.slotData
-		var itemData = slotData.itemData
-		if itemData == null:
-			continue
-		_restore_nested_plates(slotData, by_uid)
-		if kind == "cont":
-			if _cont_try_by_uid(slotData, item, by_uid):
-				continue
-			if _cont_try_by_ft(slotData, item, itemData, by_uid, by_ft, used_ft):
-				continue
-			# fallback: search by_uid by file+tier
-			var t_cur := Store.tier(slotData)
-			var file_cand := str(itemData.file)
-			if t_cur > 0 and by_uid is Dictionary:
-				for puk in by_uid.keys():
-					var pe = by_uid[puk]
-					if pe is Dictionary and str(pe.get("file", "")) == file_cand and int(pe.get("t", 0)) == t_cur:
-						RTLSidecar.set_uid(slotData, str(puk))
-						Store.stamp(slotData, int(pe.get("t", 0)), pe.get("a", []))
-						(_display().paint(item) if _display() != null else null)
-						break
-			continue
-		var file: String = str(itemData.file)
-		var n: int = int(seen.get(file, 0))
-		seen[file] = n + 1
-		# The roll now travels inside the save itself. The positional sidecar key
-		# is a fallback for saves written by older builds, so it must never
-		# overwrite a roll that came from metadata: the key is "Nth item with this
-		# file" and a reshuffled grid would hand it to a different item.
-		if Store.has_tier(slotData):
-			continue
-		var entry = data.get(kind + "|" + file + "|" + str(n))
-		if not (entry is Dictionary):
-			var items_dict = data.get("items", null)
-			if items_dict is Dictionary:
-				entry = items_dict.get(kind + "|" + file + "|" + str(n))
-		if not (entry is Dictionary):
-			continue
-		Store.stamp(slotData, int(entry.get("t", 0)), entry.get("a", []))
-		(_display().paint(item) if _display() != null else null)
-
-
-func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
-	if root == null or data.is_empty():
-		return
-	var by_uid: Dictionary = {}
-	if data.has("by_uid") and data["by_uid"] is Dictionary:
-		by_uid = data["by_uid"]
-	var by_ft: Dictionary = {}
-	if data.has("by_ft") and data["by_ft"] is Dictionary:
-		by_ft = data["by_ft"]
-	var items_dict_fallback: Dictionary = {}
-	if data.has("items") and data["items"] is Dictionary:
-		items_dict_fallback = data["items"]
-	var seen: Dictionary = {}
-	var used_ft: Dictionary = {}
-	var stack: Array = [root]
-	while stack.size() > 0:
-		var cur = stack.pop_back()
-		if cur == null:
-			continue
-		for c in cur.get_children():
-			if c == null:
-				continue
-			stack.push_back(c)
-			if "slotData" in c and c.slotData != null and c.slotData.itemData != null:
-				var slotData_c = c.slotData
-				var itemData = slotData_c.itemData
-				_restore_nested_plates(slotData_c, by_uid)
-				if kind == "cont":
-					if _cont_try_by_uid(slotData_c, c, by_uid):
-						continue
-					if _cont_try_by_ft(slotData_c, c, itemData, by_uid, by_ft, used_ft):
-						continue
-				var file: String = str(itemData.file)
-				var n: int = int(seen.get(file, 0))
-				seen[file] = n + 1
-				var entry = data.get(kind + "|" + file + "|" + str(n))
-				if not (entry is Dictionary):
-					entry = items_dict_fallback.get(kind + "|" + file + "|" + str(n))
-				if not (entry is Dictionary):
-					continue
-				Store.stamp(slotData_c, int(entry.get("t", 0)), entry.get("a", []))
-				(_display().paint(c) if _display() != null else null)
-
-
-func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
-	if equipment == null:
-		return
-	var by_uid: Dictionary = {}
-	if data.has("by_uid") and data["by_uid"] is Dictionary:
-		by_uid = data["by_uid"]
-	for slot in equipment.get_children():
-		if not _is_equipment_slot(slot) or slot.get_child_count() == 0:
-			continue
-		var item = slot.get_child(0)
-		if item == null or not ("slotData" in item) or item.slotData == null:
-			continue
-		var itemData = item.slotData.itemData
-		if itemData == null:
-			continue
-		_restore_nested_plates(item.slotData, by_uid)
-		# Same rule as _apply_grid: metadata wins, the sidecar only fills gaps
-		# left by saves written by older builds.
-		if Store.has_tier(item.slotData):
-			continue
-		var key := kind + "|" + str(itemData.file) + "|" + str(slot.name)
-		var entry = data.get(key)
-		if not (entry is Dictionary):
-			# _sidecar_read() nests the positional keys under "items", so the
-			# top-level lookup above always misses. Without this fallback the
-			# equipment half of every legacy save stayed unrolled.
-			var items_dict = data.get("items", null)
-			if items_dict is Dictionary:
-				entry = items_dict.get(key)
-		if not (entry is Dictionary):
-			continue
-		Store.stamp(item.slotData, int(entry.get("t", 0)), entry.get("a", []))
-		(_display().paint(item) if _display() != null else null)
-
-
-func _get_container_grid(iface) -> Node:
-	if iface == null:
-		return null
-	var c = iface.get("Container")
-	if c == null:
-		c = iface.get_node_or_null("Container")
-	if c != null and c.get_child_count() > 0:
-		# try direct grid children
-		for child in c.get_children():
-			if child == null:
-				continue
-			var cn = str(child.name).to_lower()
-			if "grid" in cn or child.has_method("get_children"):
-				# prefer nodes that look like grids (have item children)
-				if child.get_child_count() > 0:
-					var first = child.get_child(0)
-					if first != null and ("slotData" in first):
-						return child
-		# fallback: first child
-		var first_child = c.get_child(0)
-		if first_child != null:
-			if first_child.get_child_count() > 0:
-				var fc = first_child.get_child(0)
-				if fc != null and ("slotData" in fc):
-					return first_child
-			return first_child
-	return c
-
 
 func _sidecar_write() -> void:
 	var iface = _iface()
@@ -512,7 +137,7 @@ func _sidecar_write() -> void:
 	_collect_slots("eq", iface.get("equipment"), items)
 	var container_node = iface.get_node_or_null("Container")
 	var by_uid: Dictionary = {}
-	var prev_raw: Dictionary = _sidecar_read()
+	var prev_raw: Dictionary = _io._sidecar_read()
 	_dbg("[RTL-DBG] _sidecar_write: prev sidecar size=" + str(prev_raw.size()))
 	var prev_by_uid: Dictionary = {}
 	if prev_raw.has("by_uid") and prev_raw["by_uid"] is Dictionary:
@@ -652,108 +277,10 @@ func _sidecar_write() -> void:
 	if not (by_ft_out is Dictionary):
 		by_ft_out = {}
 	var payload := {"v": SIDECAR_VERSION, "items": merged, "by_uid": merged_by_uid, "by_ft": by_ft_out}
-	if not _write_sidecar_file(payload):
+	if not _io._write_sidecar_file(payload):
 		return
 	_dbg("[RTL-DBG] _sidecar_write: wrote items=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (prev_items=" + str(prev_items.size()) + " prev_by_uid=" + str(prev_by_uid.size()) + " new=" + str(items.size()) + ")")
 	_dbg("sidecar: wrote " + str(merged.size()) + " rolls (new=" + str(items.size()) + ")")
-
-
-func _write_sidecar_file(payload: Dictionary) -> bool:
-	var f = FileAccess.open(SIDECAR_TMP, FileAccess.WRITE)
-	if f == null:
-		Log.warn("sidecar: cannot open " + SIDECAR_TMP)
-		return false
-	f.store_string(JSON.stringify(payload))
-	f.close()
-	var err := _replace(SIDECAR_TMP, SIDECAR_PATH)
-	if err != OK:
-		Log.warn("sidecar: replace failed (code " + str(err) + ")")
-		_sidecar_invalidate()
-		return false
-	_sidecar_invalidate()
-	return true
-static func _replace(from_path: String, to_path: String) -> int:
-	var g_from := ProjectSettings.globalize_path(from_path)
-	var g_to := ProjectSettings.globalize_path(to_path)
-	var err := DirAccess.rename_absolute(g_from, g_to)
-	if err == OK:
-		return OK
-	DirAccess.remove_absolute(g_to)
-	return DirAccess.rename_absolute(g_from, g_to)
-
-
-func _scan_collect_slots(node: Node, out: Array) -> void:
-	if node == null:
-		return
-	if "slotData" in node and node.slotData != null:
-		out.append(node.slotData)
-		_scan_collect_nested(node.slotData, out)
-	for c in node.get_children():
-		if c != null:
-			_scan_collect_slots(c, out)
-
-
-func _scan_collect_nested(slotData, out: Array) -> void:
-	if slotData == null or not ("nested" in slotData):
-		return
-	var nested = slotData.nested
-	if not (nested is Array):
-		return
-	for itemData in nested:
-		if itemData != null and Category.is_armor_plate(itemData):
-			out.append(itemData)
-
-
-func _sidecar_read() -> Dictionary:
-	if not _sidecar_cache_valid:
-		_sidecar_cached = _sidecar_parse()
-		_sidecar_cache_valid = true
-	# restore-пути правят by_uid на месте; кэш должен остаться нетронутым
-	return _sidecar_cached.duplicate(true)
-
-
-func _sidecar_invalidate() -> void:
-	_sidecar_cached = {}
-	_sidecar_cache_valid = false
-
-
-func _sidecar_parse() -> Dictionary:
-	if not FileAccess.file_exists(SIDECAR_PATH):
-		return {}
-	var txt := FileAccess.get_file_as_string(SIDECAR_PATH)
-	var parsed = JSON.parse_string(txt)
-	if not (parsed is Dictionary):
-		Log.warn("sidecar: unreadable, ignoring")
-		return {}
-	var v := int(parsed.get("v", 0))
-	if v != SIDECAR_VERSION and v != 2:
-		return {}
-	# Positional keys ("Nth item with this file") are not an identity: after a
-	# reload a plain item can occupy that slot and inherit somebody else's roll.
-	# v3 carries the roll in Character.tres and by_uid, so those keys are ignored.
-	# v2 is still read once so an old save migrates before its next write.
-	if v == SIDECAR_VERSION:
-		parsed["items"] = {}
-	if parsed.has("items") and parsed["items"] is Dictionary:
-		var out := {}
-		out["items"] = parsed["items"]
-		if parsed.has("by_uid") and parsed["by_uid"] is Dictionary:
-			out["by_uid"] = parsed["by_uid"]
-		else:
-			out["by_uid"] = {}
-		if parsed.has("by_ft") and parsed["by_ft"] is Dictionary:
-			out["by_ft"] = parsed["by_ft"]
-		else:
-			out["by_ft"] = {}
-		return out
-	if parsed.has("by_uid") and parsed["by_uid"] is Dictionary and parsed.has("items") and parsed["items"] is Dictionary:
-		var out2 := {}
-		out2["items"] = parsed["items"]
-		out2["by_uid"] = parsed["by_uid"]
-		out2["by_ft"] = parsed.get("by_ft", {})
-		return out2
-	return {}
-
 
 func _patch_character_save() -> void:
 	var iface = _iface()
@@ -785,73 +312,6 @@ func _patch_character_save() -> void:
 # Vanilla's loop: every child of the grid becomes one saved SlotData, in child
 # order, with no filtering. null keeps the indexes aligned.
 
-func _live_grid_slots(grid) -> Array:
-	var out: Array = []
-	if grid == null:
-		return out
-	for item in grid.get_children():
-		if item != null and ("slotData" in item):
-			out.append(item.slotData)
-		else:
-			out.append(null)
-	return out
-
-# Vanilla's loop: only real Slot nodes that hold an item contribute an entry.
-
-func _live_equip_slots(equipment) -> Array:
-	var out: Array = []
-	if equipment == null:
-		return out
-	for slot in equipment.get_children():
-		if not _is_equipment_slot(slot) or slot.get_child_count() == 0:
-			continue
-		var item = slot.get_child(0)
-		if item != null and ("slotData" in item):
-			out.append(item.slotData)
-		else:
-			out.append(null)
-	return out
-
-
-func _restore_equipped_nested_plates() -> void:
-	var iface = _iface_node()
-	if iface == null:
-		return
-	var equipment = iface.get("equipmentUI")
-	if equipment == null or not (equipment is Object) or not equipment.has_method("get_child_count"):
-		return
-	var sc := _sidecar_read()
-	var by_uid = sc.get("by_uid", {})
-	if not (by_uid is Dictionary):
-		by_uid = {}
-	var claimed_uids: Dictionary = {}
-	var all: Array = []
-	_scan_collect_slots(iface, all)
-	for sd in all:
-		if sd == null:
-			continue
-		var u := RTLSidecar.get_uid(sd)
-		if u != "":
-			claimed_uids[u] = true
-	for i in equipment.get_child_count():
-		var slot = equipment.get_child(i)
-		if slot == null or not (slot is Node) or slot.get_child_count() == 0:
-			continue
-		var item = slot.get_child(0)
-		if item == null or not ("slotData" in item) or item.slotData == null:
-			continue
-		_restore_nested_plates(item.slotData, by_uid, claimed_uids)
-
-
-func _sync_all_slotdata(iface) -> void:
-	var all: Array = []
-	_scan_collect_slots(iface, all)
-	for sd in all:
-		if sd != null:
-			Store.sync(sd)
-
-
-
 func tick() -> void:
 	if _container_watch <= 0:
 		return
@@ -864,7 +324,6 @@ func tick() -> void:
 	if _container_watch == 12 or _container_watch == 6 or _container_watch == 1:
 		try_restore_container()
 	return
-
 
 func on_save_character() -> void:
 	_dbg("[RTL-DBG] HOOK on_save_character called")
@@ -884,7 +343,7 @@ func on_save_character() -> void:
 func on_load_character() -> void:
 	boot._stats_dirty() if boot != null else null
 	_dbg("[RTL-DBG] HOOK on_load_character called")
-	var data := _sidecar_read()
+	var data: Dictionary = _io._sidecar_read()
 	var data_count := 0
 	if data is Dictionary:
 		if data.has("items") and data["items"] is Dictionary:
@@ -909,30 +368,66 @@ func on_load_character() -> void:
 	_apply_slots("eq", iface.get("equipment"), data)
 	_dbg("sidecar: restored " + str(data_count) + " rolls")
 
-
 func on_new_game(_difficulty, _season) -> void:
 	boot._stats_dirty() if boot != null else null
 	if FileAccess.file_exists(SIDECAR_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SIDECAR_PATH))
-	_sidecar_invalidate()
+	_io._sidecar_invalidate()
 	Log.line("sidecar: cleared for a new run")
 
 
+func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictionary = {}) -> int:
+	return _restore._restore_nested_plates(slotData, by_uid, claimed_uids) if _restore != null else 0
+
+func _collect_grid(kind: String, grid, out: Dictionary) -> void:
+	if _restore != null: _restore._collect_grid(kind, grid, out)
+
+func _collect_all_under(kind: String, root: Node, out: Dictionary, by_uid_out: Dictionary = {}, for_write: bool = false) -> void:
+	if _restore != null: _restore._collect_all_under(kind, root, out, by_uid_out, for_write)
+
+func _is_equipment_slot(slot) -> bool:
+	return _restore._is_equipment_slot(slot) if _restore != null else false
+
+func _collect_slots(kind: String, equipment, out: Dictionary) -> void:
+	if _restore != null: _restore._collect_slots(kind, equipment, out)
+
+func _apply_grid(kind: String, grid, data: Dictionary) -> void:
+	if _restore != null: _restore._apply_grid(kind, grid, data)
+
+func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
+	if _restore != null: _restore._apply_all_under(kind, root, data)
+
+func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
+	if _restore != null: _restore._apply_slots(kind, equipment, data)
+
+func _get_container_grid(iface):
+	return _restore._get_container_grid(iface) if _restore != null else null
+
+func _scan_collect_slots(node: Node, out: Array) -> void:
+	if _restore != null: _restore._scan_collect_slots(node, out)
+
+func _scan_collect_nested(slotData, out: Array) -> void:
+	if _restore != null: _restore._scan_collect_nested(slotData, out)
+
+func _live_grid_slots(grid) -> Array:
+	return _restore._live_grid_slots(grid) if _restore != null else []
+
+func _live_equip_slots(equipment) -> Array:
+	return _restore._live_equip_slots(equipment) if _restore != null else []
+
+func _restore_equipped_nested_plates() -> void:
+	if _restore != null: _restore._restore_equipped_nested_plates()
+
+func _sync_all_slotdata(iface) -> void:
+	if _restore != null: _restore._sync_all_slotdata(iface)
+
+func _sidecar_read() -> Dictionary:
+	return _io._sidecar_read() if _io != null else {}
+
+func _sidecar_invalidate() -> void:
+	if _io != null: _io._sidecar_invalidate()
+
 func _sidecar_upsert_uid(uid: String, file: String, tier: int, affixes: Array) -> void:
-	if uid == "" or file == "":
-		return
-	var prev := _sidecar_read()
-	var bu = prev.get("by_uid", {})
-	if not (bu is Dictionary):
-		bu = {}
-	var items_prev = prev.get("items", {})
-	if not (items_prev is Dictionary):
-		items_prev = {}
-	var by_ft_prev = prev.get("by_ft", {})
-	if not (by_ft_prev is Dictionary):
-		by_ft_prev = {}
-	var new_bu: Dictionary = bu.duplicate(true)
-	new_bu[uid] = {"t": tier, "a": affixes.duplicate(true), "file": file}
-	_write_sidecar_file({"v": SIDECAR_VERSION, "items": items_prev, "by_uid": new_bu, "by_ft": by_ft_prev})
+	if _io != null: _io._sidecar_upsert_uid(uid, file, tier, affixes)
 
 # Прочность на момент ролла: unbreakable замораживает именно её. -1.0 значит

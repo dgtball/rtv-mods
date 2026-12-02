@@ -76,42 +76,41 @@ func _init() -> void:
 	f.store_string(JSON.stringify({"v": 3, "items": {}, "by_uid": {"u1": {"t": 2, "a": [], "file": "x"}}, "by_ft": {}}))
 	f.close()
 	var boot := Boot.new()
-	var first: Dictionary = boot._sidecar_read()
+	var first: Dictionary = boot._persist._sidecar_read()
 	ck(first.get("by_uid", {}).has("u1"), "first sidecar read sees u1")
 	var f2 := FileAccess.open(path, FileAccess.WRITE)
 	f2.store_string(JSON.stringify({"v": 3, "items": {}, "by_uid": {"u2": {"t": 3, "a": [], "file": "y"}}, "by_ft": {}}))
 	f2.close()
-	var second: Dictionary = boot._sidecar_read()
+	var second: Dictionary = boot._persist._sidecar_read()
 	ck(second.get("by_uid", {}).has("u1") and not second.get("by_uid", {}).has("u2"),
 		"cached sidecar read ignores a file change")
-	boot.call("_sidecar_invalidate")
-	var third: Dictionary = boot._sidecar_read()
+	boot._persist._sidecar_invalidate()
+	var third: Dictionary = boot._persist._sidecar_read()
 	ck(third.get("by_uid", {}).has("u2"), "invalidate makes the next read see the file")
 
 	# upsert пишет прямо в sidecar и обязан сбросить кэш, иначе новый лут
 	# не увидит свои аффиксы в этой же сессии
-	boot.call("_sidecar_upsert_uid", "u3", "z", 2, ["frost"])
-	var after_upsert: Dictionary = boot._sidecar_read()
+	boot._persist._sidecar_upsert_uid("u3", "z", 2, ["frost"])
+	var after_upsert: Dictionary = boot._persist._sidecar_read()
 	ck(after_upsert.get("by_uid", {}).has("u3"),
 		"upsert invalidates the cache so the new roll is visible")
 
-	# кэш отдаётся копией: починки restore-путей не должны оседать в нём
-	var shared: Dictionary = boot._sidecar_read()
-	var shared_bu: Dictionary = shared.get("by_uid", {})
-	shared_bu["ghost"] = {"t": 1, "a": [], "file": "g"}
-	var unmutated: Dictionary = boot._sidecar_read()
-	ck(not unmutated.get("by_uid", {}).has("ghost"),
-		"cached sidecar is returned by value")
+	# Read-only contract: _sidecar_read() returns the cached ref, no duplicate.
+	# Callers must not mutate it; internal write paths copy before merging.
+	var shared: Dictionary = boot._persist._sidecar_read()
+	var again: Dictionary = boot._persist._sidecar_read()
+	ck(is_same(shared, again), "sidecar_read returns cached ref (read-only contract)")
 
 	# новая игра удаляет файл и обязана сбросить кэш
 	boot.on_new_game(null, null)
-	var after_reset: Dictionary = boot._sidecar_read()
+	var after_reset: Dictionary = boot._persist._sidecar_read()
 	ck(after_reset.is_empty(), "new game clears both sidecar and its cache")
 
 	# поведенческий тест не дотягивается до _sidecar_write: страховка на точки записи
 	var boot_src := FileAccess.get_file_as_string("res://mods/RoadToLoot/RTLBoot.gd")
 	var persist_src := FileAccess.get_file_as_string("res://mods/RoadToLoot/RTLPersist.gd")
-	var all_src := boot_src + persist_src
+	var io_src := FileAccess.get_file_as_string("res://mods/RoadToLoot/RTLSidecarIO.gd")
+	var all_src := boot_src + persist_src + io_src
 	ck(all_src.split("_sidecar_invalidate()").size() - 1 >= 4,
 		"every sidecar write path invalidates the cache")
 	ck(not all_src.contains("_sidecar_retry"), "five-retry chain is gone")

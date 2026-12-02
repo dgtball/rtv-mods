@@ -39,8 +39,8 @@ func _case(v: int, stale: Dictionary, want_tier: int, want_affix: bool, label: S
 	f.close()
 
 	var boot := Boot.new()
-	boot.call("_sidecar_invalidate")
-	var data: Dictionary = boot._sidecar_read()
+	boot._persist._sidecar_invalidate()
+	var data: Dictionary = boot._persist._sidecar_read()
 
 	var root := Node.new()
 	var item := ProbeItem.new()
@@ -49,7 +49,7 @@ func _case(v: int, stale: Dictionary, want_tier: int, want_affix: bool, label: S
 	item.slotData = sd
 	root.add_child(item)
 
-	boot.call("_apply_all_under", "cont", root, data)
+	boot._persist._apply_all_under("cont", root, data)
 	ck(Store.tier(sd) == want_tier, label + ": tier")
 	if want_affix:
 		ck(not Store.affixes(sd).is_empty(), label + ": affix restored")
