@@ -24,7 +24,7 @@ static func _item_file(itemData) -> String:
 		return str(itemData.resource_path)
 	return ""
 
-static func _shared_resource(obj) -> bool:
+static func is_shared_res(obj) -> bool:
 	if obj == null or not (obj is Resource):
 		return false
 	var rp := str(obj.resource_path)
@@ -35,7 +35,7 @@ static func _paired(obj):
 	if itemData == null or itemData == obj:
 		return null
 	if obj.get("itemData") == itemData:
-		if _shared_resource(itemData):
+		if is_shared_res(itemData):
 			return null
 		return itemData
 	return null
@@ -43,7 +43,7 @@ static func _paired(obj):
 static func get_uid(slotData) -> String:
 	if slotData == null or not (slotData is Object):
 		return ""
-	if _shared_resource(slotData):
+	if is_shared_res(slotData):
 		return ""
 	if slotData.has_meta(META_UID):
 		var u := str(slotData.get_meta(META_UID, ""))
@@ -72,7 +72,7 @@ static func ensure_uid(slotData) -> String:
 static func set_uid(slotData, uid: String) -> void:
 	if slotData == null or not (slotData is Object):
 		return
-	if _shared_resource(slotData):
+	if is_shared_res(slotData):
 		return
 	slotData.set_meta(META_UID, uid)
 	var pair = _paired(slotData)
@@ -82,7 +82,7 @@ static func set_uid(slotData, uid: String) -> void:
 static func get_plate(slotData) -> int:
 	if slotData == null or not (slotData is Object):
 		return 0
-	if _shared_resource(slotData):
+	if is_shared_res(slotData):
 		return 0
 	if slotData.has_meta(META_PLATE):
 		return int(slotData.get_meta(META_PLATE, 0))
@@ -94,7 +94,7 @@ static func get_plate(slotData) -> int:
 static func set_plate(slotData, plate: int) -> void:
 	if slotData == null or not (slotData is Object):
 		return
-	if _shared_resource(slotData):
+	if is_shared_res(slotData):
 		return
 	slotData.set_meta(META_PLATE, plate)
 	var pair = _paired(slotData)
@@ -121,7 +121,7 @@ static func populate(slotData, data: Dictionary) -> void:
 static func clear_slot(slotData) -> void:
 	if slotData == null or not (slotData is Object):
 		return
-	if _shared_resource(slotData):
+	if is_shared_res(slotData):
 		return
 	slotData.set_meta(META_UID, "")
 	slotData.set_meta(META_PLATE, 0)

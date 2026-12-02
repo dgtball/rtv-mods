@@ -18,11 +18,8 @@ static func _raw_tier(obj) -> int:
 		return int(obj.get_meta("rtl_loot_tier"))
 	return 0
 
-static func _shared_resource(obj) -> bool:
-	if obj == null or not (obj is Resource):
-		return false
-	var rp := str(obj.resource_path)
-	return rp.begins_with("res://") and not "::" in rp
+static func is_shared_res(obj) -> bool:
+	return Sidecar.is_shared_res(obj)
 
 static func _clear_rtl_meta(obj) -> void:
 	if obj == null or not (obj is Object):
@@ -39,14 +36,14 @@ static func _clear_rtl_meta(obj) -> void:
 static func _raw_stamped(obj) -> bool:
 	if obj == null or not (obj is Object):
 		return false
-	if _shared_resource(obj):
+	if is_shared_res(obj):
 		return false
 	return obj.has_meta("rtl_loot_tier")
 
 static func _raw_affixes(obj) -> Array:
 	if obj == null or not (obj is Object):
 		return []
-	if _shared_resource(obj):
+	if is_shared_res(obj):
 		return []
 	if "loot_affixes" in obj and obj.loot_affixes is Array:
 		return obj.loot_affixes.duplicate(true)
@@ -61,12 +58,12 @@ static func sync(slotData) -> void:
 		return
 	var itemData = _item_data(slotData)
 	if itemData == null or itemData == slotData:
-		if _shared_resource(slotData):
+		if is_shared_res(slotData):
 			_clear_rtl_meta(slotData)
 		return
-	if _shared_resource(itemData):
+	if is_shared_res(itemData):
 		itemData = _unshare_item_data(slotData)
-		if itemData == null or itemData == slotData or _shared_resource(itemData):
+		if itemData == null or itemData == slotData or is_shared_res(itemData):
 			_clear_rtl_meta(itemData)
 			return
 	var sd_stamped := _raw_stamped(slotData)
@@ -158,7 +155,7 @@ static func is_stamped(slotData) -> bool:
 static func _stamp_one(target, tier: int, arr: Array) -> void:
 	if target == null or not (target is Object):
 		return
-	if _shared_resource(target):
+	if is_shared_res(target):
 		_clear_rtl_meta(target)
 		return
 	if "loot_tier" in target:
@@ -170,7 +167,7 @@ static func _stamp_one(target, tier: int, arr: Array) -> void:
 
 static func _unshare_item_data(slotData) -> Variant:
 	var itemData = _item_data(slotData)
-	if itemData == null or itemData == slotData or not _shared_resource(itemData):
+	if itemData == null or itemData == slotData or not is_shared_res(itemData):
 		return itemData
 	var dup = itemData.duplicate(true)
 	if dup == null or dup == itemData:
@@ -203,14 +200,14 @@ static func stamp(slotData, tier: int, affixes: Array) -> void:
 		Log.warn("stamp: slotData null")
 		return
 	var arr: Array = affixes if affixes is Array else []
-	if _shared_resource(slotData):
+	if is_shared_res(slotData):
 		_clear_rtl_meta(slotData)
 		Log.warn("stamp refused on shared resource: " + str(slotData.resource_path))
 		return
 	_stamp_one(slotData, tier, arr)
 	var itemData = _unshare_item_data(slotData)
 	if itemData != null and itemData != slotData:
-		if _shared_resource(itemData):
+		if is_shared_res(itemData):
 			_clear_rtl_meta(itemData)
 		else:
 			_stamp_one(itemData, tier, arr)

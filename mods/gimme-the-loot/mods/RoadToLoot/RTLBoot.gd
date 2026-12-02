@@ -577,7 +577,7 @@ static func roll_nested_plates(slotData, ctx: Dictionary, freq_mult: float, forc
 		var itemData = nested[i]
 		if itemData == null or not Category.is_armor_plate(itemData):
 			continue
-		if itemData is Resource and str(itemData.resource_path).begins_with("res://") and not "::" in str(itemData.resource_path):
+		if Store.is_shared_res(itemData):
 			var dup = itemData.duplicate(true)
 			if dup != itemData:
 				nested[i] = dup
@@ -605,7 +605,7 @@ func _roll_nested_plates_runtime(slotData, ctx: Dictionary, persist: bool) -> vo
 		var itemData = nested[i]
 		if itemData == null or not Category.is_armor_plate(itemData):
 			continue
-		if itemData is Resource and str(itemData.resource_path).begins_with("res://") and not "::" in str(itemData.resource_path):
+		if Store.is_shared_res(itemData):
 			var dup = itemData.duplicate(true)
 			if dup != itemData:
 				nested[i] = dup
@@ -774,7 +774,7 @@ func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictiona
 		var itemData = nested[i]
 		if itemData == null or not Category.is_armor_plate(itemData):
 			continue
-		var shared_res := itemData is Resource and str(itemData.resource_path).begins_with("res://") and not "::" in str(itemData.resource_path)
+		var shared_res := Store.is_shared_res(itemData)
 		var pre_uid := ""
 		var pre_tier := 0
 		var pre_aff: Array = []
