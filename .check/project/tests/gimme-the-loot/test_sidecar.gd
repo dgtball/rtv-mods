@@ -110,10 +110,12 @@ func _init() -> void:
 
 	# поведенческий тест не дотягивается до _sidecar_write: страховка на точки записи
 	var boot_src := FileAccess.get_file_as_string("res://mods/RoadToLoot/RTLBoot.gd")
-	ck(boot_src.split("_sidecar_invalidate()").size() - 1 >= 4,
+	var persist_src := FileAccess.get_file_as_string("res://mods/RoadToLoot/RTLPersist.gd")
+	var all_src := boot_src + persist_src
+	ck(all_src.split("_sidecar_invalidate()").size() - 1 >= 4,
 		"every sidecar write path invalidates the cache")
-	ck(not boot_src.contains("_sidecar_retry"), "five-retry chain is gone")
-	ck(boot_src.count("call_deferred(\"_retry_sidecar_save\")") == 1,
+	ck(not all_src.contains("_sidecar_retry"), "five-retry chain is gone")
+	ck(all_src.count("call_deferred(\"_retry_sidecar_save\")") == 1,
 		"exactly one deferred sidecar retry remains")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
