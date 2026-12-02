@@ -15,6 +15,7 @@ const Stats = preload("res://mods/RoadToLoot/RTLStats.gd")
 const RTLPersist = preload("res://mods/RoadToLoot/RTLPersist.gd")
 const AffixPanel = preload("res://mods/RoadToLoot/RTLAffixPanel.gd")
 const RTLGTLTool = preload("res://mods/RoadToLoot/RTLGTLTool.gd")
+const RTLWorldCarry = preload("res://mods/RoadToLoot/RTLWorldCarry.gd")
 
 const MCM_HELPERS := "res://ModConfigurationMenu/Scripts/Doink Oink/MCM_Helpers.tres"
 
@@ -25,21 +26,30 @@ var _debug = DebugMod.new()
 var _display = Display.new()
 var _stats = null
 
-var _drop_src = null
-var _drop_file := ""
-var _drop_ids: Dictionary = {}
-var _shelter_ids: Dictionary = {}
 
 var _persist = null
 var _gtl_tool = null
+var _world_carry = null
 
 func _ensure_persist() -> void:
 	if _persist == null:
 		_persist = RTLPersist.new()
 		_persist.setup(self)
 
+func _ensure_gtl_tool() -> void:
+	if _gtl_tool == null:
+		_gtl_tool = RTLGTLTool.new()
+		_gtl_tool.setup(self)
+
+func _ensure_world_carry() -> void:
+	if _world_carry == null:
+		_world_carry = RTLWorldCarry.new()
+		_world_carry.setup(self)
+
 func _init() -> void:
 	_ensure_persist()
+	_ensure_gtl_tool()
+	_ensure_world_carry()
 
 func _ready() -> void:
 	set_process(true)
@@ -49,8 +59,8 @@ func _ready() -> void:
 	_display.configure(_cfg)
 	_display.set_host(self)
 	_ensure_persist()
-	_gtl_tool = RTLGTLTool.new()
-	_gtl_tool.setup(self)
+	_ensure_gtl_tool()
+	_ensure_world_carry()
 	Log.line("booted (debug=" + str(_cfg.debug_enabled) + ")")
 	var lib = Engine.get_meta("RTVModLib") if Engine.has_meta("RTVModLib") else null
 	if lib == null:
@@ -291,37 +301,10 @@ func on_world_loot_spawned() -> void:
 # the pickups Drop just added (id diff, so nodes that were already on the ground
 # are out of scope) and copies the roll onto each of them.
 func on_drop_pre(target) -> void:
-	_drop_src = null
-	_drop_file = ""
-	_drop_ids = {}
-	if target == null or not ("slotData" in target) or target.slotData == null:
-		return
-	var sd = target.slotData
-	if sd.itemData == null or Store.tier(sd) <= 0:
-		return
-	_drop_src = sd
-	_drop_file = str(sd.itemData.file)
-	_drop_ids = _id_set(_map())
+	if _world_carry != null: _world_carry.on_drop_pre(target)
 
 func on_drop_post(_target) -> void:
-	_stats_dirty()
-	if _drop_src == null:
-		return
-	var src = _drop_src
-	var file := _drop_file
-	_drop_src = null
-	_drop_file = ""
-	var ids := _drop_ids
-	_drop_ids = {}
-	var map := _map()
-	if map == null:
-		return
-	var carried := 0
-	for node in _new_children(map, ids, file):
-		if _carry_roll(src, node):
-			carried += 1
-	if carried > 0 and _debug.should_log():
-		Log.line("drop: carried " + str(carried) + " roll(s) onto the ground")
+	if _world_carry != null: _world_carry.on_drop_post(_target)
 
 # LoadShelter() is a coroutine: the post hook runs after vanilla finished, so the
 # pickups exist. It only receives the shelter's name, so the saved records are
@@ -329,21 +312,10 @@ func on_drop_post(_target) -> void:
 # ResourceSaver writes metadata, so the roll is in the .tres already -- only the
 # new pickup's Update() copy is missing it.
 func on_shelter_pre(_shelter_name) -> void:
-	_shelter_ids = _id_set(_map())
+	if _world_carry != null: _world_carry.on_shelter_pre(_shelter_name)
 
 func on_shelter_loaded(shelter_name) -> void:
-	_stats_dirty()
-	var ids := _shelter_ids
-	_shelter_ids = {}
-	var map := _map()
-	if map == null:
-		return
-	var saved: Array = _shelter_saved_items(shelter_name)
-	if saved.is_empty():
-		return
-	var carried: int = _carry_pairs(saved, _new_children(map, ids))
-	if carried > 0 and _debug.should_log():
-		Log.line("shelter: carried " + str(carried) + " roll(s) back onto the ground")
+	if _world_carry != null: _world_carry.on_shelter_loaded(shelter_name)
 
 func on_container_storage(containerGrid) -> void:
 	if containerGrid == null or _lib == null or not ("_caller" in _lib):
@@ -523,129 +495,6 @@ func _iface() -> Node:
 
 # Same root as _iface(), one level up: Interface.Drop() and Loader.LoadShelter()
 # both parent their pickups straight to /root/Map.
-func _map() -> Node:
-	var tree := get_tree()
-	if tree == null:
-		return null
-	var scene = tree.current_scene
-	if scene == null:
-		return null
-	return scene.get_node_or_null("/root/Map")
-
-func _id_set(node) -> Dictionary:
-	var out: Dictionary = {}
-	if node == null or not node.has_method("get_children"):
-		return out
-	for c in node.get_children():
-		if is_instance_valid(c):
-			out[c.get_instance_id()] = true
-	return out
-
-# Children that appeared since the snapshot. The file filter narrows a drop: one
-# Drop() call can add several pickups (a stackable item is split into boxes) but
-# only those of the dropped model may take its roll.
-func _new_children(map, before: Dictionary, file_filter: String = "") -> Array:
-	var out: Array = []
-	if map == null or not map.has_method("get_children"):
-		return out
-	for c in map.get_children():
-		if not is_instance_valid(c):
-			continue
-		if before.has(c.get_instance_id()):
-			continue
-		if not ("slotData" in c) or c.slotData == null:
-			continue
-		if not ("itemData" in c.slotData) or c.slotData.itemData == null:
-			continue
-		if file_filter != "" and str(c.slotData.itemData.file) != file_filter:
-			continue
-		out.append(c)
-	return out
-
-# Copy the roll onto a SlotData of our own rather than stamping in place: the
-# pickup's slotData comes from its scene and is shared by every instance of that
-# scene, so stamping it would hand the roll to unrelated pickups. Vanilla does
-# the same in LootSimulation.SpawnItems(). Update() keeps the vanilla fields
-# vanilla just wrote -- the amount of a split stack, attachments in nested.
-func _carry_roll(src, node) -> bool:
-	if src == null or node == null:
-		return false
-	if not ("slotData" in node) or node.slotData == null:
-		return false
-	if not ("itemData" in node.slotData) or node.slotData.itemData == null:
-		return false
-	if Store.tier(src) <= 0:
-		return false
-	var fresh := SlotData.new()
-	fresh.Update(node.slotData)
-	if not Store.mirror(src, fresh):
-		return false
-	node.slotData = fresh
-	return true
-
-# A node with no usable slotData still takes a slot in the live list, so the
-# indexes pair_positions() returns keep pointing at the right node.
-func _carry_pairs(saved: Array, nodes: Array) -> int:
-	if not (nodes is Array) or nodes.is_empty():
-		return 0
-	var live: Array = []
-	for node in nodes:
-		if node == null or not ("slotData" in node) or node.slotData == null:
-			live.append({})
-			continue
-		var sd = node.slotData
-		if not ("itemData" in sd) or sd.itemData == null or not ("global_position" in node):
-			live.append({})
-			continue
-		live.append({"file": str(sd.itemData.file), "pos": node.global_position})
-	var carried := 0
-	for pair in World.pair_positions(saved, live):
-		if _carry_roll(saved[int(pair[0])]["slotData"], nodes[int(pair[1])]):
-			carried += 1
-	return carried
-
-func _shelter_saved_items(shelter_name) -> Array:
-	var out: Array = []
-	if shelter_name == null:
-		return out
-	var key := str(shelter_name)
-	if key == "":
-		return out
-	var path := "user://" + key + ".tres"
-	if not ResourceLoader.exists(path):
-		return out
-	var shelter = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
-	if shelter == null or not ("items" in shelter):
-		return out
-	var items = shelter.items
-	if not (items is Array):
-		return out
-	for entry in items:
-		if entry == null or not ("slotData" in entry) or entry.slotData == null:
-			continue
-		var sd = entry.slotData
-		if not ("itemData" in sd) or sd.itemData == null:
-			continue
-		if Store.tier(sd) <= 0:
-			continue
-		if not ("position" in entry):
-			continue
-		var pos = entry.position
-		if not (pos is Vector3) or not pos.is_finite():
-			continue
-		out.append({"file": str(sd.itemData.file), "pos": pos, "slotData": sd})
-	return out
-
-
-static func _replace(from_path: String, to_path: String) -> int:
-	var g_from := ProjectSettings.globalize_path(from_path)
-	var g_to := ProjectSettings.globalize_path(to_path)
-	var err := DirAccess.rename_absolute(g_from, g_to)
-	if err == OK:
-		return OK
-	DirAccess.remove_absolute(g_to)
-	return DirAccess.rename_absolute(g_from, g_to)
-
 func on_save_character() -> void:
 	if _persist != null:
 		_persist.on_save_character()
@@ -749,3 +598,22 @@ func _iface_node():
 	if iface != null:
 		return iface
 	return _gtl_tool.iface_fallback() if _gtl_tool != null else null
+
+# --- RTLWorldCarry delegates ---
+func _map() -> Node:
+	return _world_carry._map() if _world_carry != null else null
+
+func _id_set(node) -> Dictionary:
+	return _world_carry._id_set(node) if _world_carry != null else {}
+
+func _new_children(map, before: Dictionary, file_filter: String = "") -> Array:
+	return _world_carry._new_children(map, before, file_filter) if _world_carry != null else []
+
+func _carry_roll(src, node) -> bool:
+	return _world_carry._carry_roll(src, node) if _world_carry != null else false
+
+func _carry_pairs(saved: Array, nodes: Array) -> int:
+	return _world_carry._carry_pairs(saved, nodes) if _world_carry != null else 0
+
+func _shelter_saved_items(shelter_name) -> Array:
+	return _world_carry._shelter_saved_items(shelter_name) if _world_carry != null else []
