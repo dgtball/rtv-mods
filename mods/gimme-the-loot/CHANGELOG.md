@@ -1,8 +1,9 @@
 # Changelog
 
-## [1.2.26] - 2026-12-02
+## [1.3.0] - 2026-12-02
 
 ### Changed
+- Improved loot save and restoration reliability.
 - Minor performance and stability improvements.
 
 ## [1.2.25] - 2026-12-02
