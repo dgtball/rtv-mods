@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.21] - 2026-12-02
+
+### Changed
+- Armor plate affixes now apply to the rig while the plate is inserted and the rig is equipped, and they are shown in the rig tooltip.
+- Armor plates now roll only Protection, Wear Resistance, Unbreakable, Max HP, Regen, and Low HP Regen.
+- Rigs can no longer roll Protection, Wear Resistance, or Unbreakable.
+- Gadget affixes now match the gadget type.
+
+### Fixed
+- Plate Unbreakable now protects the rig's condition.
+
 ## [1.2.20] - 2026-12-01
 
 ### Fixed
