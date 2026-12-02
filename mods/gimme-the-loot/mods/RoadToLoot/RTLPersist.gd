@@ -289,6 +289,44 @@ func _collect_slots(kind: String, equipment, out: Dictionary) -> void:
 		out[kind + "|" + str(itemData.file) + "|" + str(slot.name)] = {"t": t, "a": Store.affixes(item.slotData)}
 
 
+
+func _cont_try_by_uid(slotData, item_node, by_uid: Dictionary) -> bool:
+	var uid = RTLSidecar.get_uid(slotData)
+	if uid == "" or not by_uid.has(uid):
+		return false
+	var entry_uid = by_uid[uid]
+	if not (entry_uid is Dictionary):
+		return false
+	RTLSidecar.set_uid(slotData, uid)
+	Store.stamp(slotData, int(entry_uid.get("t", 0)), entry_uid.get("a", []))
+	(_display().paint(item_node) if _display() != null else null)
+	return true
+
+func _cont_try_by_ft(slotData, item_node, itemData, by_uid: Dictionary, by_ft: Dictionary, used_ft: Dictionary) -> bool:
+	var t_cur := Store.tier(slotData)
+	if t_cur <= 0 or not (by_ft is Dictionary):
+		return false
+	var file_cand := str(itemData.file)
+	var ftk_cand := file_cand + "|" + str(t_cur)
+	if not by_ft.has(ftk_cand) or not (by_ft[ftk_cand] is Array):
+		return false
+	var arr_c = by_ft[ftk_cand]
+	var idx := int(used_ft.get(ftk_cand, 0))
+	if not (arr_c is Array) or idx >= arr_c.size():
+		return false
+	var cand = arr_c[idx]
+	if not (cand is Dictionary):
+		return false
+	var na = cand.get("a", [])
+	var nuid = str(cand.get("uid", ""))
+	if nuid != "":
+		RTLSidecar.set_uid(slotData, nuid)
+		if not by_uid.has(nuid):
+			by_uid[nuid] = {"t": t_cur, "a": na, "file": file_cand}
+	Store.stamp(slotData, t_cur, na)
+	(_display().paint(item_node) if _display() != null else null)
+	used_ft[ftk_cand] = idx + 1
+	return true
 func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 	if grid == null or data.is_empty():
 		return
@@ -309,35 +347,13 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 			continue
 		_restore_nested_plates(slotData, by_uid)
 		if kind == "cont":
-			var uid = RTLSidecar.get_uid(slotData)
-			if uid != "" and by_uid.has(uid):
-				var entry_uid = by_uid[uid]
-				if entry_uid is Dictionary:
-					RTLSidecar.set_uid(slotData, uid)
-					Store.stamp(slotData, int(entry_uid.get("t", 0)), entry_uid.get("a", []))
-					(_display().paint(item) if _display() != null else null)
-					continue
+			if _cont_try_by_uid(slotData, item, by_uid):
+				continue
+			if _cont_try_by_ft(slotData, item, itemData, by_uid, by_ft, used_ft):
+				continue
+			# fallback: search by_uid by file+tier
 			var t_cur := Store.tier(slotData)
 			var file_cand := str(itemData.file)
-			if t_cur > 0 and by_ft is Dictionary:
-				var ftk_cand := file_cand + "|" + str(t_cur)
-				if by_ft.has(ftk_cand) and by_ft[ftk_cand] is Array:
-					var arr_c = by_ft[ftk_cand]
-					var idx := int(used_ft.get(ftk_cand, 0))
-					if arr_c is Array and idx < arr_c.size():
-						var cand = arr_c[idx]
-						if cand is Dictionary:
-							var na = cand.get("a", [])
-							var nuid = str(cand.get("uid", ""))
-							if nuid != "":
-								RTLSidecar.set_uid(slotData, nuid)
-								if not by_uid.has(nuid):
-									by_uid[nuid] = {"t": t_cur, "a": na, "file": file_cand}
-							Store.stamp(slotData, t_cur, na)
-							(_display().paint(item) if _display() != null else null)
-							used_ft[ftk_cand] = idx + 1
-							continue
-			# fallback: search by_uid by file+tier
 			if t_cur > 0 and by_uid is Dictionary:
 				for puk in by_uid.keys():
 					var pe = by_uid[puk]
@@ -346,7 +362,7 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 						Store.stamp(slotData, int(pe.get("t", 0)), pe.get("a", []))
 						(_display().paint(item) if _display() != null else null)
 						break
-				continue
+			continue
 		var file: String = str(itemData.file)
 		var n: int = int(seen.get(file, 0))
 		seen[file] = n + 1
@@ -395,33 +411,10 @@ func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
 				var itemData = slotData_c.itemData
 				_restore_nested_plates(slotData_c, by_uid)
 				if kind == "cont":
-					var uid_c = RTLSidecar.get_uid(slotData_c)
-					if uid_c != "" and by_uid.has(uid_c):
-						var entry_uid_c = by_uid[uid_c]
-						if entry_uid_c is Dictionary:
-							RTLSidecar.set_uid(slotData_c, uid_c)
-							Store.stamp(slotData_c, int(entry_uid_c.get("t", 0)), entry_uid_c.get("a", []))
-							(_display().paint(c) if _display() != null else null)
-							continue
-					var t_cur_c := Store.tier(slotData_c)
-					if t_cur_c > 0 and by_ft is Dictionary:
-						var file_cand_c := str(itemData.file)
-						var ftk_cand_c := file_cand_c + "|" + str(t_cur_c)
-						if by_ft.has(ftk_cand_c) and by_ft[ftk_cand_c] is Array:
-							var arr_c2 = by_ft[ftk_cand_c]
-							var idx_c := int(used_ft.get(ftk_cand_c, 0))
-							if arr_c2 is Array and idx_c < arr_c2.size():
-								var cand_c = arr_c2[idx_c]
-								if cand_c is Dictionary:
-									var nuid_c := str(cand_c.get("uid", ""))
-									if nuid_c != "":
-										RTLSidecar.set_uid(slotData_c, nuid_c)
-									Store.stamp(slotData_c, t_cur_c, cand_c.get("a", []))
-									(_display().paint(c) if _display() != null else null)
-									used_ft[ftk_cand_c] = idx_c + 1
-									if nuid_c != "" and not by_uid.has(nuid_c):
-										by_uid[nuid_c] = {"t": t_cur_c, "a": cand_c.get("a", []), "file": file_cand_c}
-									continue
+					if _cont_try_by_uid(slotData_c, c, by_uid):
+						continue
+					if _cont_try_by_ft(slotData_c, c, itemData, by_uid, by_ft, used_ft):
+						continue
 				var file: String = str(itemData.file)
 				var n: int = int(seen.get(file, 0))
 				seen[file] = n + 1
@@ -481,7 +474,7 @@ func _get_container_grid(iface) -> Node:
 			if child == null:
 				continue
 			var cn = str(child.name).to_lower()
-			if child.get_child_count() >= 0 and ("grid" in cn or child.has_method("get_children")):
+			if "grid" in cn or child.has_method("get_children"):
 				# prefer nodes that look like grids (have item children)
 				if child.get_child_count() > 0:
 					var first = child.get_child(0)
@@ -489,15 +482,12 @@ func _get_container_grid(iface) -> Node:
 						return child
 		# fallback: first child
 		var first_child = c.get_child(0)
-		if first_child != null and ("slotData" in first_child or first_child.get_child_count() >= 0):
-			# if first child has slotData items maybe it's the grid
+		if first_child != null:
 			if first_child.get_child_count() > 0:
 				var fc = first_child.get_child(0)
 				if fc != null and ("slotData" in fc):
 					return first_child
-			# or maybe items are direct children? unlikely
 			return first_child
-		return c
 	return c
 
 
@@ -660,26 +650,32 @@ func _sidecar_write() -> void:
 		if _debug() != null and _debug().should_log():
 			Log.line("[RTL-DBG] _sidecar_write: SKIP WRITE (watching but unchanged)")
 		return
-	var f = FileAccess.open(SIDECAR_TMP, FileAccess.WRITE)
-	if f == null:
-		Log.warn("sidecar: cannot open " + SIDECAR_TMP)
-		return
 	var by_ft_out: Dictionary = prev_by_ft.duplicate(true)
 	if not (by_ft_out is Dictionary):
 		by_ft_out = {}
-	f.store_string(JSON.stringify({"v": SIDECAR_VERSION, "items": merged, "by_uid": merged_by_uid, "by_ft": by_ft_out}))
-	f.close()
-	var err := _replace(SIDECAR_TMP, SIDECAR_PATH)
-	if err != OK:
-		Log.warn("sidecar: replace failed (code " + str(err) + ")")
-		_sidecar_invalidate()
+	var payload := {"v": SIDECAR_VERSION, "items": merged, "by_uid": merged_by_uid, "by_ft": by_ft_out}
+	if not _write_sidecar_file(payload):
 		return
-	_sidecar_invalidate()
 	if _debug() != null and _debug().should_log():
 		Log.line("[RTL-DBG] _sidecar_write: wrote items=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (prev_items=" + str(prev_items.size()) + " prev_by_uid=" + str(prev_by_uid.size()) + " new=" + str(items.size()) + ")")
 	if _debug() != null and _debug().should_log():
 		Log.line("sidecar: wrote " + str(merged.size()) + " rolls (new=" + str(items.size()) + ")")
 
+
+func _write_sidecar_file(payload: Dictionary) -> bool:
+	var f = FileAccess.open(SIDECAR_TMP, FileAccess.WRITE)
+	if f == null:
+		Log.warn("sidecar: cannot open " + SIDECAR_TMP)
+		return false
+	f.store_string(JSON.stringify(payload))
+	f.close()
+	var err := _replace(SIDECAR_TMP, SIDECAR_PATH)
+	if err != OK:
+		Log.warn("sidecar: replace failed (code " + str(err) + ")")
+		_sidecar_invalidate()
+		return false
+	_sidecar_invalidate()
+	return true
 static func _replace(from_path: String, to_path: String) -> int:
 	var g_from := ProjectSettings.globalize_path(from_path)
 	var g_to := ProjectSettings.globalize_path(to_path)
@@ -933,15 +929,6 @@ func on_new_game(_difficulty, _season) -> void:
 	Log.line("sidecar: cleared for a new run")
 
 
-# --- GTL affixes tool (Tools button + single-screen panel) ------------------
-#
-# New "GTL" button in vanilla `Tools/Buttons/Margin/Buttons`; panel is our own
-# Control placed next to vanilla tool pages under `Tools`. Exclusive through
-# vanilla's button group; hides via `interface-hidealltools-post`, opens and
-# refreshes content on press. Injection re-runs on `interface-open-post`
-# (a map change frees the old nodes).
-
-
 func _sidecar_upsert_uid(uid: String, file: String, tier: int, affixes: Array) -> void:
 	if uid == "" or file == "":
 		return
@@ -957,11 +944,6 @@ func _sidecar_upsert_uid(uid: String, file: String, tier: int, affixes: Array) -
 		by_ft_prev = {}
 	var new_bu: Dictionary = bu.duplicate(true)
 	new_bu[uid] = {"t": tier, "a": affixes.duplicate(true), "file": file}
-	var f = FileAccess.open(SIDECAR_PATH, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify({"v": SIDECAR_VERSION, "items": items_prev, "by_uid": new_bu, "by_ft": by_ft_prev}))
-	f.close()
-	_sidecar_invalidate()
+	_write_sidecar_file({"v": SIDECAR_VERSION, "items": items_prev, "by_uid": new_bu, "by_ft": by_ft_prev})
 
 # Прочность на момент ролла: unbreakable замораживает именно её. -1.0 значит

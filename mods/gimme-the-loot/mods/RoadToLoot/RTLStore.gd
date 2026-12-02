@@ -53,6 +53,17 @@ static func _raw_affixes(obj) -> Array:
 			return m.duplicate(true)
 	return []
 
+static func _has_rtl_data(obj) -> bool:
+	if obj == null or not (obj is Object):
+		return false
+	if obj.has_meta("rtl_loot_tier") or obj.has_meta("rtl_loot_affixes") or obj.has_meta("rtl_uid") or obj.has_meta("rtl_plate"):
+		return true
+	if "loot_tier" in obj and obj.loot_tier is int and int(obj.loot_tier) > 0:
+		return true
+	if "loot_affixes" in obj and obj.loot_affixes is Array and not obj.loot_affixes.is_empty():
+		return true
+	return false
+
 static func sync(slotData) -> void:
 	if slotData == null or not (slotData is Object):
 		return
@@ -62,6 +73,10 @@ static func sync(slotData) -> void:
 			_clear_rtl_meta(slotData)
 		return
 	if is_shared_res(itemData):
+		# Don't unshare clean vanilla shared resources on every updatestats sync:
+		# replacing itemData breaks live weapon/item references (reload, etc.).
+		if not _has_rtl_data(slotData) and not _has_rtl_data(itemData):
+			return
 		itemData = _unshare_item_data(slotData)
 		if itemData == null or itemData == slotData or is_shared_res(itemData):
 			_clear_rtl_meta(itemData)

@@ -403,18 +403,21 @@ func roll_for(itemData, ctx: Dictionary, rng: RandomNumberGenerator, condition: 
 	var affixes: Array = Roll.build_affixes(cat, tier, itemData, blocked_stats(), rng, condition)
 	return {"tier": tier, "affixes": affixes}
 
-func roll_for_plate(itemData, ctx: Dictionary) -> Dictionary:
+static func _roll_plate(itemData, ctx: Dictionary, freq_mult: float, force_tier: int, blocked: Array, rng: RandomNumberGenerator) -> Dictionary:
 	if itemData == null or not Category.is_armor_plate(itemData):
 		return {"tier": 0, "affixes": []}
 	var cat: String = Category.of_item(itemData)
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
 	var rarity_roll: int = int(ctx.get("rarity_roll", 100))
 	var ctx_dict := {"rarity_roll": rarity_roll, "corpse": bool(ctx.get("corpse", false)), "joker": bool(ctx.get("joker", false))}
-	var weights: Array = Roll.tier_weights(ctx_dict, _cfg.freq_mult, _debug.force_tier())
+	var weights: Array = Roll.tier_weights(ctx_dict, freq_mult, force_tier)
 	var tier: int = Roll.pick_tier(weights, rng.randf())
-	var affixes: Array = Roll.build_affixes(cat, tier, itemData, blocked_stats(), rng, -1.0)
+	var affixes: Array = Roll.build_affixes(cat, tier, itemData, blocked, rng, -1.0)
 	return {"tier": tier, "affixes": affixes}
+
+func roll_for_plate(itemData, ctx: Dictionary) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return _roll_plate(itemData, ctx, _cfg.freq_mult, _debug.force_tier(), blocked_stats(), rng)
 
 static func roll_nested_plates(slotData, ctx: Dictionary, freq_mult: float, force_tier: int, blocked: Array) -> int:
 	if slotData == null or not ("nested" in slotData):
@@ -436,13 +439,8 @@ static func roll_nested_plates(slotData, ctx: Dictionary, freq_mult: float, forc
 				itemData = dup
 		if Store.is_stamped(itemData):
 			continue
-		var cat: String = Category.of_item(itemData)
-		var rarity_roll: int = int(ctx.get("rarity_roll", 100))
-		var ctx_dict := {"rarity_roll": rarity_roll, "corpse": bool(ctx.get("corpse", false)), "joker": bool(ctx.get("joker", false))}
-		var weights: Array = Roll.tier_weights(ctx_dict, freq_mult, force_tier)
-		var tier: int = Roll.pick_tier(weights, rng.randf())
-		var affixes: Array = Roll.build_affixes(cat, tier, itemData, blocked, rng, -1.0)
-		Store.stamp(itemData, tier, affixes)
+		var r: Dictionary = _roll_plate(itemData, ctx, freq_mult, force_tier, blocked, rng)
+		Store.stamp(itemData, int(r.get("tier", 0)), r.get("affixes", []))
 		RTLSidecar.ensure_uid(itemData)
 		rolled += 1
 	return rolled

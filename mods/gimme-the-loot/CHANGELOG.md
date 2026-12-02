@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.25] - 2026-12-02
+
+### Fixed
+- Fixed a case where items without affixes could break weapon reloading.
+
+## [1.2.24] - 2026-12-02
+
+### Fixed
+- Improved loot save reliability to reduce the chance of lost or broken item affixes.
+
 ## [1.2.23] - 2026-12-02
 
 ### Fixed
