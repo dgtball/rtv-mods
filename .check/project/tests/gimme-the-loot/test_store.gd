@@ -157,6 +157,38 @@ func _init() -> void:
 	ck(Store.tier(slot4) == 3, "sync healed slotData tier from itemData")
 	ck(Store.affixes(slot4).size() == 1, "sync healed slotData affixes from itemData")
 
+	# --- shared ItemData resource must not carry RTL instance meta ---
+	var shared := Resource.new()
+	shared.resource_path = "res://Items/Armor/Armor_Plate_A.tres"
+	var wrap1 := FakeSlotData.new()
+	wrap1.itemData = shared
+	Store.stamp(shared, 3, [{"stat": "protection", "value": 1.0}])
+	ck(not shared.has_meta("rtl_loot_tier"), "shared resource not stamped directly")
+	ck(not shared.has_meta("rtl_loot_affixes"), "shared resource affixes not stamped")
+	# stamping through a SlotData that points to shared ItemData should keep meta on slot, not pollute shared
+	var shared2 := Resource.new()
+	shared2.resource_path = "res://Items/Armor/Armor_Plate_B.tres"
+	var wrap2 := FakeSlotData.new()
+	wrap2.itemData = shared2
+	Store.stamp(wrap2, 2, [{"stat": "protection", "value": 1.0}])
+	ck(Store.tier(wrap2) == 2, "slot wrapper keeps tier")
+	ck(not shared2.has_meta("rtl_loot_tier"), "stamp on slot does not pollute shared itemData")
+	ck(Store.affixes(wrap2).size() == 1, "slot wrapper keeps affixes")
+	var wrap2b := FakeSlotData.new()
+	wrap2b.itemData = shared2
+	ck(Store.tier(wrap2b) == 0, "fresh wrapper over shared resource has no tier")
+	ck(Store.affixes(wrap2b).is_empty(), "fresh wrapper over shared resource has no affixes")
+	# polluted shared resource gets cleaned by sync/read
+	var polluted := Resource.new()
+	polluted.resource_path = "res://Items/Armor/Armor_Plate_C.tres"
+	polluted.set_meta("rtl_loot_tier", 2)
+	polluted.set_meta("rtl_loot_affixes", [{"stat": "protection", "value": 1.0}])
+	var wrap3 := FakeSlotData.new()
+	wrap3.itemData = polluted
+	ck(Store.tier(wrap3) == 0, "sync clears polluted shared resource tier")
+	ck(Store.affixes(wrap3).is_empty(), "sync clears polluted shared resource affixes")
+	ck(not polluted.has_meta("rtl_loot_tier"), "polluted shared resource meta cleared")
+
 	print("")
 	if fails > 0:
 		print("FAILED: %d" % fails)

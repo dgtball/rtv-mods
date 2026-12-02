@@ -24,17 +24,26 @@ static func _item_file(itemData) -> String:
 		return str(itemData.resource_path)
 	return ""
 
+static func _shared_resource(obj) -> bool:
+	if obj == null or not (obj is Resource):
+		return false
+	var rp := str(obj.resource_path)
+	return rp.begins_with("res://") and not "::" in rp
+
 static func _paired(obj):
 	var itemData = _item_data(obj)
 	if itemData == null or itemData == obj:
 		return null
-	# obj is SlotData-like, itemData is its ItemData
 	if obj.get("itemData") == itemData:
+		if _shared_resource(itemData):
+			return null
 		return itemData
 	return null
 
 static func get_uid(slotData) -> String:
 	if slotData == null or not (slotData is Object):
+		return ""
+	if _shared_resource(slotData):
 		return ""
 	if slotData.has_meta(META_UID):
 		var u := str(slotData.get_meta(META_UID, ""))
@@ -63,6 +72,8 @@ static func ensure_uid(slotData) -> String:
 static func set_uid(slotData, uid: String) -> void:
 	if slotData == null or not (slotData is Object):
 		return
+	if _shared_resource(slotData):
+		return
 	slotData.set_meta(META_UID, uid)
 	var pair = _paired(slotData)
 	if pair != null:
@@ -70,6 +81,8 @@ static func set_uid(slotData, uid: String) -> void:
 
 static func get_plate(slotData) -> int:
 	if slotData == null or not (slotData is Object):
+		return 0
+	if _shared_resource(slotData):
 		return 0
 	if slotData.has_meta(META_PLATE):
 		return int(slotData.get_meta(META_PLATE, 0))
@@ -80,6 +93,8 @@ static func get_plate(slotData) -> int:
 
 static func set_plate(slotData, plate: int) -> void:
 	if slotData == null or not (slotData is Object):
+		return
+	if _shared_resource(slotData):
 		return
 	slotData.set_meta(META_PLATE, plate)
 	var pair = _paired(slotData)
@@ -105,6 +120,8 @@ static func populate(slotData, data: Dictionary) -> void:
 # Clear slot metadata (called when item is removed/unequipped)
 static func clear_slot(slotData) -> void:
 	if slotData == null or not (slotData is Object):
+		return
+	if _shared_resource(slotData):
 		return
 	slotData.set_meta(META_UID, "")
 	slotData.set_meta(META_PLATE, 0)

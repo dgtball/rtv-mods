@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.23] - 2026-12-02
+
+### Fixed
+- Armor plates no longer lose or inherit affixes when moved in and out of a rig.
+- Rig tooltips merge plate protection into one protection line.
+
 ## [1.2.22] - 2026-12-02
 
 ### Fixed

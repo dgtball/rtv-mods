@@ -279,10 +279,23 @@ func _base_value(item, stat: String) -> float:
 	if data == null:
 		return 0.0
 	var field: String = str(Pool.MERGED_BASE.get(stat, stat))
-	if not (field in data):
-		return 0.0
-	var raw = data.get(field)
-	return float(raw) if raw != null else 0.0
+	if field in data:
+		var raw = data.get(field)
+		if raw != null:
+			var v := float(raw)
+			if v > 0.0:
+				return v
+	# Rig tooltip shows protection from nested plate, not rig itemData.
+	if stat == "protection" and "nested" in item.slotData:
+		var nested = item.slotData.nested
+		if nested is Array:
+			var plate_prot := 0.0
+			for nestedItem in nested:
+				if nestedItem != null and "type" in nestedItem and str(nestedItem.type) == "Armor" and "protection" in nestedItem:
+					plate_prot = float(nestedItem.protection)
+			if plate_prot > 0.0:
+				return plate_prot
+	return 0.0
 
 # Возвращает статы, вписанные в ванильные строки: своим строкам они не нужны.
 # Строка не найдена/скрыта или база нулевая — стат остаётся в списке как своя строка.

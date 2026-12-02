@@ -18,11 +18,35 @@ static func _raw_tier(obj) -> int:
 		return int(obj.get_meta("rtl_loot_tier"))
 	return 0
 
+static func _shared_resource(obj) -> bool:
+	if obj == null or not (obj is Resource):
+		return false
+	var rp := str(obj.resource_path)
+	return rp.begins_with("res://") and not "::" in rp
+
+static func _clear_rtl_meta(obj) -> void:
+	if obj == null or not (obj is Object):
+		return
+	if obj.has_meta("rtl_loot_tier"):
+		obj.remove_meta("rtl_loot_tier")
+	if obj.has_meta("rtl_loot_affixes"):
+		obj.remove_meta("rtl_loot_affixes")
+	if "loot_tier" in obj:
+		obj.loot_tier = 0
+	if "loot_affixes" in obj:
+		obj.loot_affixes = []
+
 static func _raw_stamped(obj) -> bool:
-	return obj != null and obj is Object and obj.has_meta("rtl_loot_tier")
+	if obj == null or not (obj is Object):
+		return false
+	if _shared_resource(obj):
+		return false
+	return obj.has_meta("rtl_loot_tier")
 
 static func _raw_affixes(obj) -> Array:
 	if obj == null or not (obj is Object):
+		return []
+	if _shared_resource(obj):
 		return []
 	if "loot_affixes" in obj and obj.loot_affixes is Array:
 		return obj.loot_affixes.duplicate(true)
@@ -37,7 +61,14 @@ static func sync(slotData) -> void:
 		return
 	var itemData = _item_data(slotData)
 	if itemData == null or itemData == slotData:
+		if _shared_resource(slotData):
+			_clear_rtl_meta(slotData)
 		return
+	if _shared_resource(itemData):
+		itemData = _unshare_item_data(slotData)
+		if itemData == null or itemData == slotData or _shared_resource(itemData):
+			_clear_rtl_meta(itemData)
+			return
 	var sd_stamped := _raw_stamped(slotData)
 	var id_stamped := _raw_stamped(itemData)
 	if sd_stamped and not id_stamped:
@@ -127,6 +158,9 @@ static func is_stamped(slotData) -> bool:
 static func _stamp_one(target, tier: int, arr: Array) -> void:
 	if target == null or not (target is Object):
 		return
+	if _shared_resource(target):
+		_clear_rtl_meta(target)
+		return
 	if "loot_tier" in target:
 		target.loot_tier = tier
 	if "loot_affixes" in target:
@@ -134,15 +168,52 @@ static func _stamp_one(target, tier: int, arr: Array) -> void:
 	target.set_meta("rtl_loot_tier", tier)
 	target.set_meta("rtl_loot_affixes", arr.duplicate(true))
 
+static func _unshare_item_data(slotData) -> Variant:
+	var itemData = _item_data(slotData)
+	if itemData == null or itemData == slotData or not _shared_resource(itemData):
+		return itemData
+	var dup = itemData.duplicate(true)
+	if dup == null or dup == itemData:
+		_clear_rtl_meta(itemData)
+		return itemData
+	# Preserve RTL identity if somehow present before unsharing.
+	var uid := ""
+	var plate := 0
+	if itemData.has_meta("rtl_uid"):
+		uid = str(itemData.get_meta("rtl_uid", ""))
+	if itemData.has_meta("rtl_plate"):
+		plate = int(itemData.get_meta("rtl_plate", 0))
+	_clear_rtl_meta(itemData)
+	_clear_rtl_meta(dup)
+	if dup.has_meta("rtl_uid"):
+		dup.remove_meta("rtl_uid")
+	if dup.has_meta("rtl_plate"):
+		dup.remove_meta("rtl_plate")
+	if uid != "":
+		dup.set_meta("rtl_uid", uid)
+		slotData.set_meta("rtl_uid", uid)
+	if plate > 0:
+		dup.set_meta("rtl_plate", plate)
+		slotData.set_meta("rtl_plate", plate)
+	slotData.itemData = dup
+	return dup
+
 static func stamp(slotData, tier: int, affixes: Array) -> void:
 	if slotData == null:
 		Log.warn("stamp: slotData null")
 		return
 	var arr: Array = affixes if affixes is Array else []
+	if _shared_resource(slotData):
+		_clear_rtl_meta(slotData)
+		Log.warn("stamp refused on shared resource: " + str(slotData.resource_path))
+		return
 	_stamp_one(slotData, tier, arr)
-	var itemData = _item_data(slotData)
+	var itemData = _unshare_item_data(slotData)
 	if itemData != null and itemData != slotData:
-		_stamp_one(itemData, tier, arr)
+		if _shared_resource(itemData):
+			_clear_rtl_meta(itemData)
+		else:
+			_stamp_one(itemData, tier, arr)
 	if not ("loot_tier" in slotData) and not (slotData.has_meta("rtl_loot_tier") and int(slotData.get_meta("rtl_loot_tier")) == tier):
 		Log.warn("stamp FAILED (tier=" + str(tier) + ")")
 

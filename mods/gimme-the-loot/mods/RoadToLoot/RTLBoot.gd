@@ -577,6 +577,11 @@ static func roll_nested_plates(slotData, ctx: Dictionary, freq_mult: float, forc
 		var itemData = nested[i]
 		if itemData == null or not Category.is_armor_plate(itemData):
 			continue
+		if itemData is Resource and str(itemData.resource_path).begins_with("res://") and not "::" in str(itemData.resource_path):
+			var dup = itemData.duplicate(true)
+			if dup != itemData:
+				nested[i] = dup
+				itemData = dup
 		if Store.is_stamped(itemData):
 			continue
 		var cat: String = Category.of_item(itemData)
@@ -600,6 +605,11 @@ func _roll_nested_plates_runtime(slotData, ctx: Dictionary, persist: bool) -> vo
 		var itemData = nested[i]
 		if itemData == null or not Category.is_armor_plate(itemData):
 			continue
+		if itemData is Resource and str(itemData.resource_path).begins_with("res://") and not "::" in str(itemData.resource_path):
+			var dup = itemData.duplicate(true)
+			if dup != itemData:
+				nested[i] = dup
+				itemData = dup
 		if Store.is_stamped(itemData):
 			if persist:
 				var uid0 := RTLSidecar.ensure_uid(itemData)
@@ -751,17 +761,51 @@ const SIDECAR_TMP := "user://roadtoloot_moddata.json.tmp"
 const SIDECAR_VERSION := 3
 const CHARACTER_PATH := "user://Character.tres"
 
-func _restore_nested_plates(slotData, by_uid: Dictionary) -> int:
+func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictionary = {}) -> int:
 	if slotData == null or not ("nested" in slotData):
 		return 0
 	var nested = slotData.nested
-	if not (nested is Array) or by_uid.is_empty():
+	if not (nested is Array):
 		return 0
+	if by_uid == null or not (by_uid is Dictionary):
+		by_uid = {}
 	var restored := 0
 	for i in range(nested.size()):
 		var itemData = nested[i]
 		if itemData == null or not Category.is_armor_plate(itemData):
 			continue
+		var shared_res := itemData is Resource and str(itemData.resource_path).begins_with("res://") and not "::" in str(itemData.resource_path)
+		var pre_uid := ""
+		var pre_tier := 0
+		var pre_aff: Array = []
+		if shared_res:
+			if itemData.has_meta("rtl_uid"):
+				pre_uid = str(itemData.get_meta("rtl_uid", ""))
+			if itemData.has_meta("rtl_loot_tier"):
+				pre_tier = int(itemData.get_meta("rtl_loot_tier", 0))
+			if itemData.has_meta("rtl_loot_affixes"):
+				var m = itemData.get_meta("rtl_loot_affixes")
+				if m is Array:
+					pre_aff = m.duplicate(true)
+			if itemData.has_meta("rtl_loot_tier"): itemData.remove_meta("rtl_loot_tier")
+			if itemData.has_meta("rtl_loot_affixes"): itemData.remove_meta("rtl_loot_affixes")
+			if itemData.has_meta("rtl_uid"): itemData.remove_meta("rtl_uid")
+			if itemData.has_meta("rtl_plate"): itemData.remove_meta("rtl_plate")
+			if "loot_tier" in itemData: itemData.loot_tier = 0
+			if "loot_affixes" in itemData: itemData.loot_affixes = []
+		else:
+			pre_uid = RTLSidecar.get_uid(itemData)
+			pre_tier = Store.tier(itemData)
+			pre_aff = Store.affixes(itemData)
+		if shared_res:
+			var dup = itemData.duplicate(true)
+			if dup != itemData:
+				nested[i] = dup
+				itemData = dup
+				if pre_uid != "":
+					RTLSidecar.set_uid(itemData, pre_uid)
+				if pre_tier > 0 or not pre_aff.is_empty():
+					Store.stamp(itemData, pre_tier, pre_aff)
 		if Store.has_tier(itemData):
 			continue
 		var uid := RTLSidecar.get_uid(itemData)
@@ -770,16 +814,37 @@ func _restore_nested_plates(slotData, by_uid: Dictionary) -> int:
 			if entry is Dictionary:
 				Store.stamp(itemData, int(entry.get("t", 0)), entry.get("a", []))
 				RTLSidecar.set_uid(itemData, uid)
+				if claimed_uids != null:
+					claimed_uids[uid] = true
 				restored += 1
 				continue
 		var file := RTLSidecar._item_file(itemData)
 		if file == "":
 			continue
+		# File fallback: only when exactly one unclaimed by_uid entry matches this file.
+		var match_uid := ""
+		var match_count := 0
 		for puk in by_uid.keys():
 			var pe = by_uid[puk]
-			if pe is Dictionary and str(pe.get("file", "")) == file and Category.is_armor_plate(itemData):
-				# only restore when uid matches file fallback is ambiguous; prefer uid-only
-				pass
+			if not (pe is Dictionary):
+				continue
+			if str(pe.get("file", "")) != file:
+				continue
+			var puk_s := str(puk)
+			if claimed_uids != null and claimed_uids.has(puk_s):
+				continue
+			match_uid = puk_s
+			match_count += 1
+			if match_count > 1:
+				break
+		if match_count == 1 and match_uid != "" and by_uid.has(match_uid):
+			var entry2 = by_uid[match_uid]
+			if entry2 is Dictionary:
+				Store.stamp(itemData, int(entry2.get("t", 0)), entry2.get("a", []))
+				RTLSidecar.set_uid(itemData, match_uid)
+				if claimed_uids != null:
+					claimed_uids[match_uid] = true
+				restored += 1
 	return restored
 
 func _collect_grid(kind: String, grid, out: Dictionary) -> void:
@@ -1469,16 +1534,26 @@ func on_hide_all_tools_post() -> void:
 	_hide_gtl_panel()
 
 func on_interface_updatestats_post(_update_labels = null) -> void:
+	var iface = _iface()
+	if iface != null:
+		_sync_all_slotdata(iface)
 	_restore_equipped_nested_plates()
 	if _gtl_panel_root == null or not is_instance_valid(_gtl_panel_root):
 		return
 	if not _gtl_panel_root.visible:
 		return
-	var iface = _iface_node()
-	if iface == null:
+	var iface2 = _iface_node()
+	if iface2 == null:
 		return
-	_rebuild_gtl_content(iface)
+	_rebuild_gtl_content(iface2)
 	_affix_panel.show()
+
+func _sync_all_slotdata(iface) -> void:
+	var all: Array = []
+	_scan_collect_slots(iface, all)
+	for sd in all:
+		if sd != null:
+			Store.sync(sd)
 
 func _restore_equipped_nested_plates() -> void:
 	var iface = _iface_node()
@@ -1489,8 +1564,17 @@ func _restore_equipped_nested_plates() -> void:
 		return
 	var sc := _sidecar_read()
 	var by_uid = sc.get("by_uid", {})
-	if not (by_uid is Dictionary) or by_uid.is_empty():
-		return
+	if not (by_uid is Dictionary):
+		by_uid = {}
+	var claimed_uids: Dictionary = {}
+	var all: Array = []
+	_scan_collect_slots(iface, all)
+	for sd in all:
+		if sd == null:
+			continue
+		var u := RTLSidecar.get_uid(sd)
+		if u != "":
+			claimed_uids[u] = true
 	for i in equipment.get_child_count():
 		var slot = equipment.get_child(i)
 		if slot == null or not (slot is Node) or slot.get_child_count() == 0:
@@ -1498,7 +1582,7 @@ func _restore_equipped_nested_plates() -> void:
 		var item = slot.get_child(0)
 		if item == null or not ("slotData" in item) or item.slotData == null:
 			continue
-		_restore_nested_plates(item.slotData, by_uid)
+		_restore_nested_plates(item.slotData, by_uid, claimed_uids)
 
 func _gtl_caller_iface():
 	if _lib == null or not ("_caller" in _lib):
