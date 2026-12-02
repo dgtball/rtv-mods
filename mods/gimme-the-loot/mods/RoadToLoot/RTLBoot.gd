@@ -224,11 +224,13 @@ func on_item_initialize(_source, data) -> void:
 	if item == null or not ("slotData" in item) or item.slotData == null:
 		return
 	var sd = item.slotData
+	Store.sync(sd)
 	# On load vanilla hands Initialize() the saved SlotData, which carries the
 	# roll in its metadata (see _patch_character_save). adopt() moves it onto the
 	# live copy that Update() just rebuilt.
 	if not Store.adopt(sd, data):
 		return
+	Store.sync(sd)
 	_pending_add_container(sd)
 	_display.paint(item)
 
@@ -1467,6 +1469,7 @@ func on_hide_all_tools_post() -> void:
 	_hide_gtl_panel()
 
 func on_interface_updatestats_post(_update_labels = null) -> void:
+	_restore_equipped_nested_plates()
 	if _gtl_panel_root == null or not is_instance_valid(_gtl_panel_root):
 		return
 	if not _gtl_panel_root.visible:
@@ -1476,6 +1479,26 @@ func on_interface_updatestats_post(_update_labels = null) -> void:
 		return
 	_rebuild_gtl_content(iface)
 	_affix_panel.show()
+
+func _restore_equipped_nested_plates() -> void:
+	var iface = _iface_node()
+	if iface == null:
+		return
+	var equipment = iface.get("equipmentUI")
+	if equipment == null or not (equipment is Object) or not equipment.has_method("get_child_count"):
+		return
+	var sc := _sidecar_read()
+	var by_uid = sc.get("by_uid", {})
+	if not (by_uid is Dictionary) or by_uid.is_empty():
+		return
+	for i in equipment.get_child_count():
+		var slot = equipment.get_child(i)
+		if slot == null or not (slot is Node) or slot.get_child_count() == 0:
+			continue
+		var item = slot.get_child(0)
+		if item == null or not ("slotData" in item) or item.slotData == null:
+			continue
+		_restore_nested_plates(item.slotData, by_uid)
 
 func _gtl_caller_iface():
 	if _lib == null or not ("_caller" in _lib):

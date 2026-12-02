@@ -3,41 +3,112 @@ extends RefCounted
 const Log = preload("res://mods/RoadToLoot/RTLLog.gd")
 const Sidecar = preload("res://mods/RoadToLoot/RTLSidecar.gd")
 
+static func _item_data(slotData):
+	if slotData == null or not (slotData is Object):
+		return null
+	var d = slotData.get("itemData")
+	return d if d != null and d is Object else null
+
+static func _raw_tier(obj) -> int:
+	if obj == null or not (obj is Object):
+		return 0
+	if "loot_tier" in obj and obj.loot_tier is int:
+		return int(obj.loot_tier)
+	if obj.has_meta("rtl_loot_tier"):
+		return int(obj.get_meta("rtl_loot_tier"))
+	return 0
+
+static func _raw_stamped(obj) -> bool:
+	return obj != null and obj is Object and obj.has_meta("rtl_loot_tier")
+
+static func _raw_affixes(obj) -> Array:
+	if obj == null or not (obj is Object):
+		return []
+	if "loot_affixes" in obj and obj.loot_affixes is Array:
+		return obj.loot_affixes.duplicate(true)
+	if obj.has_meta("rtl_loot_affixes"):
+		var m = obj.get_meta("rtl_loot_affixes")
+		if m is Array:
+			return m.duplicate(true)
+	return []
+
+static func sync(slotData) -> void:
+	if slotData == null or not (slotData is Object):
+		return
+	var itemData = _item_data(slotData)
+	if itemData == null or itemData == slotData:
+		return
+	var sd_stamped := _raw_stamped(slotData)
+	var id_stamped := _raw_stamped(itemData)
+	if sd_stamped and not id_stamped:
+		_stamp_one(itemData, _raw_tier(slotData), _raw_affixes(slotData))
+	elif id_stamped and not sd_stamped:
+		_stamp_one(slotData, _raw_tier(itemData), _raw_affixes(itemData))
+
+static func _affix_source(slotData):
+	if slotData == null:
+		return null
+	if "loot_affixes" in slotData and slotData.loot_affixes is Array:
+		return slotData
+	if slotData.has_meta("rtl_loot_affixes"):
+		var m = slotData.get_meta("rtl_loot_affixes")
+		if m is Array:
+			return slotData
+	var itemData = _item_data(slotData)
+	if itemData == null:
+		return null
+	if "loot_affixes" in itemData and itemData.loot_affixes is Array:
+		return itemData
+	if itemData.has_meta("rtl_loot_affixes"):
+		var m2 = itemData.get_meta("rtl_loot_affixes")
+		if m2 is Array:
+			return itemData
+	return null
+
 static func tier(slotData) -> int:
 	if slotData == null:
 		return 0
+	sync(slotData)
 	if "loot_tier" in slotData and slotData.loot_tier is int:
 		return int(slotData.loot_tier)
 	if slotData.has_meta("rtl_loot_tier"):
 		return int(slotData.get_meta("rtl_loot_tier"))
+	var itemData = _item_data(slotData)
+	if itemData == null:
+		return 0
+	if "loot_tier" in itemData and itemData.loot_tier is int:
+		return int(itemData.loot_tier)
+	if itemData.has_meta("rtl_loot_tier"):
+		return int(itemData.get_meta("rtl_loot_tier"))
 	return 0
 
 static func affixes(slotData) -> Array:
-	if slotData == null:
+	sync(slotData)
+	var src = _affix_source(slotData)
+	if src == null:
 		return []
-	if "loot_affixes" in slotData and slotData.loot_affixes is Array:
-		return slotData.loot_affixes.duplicate(true)
-	if slotData.has_meta("rtl_loot_affixes"):
-		var m = slotData.get_meta("rtl_loot_affixes")
-		if m is Array:
-			return m.duplicate(true)
+	if "loot_affixes" in src and src.loot_affixes is Array:
+		return src.loot_affixes.duplicate(true)
+	var m = src.get_meta("rtl_loot_affixes")
+	if m is Array:
+		return m.duplicate(true)
 	return []
 
 static func has_tier(slotData) -> bool:
 	return tier(slotData) > 0
 
-# Живая ссылка без копии: unbreakable пишет замороженную базу внутрь словаря
-# аффикса. Чтение остаётся на affixes() — там копия, чтобы вызывающий не мог
-# случайно испортить ролл.
+# Live reference for in-place affix mutation (unbreakable base tracking).
+# Reads from SlotData first, then falls back to ItemData.
 static func affix_ref(slotData) -> Array:
-	if slotData == null:
+	sync(slotData)
+	var src = _affix_source(slotData)
+	if src == null:
 		return []
-	if "loot_affixes" in slotData and slotData.loot_affixes is Array:
-		return slotData.loot_affixes
-	if slotData.has_meta("rtl_loot_affixes"):
-		var m = slotData.get_meta("rtl_loot_affixes")
-		if m is Array:
-			return m
+	if "loot_affixes" in src and src.loot_affixes is Array:
+		return src.loot_affixes
+	var m = src.get_meta("rtl_loot_affixes")
+	if m is Array:
+		return m
 	return []
 
 # True once RTL has written a roll onto this slot -- including a Common roll,
@@ -47,19 +118,31 @@ static func affix_ref(slotData) -> Array:
 static func is_stamped(slotData) -> bool:
 	if slotData == null:
 		return false
-	return slotData.has_meta("rtl_loot_tier")
+	sync(slotData)
+	if slotData.has_meta("rtl_loot_tier"):
+		return true
+	var itemData = _item_data(slotData)
+	return itemData != null and itemData.has_meta("rtl_loot_tier")
+
+static func _stamp_one(target, tier: int, arr: Array) -> void:
+	if target == null or not (target is Object):
+		return
+	if "loot_tier" in target:
+		target.loot_tier = tier
+	if "loot_affixes" in target:
+		target.loot_affixes = arr.duplicate(true)
+	target.set_meta("rtl_loot_tier", tier)
+	target.set_meta("rtl_loot_affixes", arr.duplicate(true))
 
 static func stamp(slotData, tier: int, affixes: Array) -> void:
 	if slotData == null:
 		Log.warn("stamp: slotData null")
 		return
 	var arr: Array = affixes if affixes is Array else []
-	if "loot_tier" in slotData:
-		slotData.loot_tier = tier
-	if "loot_affixes" in slotData:
-		slotData.loot_affixes = arr.duplicate(true)
-	slotData.set_meta("rtl_loot_tier", tier)
-	slotData.set_meta("rtl_loot_affixes", arr.duplicate(true))
+	_stamp_one(slotData, tier, arr)
+	var itemData = _item_data(slotData)
+	if itemData != null and itemData != slotData:
+		_stamp_one(itemData, tier, arr)
 	if not ("loot_tier" in slotData) and not (slotData.has_meta("rtl_loot_tier") and int(slotData.get_meta("rtl_loot_tier")) == tier):
 		Log.warn("stamp FAILED (tier=" + str(tier) + ")")
 
@@ -67,9 +150,6 @@ static func clear(slotData) -> void:
 	stamp(slotData, 0, [])
 	Sidecar.clear_slot(slotData)
 
-# Copies the mod's own data (roll + identity) from one SlotData to another.
-# Vanilla rebuilds SlotData through Update(), which copies vanilla fields only,
-# so every such copy is a place where a roll would silently disappear.
 static func mirror(src, dst) -> bool:
 	if src == null or dst == null:
 		return false

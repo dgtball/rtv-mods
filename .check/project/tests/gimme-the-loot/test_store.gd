@@ -3,6 +3,10 @@ extends SceneTree
 const Sidecar = preload("res://mods/RoadToLoot/RTLSidecar.gd")
 const Store = preload("res://mods/RoadToLoot/RTLStore.gd")
 
+class FakeSlotData:
+	extends RefCounted
+	var itemData = null
+
 var fails := 0
 
 func ck(cond: bool, msg: String) -> void:
@@ -124,6 +128,34 @@ func _init() -> void:
 		"affix_ref writes through to the stored roll")
 	ck(Store.affix_ref(null).is_empty(), "affix_ref(null) is empty")
 	ck(Store.affix_ref(Object.new()).is_empty(), "affix_ref without a roll is empty")
+
+	# --- SlotData <-> ItemData sync (plate inserted into rig / extracted) ---
+	var itemData := Object.new()
+	var slot := FakeSlotData.new()
+	slot.itemData = itemData
+	Store.stamp(slot, 2, [{"stat": "protection", "value": 3.0}])
+	ck(Store.affixes(itemData).size() == 1, "stamp on slotData also stamps itemData")
+	ck(Store.tier(itemData) == 2, "tier visible on itemData after slot stamp")
+	ck(Store.is_stamped(itemData), "itemData stamped after slot stamp")
+	var slot2 := FakeSlotData.new()
+	slot2.itemData = itemData
+	ck(Store.affixes(slot2).size() == 1, "slotData reads affixes from itemData")
+	ck(Store.tier(slot2) == 2, "slotData reads tier from itemData")
+	ck(Store.is_stamped(slot2), "slotData stamped from itemData")
+	# heal: slotData has roll, itemData missing -> sync copies to itemData
+	var itemData2 := Object.new()
+	var slot3 := FakeSlotData.new()
+	slot3.itemData = itemData2
+	Store._stamp_one(slot3, 1, [{"stat": "regen", "value": 0.1}])
+	ck(Store.affixes(slot3).size() == 1, "affixes read heals itemData from slotData")
+	ck(Store.is_stamped(itemData2), "sync healed itemData stamp")
+	# heal reverse: itemData has roll, slotData missing
+	var itemData3 := Object.new()
+	Store._stamp_one(itemData3, 3, [{"stat": "max_hp", "value": 0.2}])
+	var slot4 := FakeSlotData.new()
+	slot4.itemData = itemData3
+	ck(Store.tier(slot4) == 3, "sync healed slotData tier from itemData")
+	ck(Store.affixes(slot4).size() == 1, "sync healed slotData affixes from itemData")
 
 	print("")
 	if fails > 0:

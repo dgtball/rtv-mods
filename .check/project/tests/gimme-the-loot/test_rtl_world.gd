@@ -176,7 +176,7 @@ func _init() -> void:
 	ck(Store.affixes(ground.slotData).size() == 1, "affixes copied")
 	ck(RTLSidecar.get_uid(ground.slotData) == "AKM|1|2", "uid copied")
 	ck(int(ground.slotData.amount) == 7, "vanilla amount kept")
-	ck(not Store.is_stamped(dst_sd), "the destination slotData is left untouched")
+	ck(not dst_sd.has_meta("rtl_loot_tier"), "the destination slotData is left untouched")
 	# nothing to carry
 	var plain := SlotData.new()
 	plain.itemData = src_sd.itemData

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.22] - 2026-12-02
+
+### Fixed
+- Armor plates keep their affixes when inserted into or removed from a rig.
+- Rig tooltips show inserted plate affixes reliably.
+
 ## [1.2.21] - 2026-12-02
 
 ### Changed
