@@ -11,7 +11,7 @@ $proj = Join-Path $checkRoot "project"
 function Assert-ModManifest {
     param([hashtable]$Cfg, [string]$RepoRoot)
 
-    foreach ($key in @("Mods", "PackExtensions", "PackIgnoreExtensions", "CheckExtensions", "VersionLinePattern")) {
+    foreach ($key in @("Mods", "PackExtensions", "PackIgnoreExtensions", "CheckExtensions", "PackExcludedDirs", "VersionLinePattern")) {
         if (-not $Cfg.ContainsKey($key)) { throw "mods.psd1: missing $key" }
     }
 
