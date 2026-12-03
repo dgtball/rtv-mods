@@ -10,7 +10,6 @@ const RING_XRAY_SRC := preload("res://mods/ThermalVTK/VTKEspRingXray.gdshader")
 const BODY_SCOPED_SRC := preload("res://mods/ThermalVTK/VTKEspBodyScoped.gdshader")
 const RING_SCOPED_SRC := preload("res://mods/ThermalVTK/VTKEspRingScoped.gdshader")
 const MINE_SCOPED_SRC := preload("res://mods/ThermalVTK/VTKMineScoped.gdshader")
-const PALETTE_SRC := preload("res://mods/ThermalVTK/VTKPalette.gdshader")
 
 static func body_los() -> Shader:
 	return BODY_LOS_SRC
@@ -33,6 +32,4 @@ static func ring_scoped() -> Shader:
 static func mine_scoped() -> Shader:
 	return MINE_SCOPED_SRC
 
-static func palette() -> Shader:
-	return PALETTE_SRC
 

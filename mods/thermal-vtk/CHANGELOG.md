@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.11.2] - 2026-12-03
+
+### Fixed
+
+- Thermal palette now covers the full 3D view, including decals and transparent world edges near walls.
+- NPC outlines and mine highlights keep their exact colours on top of the thermal view.
+
 ## [2.11.1] - 2026-12-03
 
 ### Changed
