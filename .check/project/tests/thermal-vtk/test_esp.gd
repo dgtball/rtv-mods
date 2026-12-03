@@ -289,7 +289,11 @@ func t_label_suffix_independent() -> void:
 	var rmat: ShaderMaterial = resp._outline._items[rid]["mat"]
 	ck(resp._outline.has(rid) and rmat.shader == Sh.body_xray(), "reveal past Distance goes through walls")
 	ck(resp._outline._items[rid]["ring"] != null, "outline reveal keeps the ring pass")
-	ck(rmesh.material_overlay == rmat, "reveal past Distance paints the bot mesh")
+	var rdup_ok := false
+	for c in rbot.get_children():
+		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META) and (c as MeshInstance3D).mesh == rmesh.mesh:
+			rdup_ok = (c as MeshInstance3D).material_override == rmat
+	ck(rdup_ok, "reveal past Distance paints the bot mesh via ESP duplicate")
 	# Expire the window: Time stays real (no fake clock), so tag the same way a
 	# timeout ages it — expires behind now. pick_trig erases it and the frame
 	# loop reaches the bot only through the skip branch. 1.10.1: the skip
@@ -631,7 +635,11 @@ func t_xray_layer_without_contour() -> void:
 	var mat: ShaderMaterial = esp._outline._items[id]["mat"]
 	ck(mat != null and mat.shader == Sh.body_xray(), "the reveal swaps the overlay to the depth-free material")
 	ck(esp._outline._items[id]["ring"] != null, "outline reveal keeps its ring")
-	ck(mesh.material_overlay == mat, "the revealed mesh carries it")
+	var dup_ok := false
+	for c in bot.get_children():
+		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META) and (c as MeshInstance3D).mesh == mesh.mesh:
+			dup_ok = (c as MeshInstance3D).material_override == mat
+	ck(dup_ok, "the revealed mesh carries it via ESP duplicate")
 	Tracker.tag_trig(esp._entries[id], "fire", 100.0, now - 1.0, 60.0)
 	esp._draw(Vector3.ZERO)
 	ck(not esp._outline.has(id), "an expired window clears the ring")
