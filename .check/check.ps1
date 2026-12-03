@@ -115,6 +115,16 @@ $cfg = Import-PowerShellDataFile -LiteralPath $manifestPath
 Assert-ModManifest -Cfg $cfg -RepoRoot $repoRoot
 $mods = @($cfg.Mods)
 
+foreach ($m in $mods) {
+    $dir = if ($m.Dir) { $m.Dir } else { $m.Slug }
+    $modTxt = Join-Path $repoRoot "mods\$dir\mod.txt"
+    $modText = [System.IO.File]::ReadAllText($modTxt, [System.Text.Encoding]::UTF8)
+    $found = [regex]::Matches($modText, "(?m)" + $cfg.VersionLinePattern)
+    if ($found.Count -ne 1) {
+        throw "mod.txt must contain exactly one canonical line 'version=`"x.y.z`"': $modTxt"
+    }
+}
+
 $testsRoot = Join-Path $proj "tests"
 if (-not (Test-Path -LiteralPath $testsRoot -PathType Container)) { throw "Tests folder not found: $testsRoot" }
 $knownSlugs = @($mods | ForEach-Object { $_.Slug })

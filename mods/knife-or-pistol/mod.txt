@@ -2,7 +2,6 @@
 name="Knife or Pistol"
 id="knife-or-pistol"
 version="1.0.1"
-
 [autoload]
 KnifeOrPistol="res://mods/KnifeOrPistol/KnifeOrPistol.gd"
 

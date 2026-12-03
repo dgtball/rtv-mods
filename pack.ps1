@@ -118,6 +118,15 @@ function Assert-ModManifest {
     }
 }
 
+function Get-ModVersion {
+    param([string]$Text, [string]$Path, [string]$Pattern)
+    $found = [regex]::Matches($Text, "(?m)" + $Pattern)
+    if ($found.Count -ne 1) {
+        throw "mod.txt must contain exactly one canonical line 'version=`"x.y.z`"': $Path"
+    }
+    return $found[0].Groups["version"].Value
+}
+
 $manifestPath = Join-Path $PSScriptRoot "mods.psd1"
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw "Manifest not found: $manifestPath"
@@ -155,8 +164,7 @@ foreach ($m in $selected) {
 
     Write-Host "=== $($m.Slug) ==="
     $modText = [System.IO.File]::ReadAllText($modTxt, [System.Text.Encoding]::UTF8)
-    $verMatch = [regex]::Match($modText, '(?m)^\s*version\s*=\s*"([^"]+)"\s*$')
-    $ver = if ($verMatch.Success) { $verMatch.Groups[1].Value } else { "" }
+    $ver = Get-ModVersion -Text $modText -Path $modTxt -Pattern $cfg.VersionLinePattern
     if ($ver) {
         Write-Host "Version in mod.txt: $ver"
         if ($m.VersionFile) {

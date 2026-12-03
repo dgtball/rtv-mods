@@ -1,0 +1,4 @@
+# Keep mod metadata and generated version files byte-stable across platforms.
+# pack.ps1 writes version.txt with LF; mod.txt must not flip back to CRLF.
+mods/**/mod.txt text eol=lf
+**/version.txt text eol=lf

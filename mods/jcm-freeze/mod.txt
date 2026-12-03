@@ -2,7 +2,6 @@
 name="Freeze for JCM"
 id="jcm-freeze"
 version="1.4.4"
-
 [dependencies]
 required=["juuzoz-jcm", "doinkoink-mcm"]
 
