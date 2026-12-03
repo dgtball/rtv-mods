@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.11.1] - 2026-12-03
+
+### Changed
+
+- Minor internal cleanup and documentation update.
+
 ## [2.11.0] - 2026-11-28
 ### Added
 - Live tuning panels let you adjust the thermal image and NPC highlights in game without changing saved settings.

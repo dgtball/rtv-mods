@@ -10,7 +10,7 @@ const Settings = preload("res://mods/ThermalVTK/VTKSettings.gd")
 const Outline = preload("res://mods/ThermalVTK/VTKOutline.gd")
 const WeaponOcclusion = preload("res://mods/ThermalVTK/VTKWeaponOcclusion.gd")
 const Dbg = preload("res://mods/ThermalVTK/VTKDebug.gd")
-const Paths = preload("res://mods/ThermalVTK/VTKPaths.gd")
+const Paths = preload("res://mods/ThermalVTK/TVKPaths.gd")
 const ScopeDebug = preload("res://mods/ThermalVTK/VTKScopeDebug.gd")
 const OPTIC = preload("res://mods/ThermalVTK/VTKOPTIC.gd")
 

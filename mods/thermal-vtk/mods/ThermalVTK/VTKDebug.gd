@@ -4,7 +4,7 @@ extends RefCounted
 # default; turned on from the MCM "Debug log" option.
 
 const LOG_PATH := "user://MCM/thermal-vtk/debug.log"
-const Paths = preload("res://mods/ThermalVTK/VTKPaths.gd")
+const Paths = preload("res://mods/ThermalVTK/TVKPaths.gd")
 # The file is the only sink. Until 2.3.0 every line was also print()ed, which
 # put the same diagnostic stream into godot.log. Rotation then keeps a
 # long-lived install from growing the file without bound.

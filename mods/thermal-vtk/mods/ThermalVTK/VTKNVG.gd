@@ -1,5 +1,5 @@
 ﻿extends Node
-const Paths = preload("res://mods/ThermalVTK/VTKPaths.gd")
+const Paths = preload("res://mods/ThermalVTK/TVKPaths.gd")
 const Settings = preload("res://mods/ThermalVTK/VTKSettings.gd")
 const Daylight = preload("res://mods/ThermalVTK/VTKDaylight.gd")
 const Palettes = preload("res://mods/ThermalVTK/VTKPalettes.gd")

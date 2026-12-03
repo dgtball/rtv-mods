@@ -19,7 +19,7 @@ extends RefCounted
 # rewritten. Vanilla files are never edited: the copy lives only in
 # ShaderMaterial overrides and is restored on reset.
 
-const Paths = preload("res://mods/ThermalVTK/VTKPaths.gd")
+const Paths = preload("res://mods/ThermalVTK/TVKPaths.gd")
 const Dbg = preload("res://mods/ThermalVTK/VTKDebug.gd")
 
 const SCOPE_SHADER := "res://Shaders/Scope.gdshader"
