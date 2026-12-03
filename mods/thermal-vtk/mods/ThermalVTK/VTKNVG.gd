@@ -146,8 +146,10 @@ func _attach_palette() -> void:
 	if _render_cam != cam:
 		if _render_cam != null and is_instance_valid(_render_cam):
 			Render.detach_palette_effect(_render_cam, _render_fx)
+			Render.restore_main_camera_mask(_render_cam)
 		_render_cam = cam
 	Render.attach_palette_effect(cam, _render_fx)
+	Render.apply_main_camera_mask(cam)
 
 
 func _scan_node(n: Node) -> void:

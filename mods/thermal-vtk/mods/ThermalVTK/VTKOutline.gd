@@ -1,16 +1,15 @@
 ﻿extends RefCounted
-# Owns ESP contour rendering per NPC in overlay mode (2.10.x diagnostic baseline):
-# applies direct display materials as `material_overlay` on source meshes in the
-# main 3D pass. OUTLINE is the only path: a translucent body (fill_alpha) plus a
-# ring band at the same alpha, with xray swapping depth_test_disabled variants;
-# color/brightness/cool/grow follow opts. Pass order is pinned with
-# render_priority (body floor, ring ceiling) so the tint draws under the band.
+# Owns ESP contour rendering per NPC on a dedicated ESP visual layer.
+# Instead of material_overlay on source meshes (which gets palettized by the
+# world palette pass), it creates duplicate MeshInstance3D nodes on the ESP
+# layer with the ESP ShaderMaterial as material_override. Duplicates are marked
+# NO_CONTOUR_META so collection skips them. Skinned meshes share the same
+# skeleton NodePath (sibling duplicate) so animation follows.
 
 const Shaders = preload("res://mods/ThermalVTK/VTKShaders.gd")
 const Dbg = preload("res://mods/ThermalVTK/VTKDebug.gd")
+const Render = preload("res://mods/ThermalVTK/VTKRender.gd")
 
-# Nodes the mod adds under a bot's subtree (marker, debug label, etc.) carry
-# this meta: the sweep must skip them.
 const NO_CONTOUR_META := "vtk_no_contour"
 
 var _items: Dictionary = {}
@@ -32,13 +31,6 @@ func recollect_info(id: int) -> String:
 		return ""
 	return str(entry.get("last_recollect", ""))
 
-# Snapshot of what the shaders actually hold for one NPC: the real uniforms,
-# the shader in use and the tracked mesh count. The per-frame subject log
-# reads this instead of the opts it was asked for, so a stale or swapped
-# material shows up as itself. The overlay trio (ok/lost/other) reads the
-# GeometryInstance3D nodes, not the entry — that is the only way to see a
-# contour that is perfect on paper but gone from the screen. Empty for an
-# unknown id.
 func material_info(id: int) -> Dictionary:
 	var entry: Dictionary = _items.get(id, {})
 	if entry.is_empty():
@@ -61,16 +53,18 @@ func material_info(id: int) -> Dictionary:
 	var ok := 0
 	var lost := 0
 	var other := 0
+	var dups: Dictionary = entry.get("dups", {})
 	var meshes = entry.get("meshes", [])
 	if meshes is Array:
 		for m in meshes:
 			var gi := m as GeometryInstance3D
 			if gi == null or not is_instance_valid(gi):
 				continue
-			if gi.material_overlay == body:
-				ok += 1
-			elif gi.material_overlay == null:
+			var dup = dups.get(gi.get_instance_id(), null)
+			if dup == null or not is_instance_valid(dup):
 				lost += 1
+			elif (dup as GeometryInstance3D).material_override == body:
+				ok += 1
 			else:
 				other += 1
 	info["overlay_ok"] = ok
@@ -127,9 +121,6 @@ func _valid_meshes(meshes: Array) -> Array:
 	return out
 
 func _material_for(xray: bool, depth_bypass: bool) -> Material:
-	# A scoped view without PIP must cross the vanilla Mask barrier but still
-	# hide behind real walls: that pair does the depth check in the shader.
-	# The separate x-ray trigger keeps its unrestricted through-wall pair.
 	var body_mat := ShaderMaterial.new()
 	if depth_bypass:
 		body_mat.shader = Shaders.body_scoped()
@@ -137,9 +128,6 @@ func _material_for(xray: bool, depth_bypass: bool) -> Material:
 		body_mat.shader = Shaders.body_xray()
 	else:
 		body_mat.shader = Shaders.body_los()
-	# The palette quad is the first transparent pass at -128, before vanilla
-	# optics. Explicit priorities put the translucent body above it and the ring
-	# band above the body: next_pass alone does not guarantee adjacency.
 	body_mat.render_priority = 20
 	var ring_mat := ShaderMaterial.new()
 	if depth_bypass:
@@ -170,16 +158,74 @@ func _set_material(entry: Dictionary, mat: Material) -> void:
 	entry["p_band"] = null
 	entry["p_cool"] = null
 	entry["p_rim"] = null
-	_apply_to(entry.get("meshes", []), mat)
+	_sync_dups(entry)
 
-# Overlay-mode write. A null material takes the contour off the source mesh.
-func _apply_to(meshes: Array, mat: Material) -> void:
+func _dup_for_source(entry: Dictionary, src: GeometryInstance3D):
+	var dups: Dictionary = entry.get("dups", {})
+	var key := src.get_instance_id()
+	var dup = dups.get(key, null)
+	if dup != null and is_instance_valid(dup):
+		return dup
+	if not (src is MeshInstance3D):
+		return null
+	var sm := src as MeshInstance3D
+	var dm := MeshInstance3D.new()
+	dm.name = "VTKESP_" + str(key)
+	dm.set_meta(NO_CONTOUR_META, true)
+	dm.mesh = sm.mesh
+	dm.skin = sm.skin
+	dm.skeleton = sm.skeleton
+	dm.transform = sm.transform
+	dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dm.layers = Render.ESP_LAYER_MASK
+	dm.visible = sm.visible
+	var parent := sm.get_parent()
+	if parent != null and is_instance_valid(parent):
+		parent.add_child(dm)
+	else:
+		return null
+	dups[key] = dm
+	entry["dups"] = dups
+	return dm
+
+func _sync_dups(entry: Dictionary) -> void:
+	var meshes: Array = _valid_meshes(entry.get("meshes", []))
+	var dups: Dictionary = entry.get("dups", {})
+	var keep: Dictionary = {}
+	var mat: Material = entry.get("mat")
 	for m in meshes:
-		if m == null or not is_instance_valid(m):
-			continue
 		var gi := m as GeometryInstance3D
-		if gi != null:
-			gi.material_overlay = mat
+		if gi == null or not is_instance_valid(gi):
+			continue
+		# Source overlay must stay untouched in separated mode.
+		if gi.material_overlay != null and gi.material_overlay == mat:
+			gi.material_overlay = null
+		var dup = _dup_for_source(entry, gi)
+		if dup == null or not is_instance_valid(dup):
+			continue
+		var dm := dup as MeshInstance3D
+		dm.mesh = (gi as MeshInstance3D).mesh
+		dm.skin = (gi as MeshInstance3D).skin
+		dm.skeleton = (gi as MeshInstance3D).skeleton
+		dm.transform = (gi as MeshInstance3D).transform
+		dm.visible = (gi as MeshInstance3D).visible
+		dm.layers = Render.ESP_LAYER_MASK
+		dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dm.material_override = mat
+		keep[gi.get_instance_id()] = true
+	# remove stale duplicates
+	for key in dups.keys():
+		if keep.has(key):
+			continue
+		var d = dups[key]
+		if d != null and is_instance_valid(d):
+			var dn := d as Node
+			dn.material_override = null
+			if dn.get_parent() != null:
+				dn.get_parent().remove_child(dn)
+			dn.free()
+		dups.erase(key)
+	entry["dups"] = dups
 
 func apply(id: int, node: Node, opts: Dictionary) -> void:
 	var meshes: Array = []
@@ -187,12 +233,11 @@ func apply(id: int, node: Node, opts: Dictionary) -> void:
 	var xray: bool = bool(opts.get("xray", false))
 	var bypass: bool = bool(opts.get("depth_bypass", false))
 	var mat: Material = _material_for(xray, bypass)
-	# Generation counts material creations for this id across re-applies, so a
-	# mid-session swap is visible in the subject log as a step, not a reset.
 	var prev: Dictionary = _items.get(id, {})
 	_items[id] = {
 		"node": node,
 		"meshes": meshes,
+		"dups": prev.get("dups", {}),
 		"mat": mat,
 		"ring": _ring_of(mat),
 		"mat_gen": int(prev.get("mat_gen", 0)) + 1,
@@ -211,13 +256,13 @@ func apply(id: int, node: Node, opts: Dictionary) -> void:
 	}
 	if Dbg.enabled:
 		Dbg.log("ESP_OUTLINE", "apply id=%d meshes=%d children=%d" % [id, meshes.size(), _child_count(node)])
-	_apply_to(meshes, mat)
-	# Seed the uniforms in the same frame: the first draw of a fresh bot must
-	# already carry its display state, not the shader default.
+	_sync_dups(_items[id])
 	refresh(id, opts)
 
 func refresh(id: int, opts: Dictionary) -> void:
-	var entry: Dictionary = _items.get(id)
+	if not _items.has(id):
+		return
+	var entry: Dictionary = _items[id]
 	if entry == null:
 		return
 	var node: Node = entry.get("node")
@@ -229,7 +274,6 @@ func refresh(id: int, opts: Dictionary) -> void:
 		var changed := int(entry.get("child_count", -1)) != fresh_count or not _same_meshes(stored, fresh)
 		if changed:
 			_recollect(id, entry, fresh, fresh_count)
-			# _recollect may update entry state; continue with uniform refresh.
 	if not _items.has(id):
 		return
 	entry = _items.get(id)
@@ -281,13 +325,10 @@ func refresh(id: int, opts: Dictionary) -> void:
 		entry["p_cool"] = cool
 	var p_rim = entry.get("p_rim")
 	if p_rim == null or not is_equal_approx(float(p_rim), rim):
-		# The body carries the same fresnel as the band, so the silhouette
-		# glows at its edges while the centre keeps its detail.
 		body_mat.set_shader_parameter("rim_power", rim)
 		if ring_mat != null:
 			ring_mat.set_shader_parameter("rim_power", rim)
 		entry["p_rim"] = rim
-	# Direct display: the translucent body and its band share one opacity.
 	var body_alpha: float = fill_alpha
 	var ring_alpha: float = fill_alpha
 	var p_alpha = entry.get("p_alpha")
@@ -299,9 +340,7 @@ func refresh(id: int, opts: Dictionary) -> void:
 		if p_ring_alpha == null or not is_equal_approx(float(p_ring_alpha), ring_alpha):
 			ring_mat.set_shader_parameter("alpha", ring_alpha)
 			entry["p_ring_alpha"] = ring_alpha
-	# Reassert overlays on valid tracked meshes so state changes do not leave
-	# partial/stale application (overlay-only baseline).
-	_apply_to(_valid_meshes(entry.get("meshes", [])), entry.get("mat"))
+	_sync_dups(entry)
 
 func _recollect(id: int, entry: Dictionary, fresh: Array = [], fresh_count: int = -1) -> void:
 	var node: Node = entry.get("node")
@@ -317,7 +356,7 @@ func _recollect(id: int, entry: Dictionary, fresh: Array = [], fresh_count: int 
 	entry["child_count"] = fresh_count
 	if _same_meshes(old_meshes, fresh):
 		entry["meshes"] = fresh
-		_apply_to(fresh, entry.get("mat"))
+		_sync_dups(entry)
 		return
 	entry["last_recollect"] = "%d->%d" % [old_meshes.size(), fresh.size()]
 	if Dbg.enabled:
@@ -327,23 +366,21 @@ func _recollect(id: int, entry: Dictionary, fresh: Array = [], fresh_count: int 
 		Dbg.log("ESP_OUTLINE", "recollect id=%d name=%s meshes=%d->%d children=%d->%d" % [
 			id, nname, old_meshes.size(), fresh.size(), old_children, fresh_count
 		])
-	# Remove overlay from meshes no longer tracked.
-	for m in old_meshes:
-		if m == null or not is_instance_valid(m):
-			continue
-		var gi := m as GeometryInstance3D
-		if gi == null:
-			continue
-		if not fresh.has(gi):
-			gi.material_overlay = null
 	entry["meshes"] = fresh
-	_apply_to(fresh, entry.get("mat"))
+	_sync_dups(entry)
 
 func clear(id: int) -> void:
 	var entry: Dictionary = _items.get(id)
 	if entry == null:
 		return
-	_apply_to(entry.get("meshes", []), null)
+	var dups: Dictionary = entry.get("dups", {})
+	for key in dups.keys():
+		var d = dups[key]
+		if d != null and is_instance_valid(d):
+			var dn := d as Node
+			if dn.get_parent() != null:
+				dn.get_parent().remove_child(dn)
+			dn.free()
 	_items.erase(id)
 
 func clear_all() -> void:
