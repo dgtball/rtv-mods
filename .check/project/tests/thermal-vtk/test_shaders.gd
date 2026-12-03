@@ -10,7 +10,6 @@ const RING_XRAY_RES := "res://mods/ThermalVTK/VTKEspRingXray.gdshader"
 const BODY_SCOPED_RES := "res://mods/ThermalVTK/VTKEspBodyScoped.gdshader"
 const RING_SCOPED_RES := "res://mods/ThermalVTK/VTKEspRingScoped.gdshader"
 const MINE_SCOPED_RES := "res://mods/ThermalVTK/VTKMineScoped.gdshader"
-const PaletteQuad = preload("res://mods/ThermalVTK/VTKPaletteQuad.gd")
 
 var fails := 0
 
@@ -31,10 +30,9 @@ func _run() -> void:
 	t_scoped_depth_contract()
 	t_mine_scoped_shader_contract()
 	t_band_contract()
-	t_nvg_compositor_contract()
+	t_nvg_canvas_contract()
 	t_palette_ramp()
-	t_palette_quad_contract()
-	t_single_palette_pass()
+	t_compositor_palette_contract()
 	t_nvg_shader_compiles()
 	t_runtime_contract()
 	t_daylight_contract()
@@ -111,14 +109,11 @@ func t_scoped_depth_contract() -> void:
 		ck(src.contains("depth_test_disabled") and src.contains("depth_draw_never"),
 			"scoped shader keeps the mask bypass and writes no depth")
 
-# Scoped mines cross the vanilla Mask but stay behind real walls: a flat
-# dedicated shader, with the ESP fresnel/grow logic left out.
 func t_mine_scoped_shader_contract() -> void:
 	if not FileAccess.file_exists(MINE_SCOPED_RES):
 		ck(false, "scoped mine shader file exists")
 		return
-	var sh_class: Variant = Sh
-	var sh: Shader = sh_class.call("mine_scoped")
+	var sh: Shader = Sh.mine_scoped()
 	ck(sh != null, "scoped mine shader resolves")
 	var names := _uniform_names(sh)
 	ck(names.has("mine_color"), "scoped mine shader exposes mine_color")
@@ -129,11 +124,10 @@ func t_mine_scoped_shader_contract() -> void:
 	for bad in ["rim_power", "grow"]:
 		ck(not src.contains(bad), "scoped mine shader has no %s" % bad)
 
-# Overlay-only baseline: direct display materials are applied as source overlays.
-# Outline keeps the stencil/ring chain and display uniforms.
 func t_band_contract() -> void:
 	var outline := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKOutline.gd")
-	ck(outline.contains("material_overlay"), "VTKOutline keeps overlay path")
+	ck(outline.contains("material_override"), "VTKOutline applies materials to ESP duplicates")
+	ck(outline.contains("NO_CONTOUR_META"), "VTKOutline marks duplicates to avoid recollection")
 	ck(outline.contains("outline_color"), "VTKOutline drives direct display color")
 	ck(outline.contains("brightness"), "VTKOutline drives direct display brightness")
 	ck(outline.contains("fill_alpha"), "VTKOutline drives direct display alpha")
@@ -142,9 +136,7 @@ func t_band_contract() -> void:
 	ck(not outline.contains("fill_mode"), "VTKOutline has no fill mode flag")
 	ck(not outline.contains("\"fill\""), "VTKOutline has no fill opts key")
 
-# NVG overlay palettizes/tints the background (no ESP compositor/buffer path in
-# 2.10.x baseline). No screen-space key detection/substitution remains.
-func t_nvg_compositor_contract() -> void:
+func t_nvg_canvas_contract() -> void:
 	var code := FileAccess.get_file_as_string(NVG_SHADER_RES)
 	ck(code.contains("uniform sampler2D screen_texture"), "overlay declares the screen sampler")
 	ck(code.contains("texture(screen_texture, SCREEN_UV)"), "overlay samples the frame itself")
@@ -162,48 +154,18 @@ func t_palette_ramp() -> void:
 	for bad in ["paletteStop0", "paletteOut", "inputGain", "inputKnee", "paletteStrength", "minePassthroughOn"]:
 		ck(not code.contains(bad), "canvas shader no longer declares %s" % bad)
 
-func t_palette_quad_contract() -> void:
-	var res := "res://mods/ThermalVTK/VTKPalette.gdshader"
-	ck(FileAccess.file_exists(res), "palette quad shader exists")
-	var src := FileAccess.get_file_as_string(res)
-	ck(src.contains("shader_type spatial"), "palette quad is a spatial shader")
-	var shader: Shader = load(res)
-	ck(shader != null and not shader.get_shader_uniform_list().is_empty(), "palette quad shader compiles")
-	ck(src.contains("uniform sampler2D screen_texture : hint_screen_texture"), "quad samples the screen copy")
-	ck(src.contains("POSITION = vec4(VERTEX.xy, 1.0, 1.0)"), "quad uses clip-space fullscreen position")
-	ck(src.contains("texture(screen_texture, SCREEN_UV)"), "quad samples with SCREEN_UV")
-	ck(src.contains("depth_test_disabled") and src.contains("depth_draw_never"), "quad never reads or writes depth")
-	for u in ["inputGain", "inputKnee", "paletteOut", "paletteAlpha", "paletteStop0", "paletteStop4"]:
-		ck(src.contains(u), "quad declares %s" % u)
-	ck(not src.contains("paletteStrength"), "palette mix is fixed, not a live uniform")
-	ck(not src.contains("minePassthrough"), "quad has no colour passthrough")
-	ck(src.contains("pow(v, 1.0 / 2.2)"), "quad applies display gamma before the ramp")
-	ck(src.contains("ALPHA = paletteAlpha"), "each palette pass sets its own alpha")
-
-func t_single_palette_pass() -> void:
-	# A second fullscreen pass over the transparent optic picture only blends
-	# the palette at partial alpha; that is what made the lens look washed out.
-	var cam := Camera3D.new()
-	var quad = PaletteQuad.new()
-	quad.attach(cam)
-	ck(cam.get_child_count() == 1, "only one palette quad is attached")
-	var mesh := cam.get_child(0) as MeshInstance3D
-	if mesh == null:
-		ck(false, "the remaining quad is a mesh")
-		cam.free()
-		quad.free()
-		return
-	ck(mesh.name == "VTKPaletteQuad", "the remaining quad is the world palette pass")
-	var mat := mesh.material_override as ShaderMaterial
-	if mat == null:
-		ck(false, "the palette quad carries a shader material")
-		cam.free()
-		quad.free()
-		return
-	ck(mat.render_priority == -128, "the single pass stays before optics")
-	ck(is_equal_approx(float(mat.get_shader_parameter("paletteAlpha")), 1.0), "the single pass is fully opaque")
-	cam.free()
-	quad.free()
+func t_compositor_palette_contract() -> void:
+	var fx := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKPaletteEffect.gd")
+	ck(fx.contains("extends CompositorEffect"), "palette effect extends CompositorEffect")
+	ck(fx.contains("EFFECT_CALLBACK_TYPE_POST_TRANSPARENT"), "palette effect uses POST_TRANSPARENT")
+	ck(fx.contains("#version 450"), "palette compute shader declares version 450")
+	ck(fx.contains("imageLoad(color_image"), "palette compute shader reads color buffer")
+	ck(fx.contains("imageStore(color_image"), "palette compute shader writes color buffer")
+	ck(fx.contains("paletteStop") or fx.contains("stop0"), "palette compute shader uses palette stops")
+	var render := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKRender.gd")
+	ck(render.contains("ESP_LAYER_BIT"), "render coordinator declares ESP layer")
+	ck(render.contains("attach_palette_effect"), "render coordinator attaches palette effect")
+	ck(render.contains("ensure_esp_overlay"), "render coordinator owns ESP overlay")
 
 func t_nvg_shader_compiles() -> void:
 	var sh = load(NVG_SHADER_RES)
@@ -221,20 +183,19 @@ func t_runtime_contract() -> void:
 	var owner := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKNVG.gd")
 	ck(owner.contains("func set_mine_color"), "VTKNVG owns mine display colour")
 	ck(owner.contains("func mine_color"), "VTKNVG exposes mine display colour")
-	for bad in ["set_esp_layer", "set_esp_demand", "func esp_buffer_layer", "func esp_composite_active", "func esp_buffer_viewport", "espTex", "espComposite", "MINE_KEY", "DET_ST_NORMAL", "DET_ST_COMBAT", "DET_ST_DEFEND", "DET_MINE", "set_esp_fill", "set_state_colors", "set_esp_brightness", "set_esp_on", "vtk_key_gain"]:
+	ck(owner.contains("VTKRender"), "VTKNVG routes palette through render coordinator")
+	ck(owner.contains("VTKPaletteEffect"), "VTKNVG owns palette effect instance")
+	for bad in ["VTKPaletteQuad", "set_esp_layer", "set_esp_demand", "func esp_buffer_layer", "func esp_composite_active", "func esp_buffer_viewport", "espTex", "espComposite", "MINE_KEY", "DET_ST_NORMAL", "DET_ST_COMBAT", "DET_ST_DEFEND", "DET_MINE", "set_esp_fill", "set_state_colors", "set_esp_brightness", "set_esp_on", "vtk_key_gain"]:
 		ck(not owner.contains(bad), "VTKNVG has no compositor/substitution token %s" % bad)
 	var store := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKShaders.gd")
 	ck(store.contains("func body_los"), "shader store exposes body_los")
 	ck(store.contains("func body_xray"), "shader store exposes body_xray")
 	ck(store.contains("func ring_los"), "shader store exposes ring_los")
 	ck(store.contains("func ring_xray"), "shader store exposes ring_xray")
-	for bad in ["body_los_key", "body_xray_key", "ring_los_key", "ring_xray_key", "Key.gdshader", "_key_cache"]:
+	for bad in ["palette(", "VTKPaletteQuad", "body_los_key", "body_xray_key", "ring_los_key", "ring_xray_key", "Key.gdshader", "_key_cache"]:
 		ck(not store.contains(bad), "shader store has no key-variant token %s" % bad)
 
 func t_daylight_contract() -> void:
-	var quad := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKPalette.gdshader")
-	ck(quad.contains("uniform float inputGain"), "palette quad declares the input gain")
-	ck(not quad.contains("dayMix"), "quad has no day curve uniform")
 	var owner := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKNVG.gd")
 	ck(owner.contains("_daylight_tick"), "VTKNVG applies the daylight model per frame")
 	ck(FileAccess.file_exists("res://mods/ThermalVTK/VTKDaylight.gd"), "daylight model exists")
