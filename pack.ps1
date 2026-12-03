@@ -17,20 +17,37 @@ if ($extra.Count -gt 0) {
     throw "Unexpected argument(s): $($extra -join ' '). Usage: pack.ps1 [-Mod <slug> | -All] [-OutDir <dir>]"
 }
 
-# One row per mod: Slug is the folder under mods\, Folder is the folder name
-# inside the .vmz (mods\<Folder>\ at the archive root), Artifact is the file name
-# players install (5.4.0 renamed the historic Loadouts.vmz), VersionFile says
-# whether the mod ships a version.txt next to its scripts (jcm-freeze does not).
-$mods = @(
-    @{ Slug = "vostok-toolkit"; Folder = "VTK";        Artifact = "VostokToolkit.vmz"; VersionFile = $true  },
-    @{ Slug = "thermal-vtk";    Folder = "ThermalVTK"; Artifact = "ThermalVTK.vmz";   VersionFile = $true  },
-    @{ Slug = "gimme-the-loot";  Folder = "RoadToLoot"; Artifact = "GimmeTheLoot.vmz";  VersionFile = $true  },
-    @{ Slug = "jcm-freeze";     Folder = "jcm-freeze"; Artifact = "Freeze.vmz";       VersionFile = $false },
-    @{ Slug = "knife-or-pistol"; Folder = "KnifeOrPistol"; Artifact = "KnifeOrPistol.vmz"; VersionFile = $false },
-    @{ Slug = "stop-spitting";   Folder = "StopSpitting";  Artifact = "StopSpitting.vmz";  VersionFile = $false },
-    @{ Slug = "battery-extractor"; Folder = "BatteryExtractor"; Artifact = "BatteryExtractor.vmz"; VersionFile = $false },
-    @{ Slug = "MoreCatFood";       Folder = "MoreCatFood";     Artifact = "MoreCatFood.vmz";     VersionFile = $false }
-)
+# The mod list, folder names, artifact names and extension sets live in
+# mods.psd1 so pack.ps1 and .check/check.ps1 cannot drift apart.
+function Assert-ModManifest {
+    param([object[]]$Mods)
+    if ($null -eq $Mods -or $Mods.Count -eq 0) { throw "mods.psd1: Mods is empty" }
+    foreach ($m in $Mods) {
+        foreach ($key in @("Slug", "Folder", "Artifact")) {
+            if (-not $m.ContainsKey($key) -or [string]::IsNullOrWhiteSpace([string]$m[$key])) {
+                throw "mods.psd1: every mod needs a non-empty $key"
+            }
+        }
+        if ([string]$m.Artifact -notmatch '(?i)\.vmz$') {
+            throw "mods.psd1: Artifact must end with .vmz: $($m.Artifact)"
+        }
+    }
+    foreach ($key in @("Slug", "Folder", "Artifact")) {
+        $vals = @($Mods | ForEach-Object { ([string]$_[$key]).ToLowerInvariant() })
+        $dupes = @($vals | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+        if ($dupes.Count -gt 0) {
+            throw "mods.psd1: duplicate ${key}: $($dupes -join ', ')"
+        }
+    }
+}
+
+$manifestPath = Join-Path $PSScriptRoot "mods.psd1"
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "Manifest not found: $manifestPath"
+}
+$cfg = Import-PowerShellDataFile -LiteralPath $manifestPath
+Assert-ModManifest -Mods @($cfg.Mods)
+$mods = @($cfg.Mods)
 
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot "dist" }
 if (-not (Test-Path -LiteralPath $OutDir -PathType Container)) {
@@ -51,14 +68,18 @@ Add-Type -AssemblyName "System.IO.Compression.FileSystem"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 foreach ($m in $selected) {
-    $src = Join-Path $PSScriptRoot "mods\$($m.Slug)"
+    # Dir is only for a folder whose name differs from the mod id.
+    $dir = if ($m.Dir) { $m.Dir } else { $m.Slug }
+    $src = Join-Path $PSScriptRoot "mods\$dir"
     $modTxt = Join-Path $src "mod.txt"
     if (-not (Test-Path -LiteralPath $modTxt -PathType Leaf)) {
         throw "mod.txt not found: $modTxt"
     }
 
     Write-Host "=== $($m.Slug) ==="
-    $ver = (Select-String -LiteralPath $modTxt -Pattern 'version\s*=\s*"([^"]+)"').Matches.Groups[1].Value
+    $modText = [System.IO.File]::ReadAllText($modTxt, [System.Text.Encoding]::UTF8)
+    $verMatch = [regex]::Match($modText, '(?m)^\s*version\s*=\s*"([^"]+)"\s*$')
+    $ver = if ($verMatch.Success) { $verMatch.Groups[1].Value } else { "" }
     if ($ver) {
         Write-Host "Version in mod.txt: $ver"
         if ($m.VersionFile) {
@@ -68,11 +89,12 @@ foreach ($m in $selected) {
             [System.IO.File]::WriteAllText($verFile, $ver + "`n", $utf8)
             Write-Host "  + mods/$($m.Folder)/version.txt ($ver)"
         }
-        # README: first "**Label:** <digits>" line follows mod.txt.
+        # README: sync only the "**Version:**" line, never another bold label.
         $readme = Join-Path $src "README.md"
         if (Test-Path -LiteralPath $readme -PathType Leaf) {
             $rd = [System.IO.File]::ReadAllText($readme, [System.Text.Encoding]::UTF8)
-            $rd2 = [regex]::Replace($rd, '(?m)^(\*\*[^*]+:\*\*\s*)[0-9][0-9a-zA-Z.\-]*', ('${1}' + $ver))
+            $rdPattern = [regex]'(?m)^(\*\*Version:\*\*\s*)[0-9][0-9a-zA-Z.\-]*'
+            $rd2 = $rdPattern.Replace($rd, ('${1}' + $ver), 1)
             if ($rd2 -ne $rd) {
                 [System.IO.File]::WriteAllText($readme, $rd2, $utf8)
                 Write-Host "README version synced to $ver"
@@ -94,44 +116,54 @@ foreach ($m in $selected) {
     }
 
     $outFile = Join-Path $OutDir $m.Artifact
-    $tmpZip = Join-Path ([System.IO.Path]::GetTempPath()) ("vtkpack_" + [guid]::NewGuid().ToString("N") + ".vmz")
-    $stream = [System.IO.File]::Create($tmpZip)
-    $zip = New-Object System.IO.Compression.ZipArchive($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+    # Write beside the artifact so the final move stays on one volume and a
+    # failed build never leaves a half-written .vmz behind.
+    $tmpZip = Join-Path $OutDir ("." + [System.IO.Path]::GetFileNameWithoutExtension($m.Artifact) + "." + [guid]::NewGuid().ToString("N") + ".tmp")
     try {
-        foreach ($en in $entries) {
-            $srcPath = Join-Path $src ($en -replace "/", "\")
-            Write-Host "  + $en"
-            if ($en -like "*.gd") {
-                # Shipped GDScript is stripped of whole-line comments, blank lines
-                # and CR: pure weight saving (about 40%), no code change. The
-                # readable sources under mods\<slug>\ stay untouched.
-                $lines = [System.IO.File]::ReadAllText($srcPath, [System.Text.Encoding]::UTF8) -split "\r?\n"
-                $kept = New-Object System.Collections.Generic.List[string]
-                foreach ($ln in $lines) {
-                    $t = $ln.Trim()
-                    if ($t -eq "" -or $t.StartsWith("#")) { continue }
-                    $kept.Add($ln.TrimEnd())
+        $stream = [System.IO.File]::Create($tmpZip)
+        $zip = New-Object System.IO.Compression.ZipArchive($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($en in $entries) {
+                $srcPath = Join-Path $src ($en -replace "/", "\")
+                Write-Host "  + $en"
+                if ($en -like "*.gd") {
+                    # Shipped GDScript is stripped of whole-line comments, blank lines
+                    # and CR: pure weight saving (about 40%), no code change. The
+                    # readable sources under mods\<slug>\ stay untouched.
+                    $lines = [System.IO.File]::ReadAllText($srcPath, [System.Text.Encoding]::UTF8) -split "\r?\n"
+                    $kept = New-Object System.Collections.Generic.List[string]
+                    foreach ($ln in $lines) {
+                        $t = $ln.Trim()
+                        if ($t -eq "" -or $t.StartsWith("#")) { continue }
+                        $kept.Add($ln.TrimEnd())
+                    }
+                    $bytes = $utf8.GetBytes([string]::Join("`n", $kept) + "`n")
+                    $entry = $zip.CreateEntry($en, [System.IO.Compression.CompressionLevel]::Optimal)
+                    $es = $entry.Open()
+                    $es.Write($bytes, 0, $bytes.Length)
+                    $es.Dispose()
                 }
-                $bytes = $utf8.GetBytes([string]::Join("`n", $kept) + "`n")
-                $entry = $zip.CreateEntry($en, [System.IO.Compression.CompressionLevel]::Optimal)
-                $es = $entry.Open()
-                $es.Write($bytes, 0, $bytes.Length)
-                $es.Dispose()
-            }
-            else {
-                [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $srcPath, $en, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+                else {
+                    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $srcPath, $en, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+                }
             }
         }
-    }
-    finally {
-        $zip.Dispose()
-        $stream.Dispose()
-    }
+        finally {
+            $zip.Dispose()
+            $stream.Dispose()
+        }
 
-    if (Test-Path -LiteralPath $outFile) {
-        Remove-Item -LiteralPath $outFile -Force
+        if (Test-Path -LiteralPath $outFile) {
+            Remove-Item -LiteralPath $outFile -Force
+        }
+        Move-Item -LiteralPath $tmpZip -Destination $outFile -Force
     }
-    Move-Item -LiteralPath $tmpZip -Destination $outFile -Force
+    catch {
+        if (Test-Path -LiteralPath $tmpZip) {
+            Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    }
 
     $sizeKb = [math]::Round((Get-Item -LiteralPath $outFile).Length / 1KB, 1)
     Write-Host ""
