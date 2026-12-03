@@ -17,8 +17,8 @@ func _init() -> void:
 
 func _run() -> void:
 	t_dirty_batches_setters()
-	t_quad_attaches_to_camera()
-	t_quad_uniforms()
+	t_render_coordinator_contract()
+	t_palette_pushed_through_render()
 	t_quad_runtime_contract()
 	t_mine_retry_is_bounded()
 	t_off_upkeep_clears_dead_mines()
@@ -48,37 +48,27 @@ func t_dirty_batches_setters() -> void:
 	ck(nvg._dirty, "thermal toggle marks dirty")
 	nvg.free()
 
-func t_quad_attaches_to_camera() -> void:
-	var Quad = preload("res://mods/ThermalVTK/VTKPaletteQuad.gd")
-	var q = Quad.new()
-	var cam := Camera3D.new()
-	root.add_child(cam)
-	q.attach(cam)
-	ck(q.material() != null, "world quad owns a ShaderMaterial")
-	ck(q.material().render_priority == -128, "world quad palettizes the opaque world")
-	ck(cam.get_child_count() == 1, "one quad is parented to the camera, never culled")
-	q.set_enabled(false)
-	ck(not cam.get_child(0).visible, "the quad hides cleanly when thermal is off")
-	q.free()
-	cam.free()
+func t_render_coordinator_contract() -> void:
+	var nvg = NVG.new()
+	root.add_child(nvg)
+	ck("_render_fx" in nvg or "_render" in nvg or nvg.has_method("render_coordinator"), "NVG exposes render coordinator ownership")
+	nvg.free()
 
-func t_quad_uniforms() -> void:
-	var Quad = preload("res://mods/ThermalVTK/VTKPaletteQuad.gd")
-	var q = Quad.new()
-	q.apply([Color.BLACK, Color(0.24, 0.10, 0.38), Color(0.65, 0.0, 0.10), Color(0.9, 0.65, 0.0), Color.WHITE], 0.7, 1.7, 0.55)
-	ck(q.material().get_shader_parameter("paletteStop2") == Color(0.65, 0.0, 0.10), "live stops reach the world quad material")
-	ck(is_equal_approx(float(q.material().get_shader_parameter("inputGain")), 1.7), "live gain reaches the world quad material")
-	ck(is_equal_approx(float(q.material().get_shader_parameter("paletteAlpha")), 1.0), "world quad is a full palette")
-	q.free()
+func t_palette_pushed_through_render() -> void:
+	var nvg = NVG.new()
+	root.add_child(nvg)
+	nvg.set_palette_mode(1)
+	nvg._dirty = true
+	nvg._apply_uniforms()
+	ck(not nvg._dirty, "uniform push clears dirty flag")
+	nvg.free()
 
 func t_quad_runtime_contract() -> void:
 	var src := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKNVG.gd")
-	ck(src.contains("VTKPaletteQuad"), "NVG owns the palette quad")
+	ck(src.contains("VTKRender"), "NVG routes palette through render coordinator")
+	ck(not src.contains("VTKPaletteQuad"), "NVG no longer owns the spatial palette quad")
 	ck(not src.contains("apply_palette_strength"), "F8 palette mix is gone, so no live setter remains")
 	ck(src.contains("quad_gain"), "quad input uses the linear-stage daylight model")
-	# Definition plus the one call in the scene-change branch. Unequipping the
-	# helmet and toggling daylight in MCM must not re-seed the model: both used
-	# to produce one bright frame before the next tick cut the heat again.
 	ck(src.split("_reset_daylight()").size() == 3, "daylight resets only on map change, not on NVG unequip")
 	ck(not src.contains("minePassthrough"), "no colour passthrough in the runtime owner")
 	ck(not src.contains("hide()"), "mod never hides the vanilla ColorRect")

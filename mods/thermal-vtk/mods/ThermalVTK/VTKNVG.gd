@@ -6,7 +6,8 @@ const Palettes = preload("res://mods/ThermalVTK/VTKPalettes.gd")
 const States = preload("res://mods/ThermalVTK/VTKStates.gd")
 const Dbg = preload("res://mods/ThermalVTK/VTKDebug.gd")
 const SceneProbe = preload("res://mods/ThermalVTK/VTKSceneProbe.gd")
-const PaletteQuad = preload("res://mods/ThermalVTK/VTKPaletteQuad.gd")
+const Render = preload("res://mods/ThermalVTK/VTKRender.gd")
+const PaletteEffect = preload("res://mods/ThermalVTK/VTKPaletteEffect.gd")
 const Shaders = preload("res://mods/ThermalVTK/VTKShaders.gd")
 
 # Owns the NVG overlay shader, the world palette quad and mine highlighting.
@@ -51,7 +52,8 @@ var _shader: Shader = null
 var _nvg_root: Node = null
 var _nvg_mat_node: Node = null
 var _installed: bool = false
-var _quad = null
+var _render_fx = null
+var _render_cam: Camera3D = null
 
 var _mat_mine: StandardMaterial3D = null
 var _mat_mine_scoped: ShaderMaterial = null
@@ -115,10 +117,9 @@ func _ready() -> void:
 	_mat_mine_scoped = _scoped_mine_material(_mine_color)
 	_current_mine_material = _mat_mine
 
-	# The quad node stays ours; only its mesh is parented to the live camera.
-	_quad = PaletteQuad.new()
-	add_child(_quad)
-	_attach_quad()
+	# Palette runs as a CompositorEffect on the active camera.
+	_render_fx = PaletteEffect.new()
+	_attach_palette()
 
 	get_tree().node_added.connect(_on_node_added)
 	_scene_ref = get_tree().current_scene
@@ -128,21 +129,25 @@ func _ready() -> void:
 func _reseed(scene: Node) -> void:
 	if scene == null:
 		return
-	_attach_quad()
+	_attach_palette()
 	_scan_node(scene)
 
 
-# The camera is recreated on every map load. Reattach lazily: when no camera is
-# current yet the old mesh goes with its parent and attach() rebuilds it.
-func _attach_quad() -> void:
-	if _quad == null:
+# The camera is recreated on every map load. Reattach lazily.
+func _attach_palette() -> void:
+	if _render_fx == null:
 		return
 	var vp := get_viewport()
 	if vp == null:
 		return
 	var cam := vp.get_camera_3d()
-	if cam != null:
-		_quad.attach(cam)
+	if cam == null or not is_instance_valid(cam):
+		return
+	if _render_cam != cam:
+		if _render_cam != null and is_instance_valid(_render_cam):
+			Render.detach_palette_effect(_render_cam, _render_fx)
+		_render_cam = cam
+	Render.attach_palette_effect(cam, _render_fx)
 
 
 func _scan_node(n: Node) -> void:
@@ -268,11 +273,9 @@ func _apply_uniforms() -> void:
 	_refresh_input_gain()
 	_dirty = false
 	_refresh_mine_material()
-	# The quad is independent of the canvas material: push its uniforms before
-	# the overlay guards, otherwise a missing ColorRect would freeze the palette
-	# while the F8/F9 panels are still changing it.
-	if _quad != null:
-		_quad.apply(Palettes.stops(set_palette), Palettes.output(), _input_gain, lerpf(1.0, set_highlight_knee, _day_mix))
+	# Palette effect is independent of the NVG overlay material.
+	if _render_fx != null and _render_fx.has_method("set_palette"):
+		_render_fx.set_palette(Palettes.stops(set_palette), Palettes.output(), _input_gain, lerpf(1.0, set_highlight_knee, _day_mix), set_thermal and _nvg_active())
 	if not _installed or _nvg_mat_node == null or not is_instance_valid(_nvg_mat_node):
 		if _nvg_mat_node != null and not is_instance_valid(_nvg_mat_node):
 			_nvg_mat_node = null
@@ -358,11 +361,9 @@ func _process(delta: float) -> void:
 		_reseed(_scene_ref)
 		_tick_cd = 0.0
 		_reset_daylight()
-	_attach_quad()
+	_attach_palette()
 	var worn := _nvg_active()
 	var on := set_thermal and worn
-	if _quad != null:
-		_quad.set_enabled(on)
 	if worn != _was_worn:
 		_was_worn = worn
 		_dirty = true
