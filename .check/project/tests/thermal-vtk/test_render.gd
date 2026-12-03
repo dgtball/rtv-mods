@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Render = preload("res://mods/ThermalVTK/VTKRender.gd")
+const PaletteEffect = preload("res://mods/ThermalVTK/VTKPaletteEffect.gd")
 
 var fails := 0
 
@@ -19,6 +20,8 @@ func _run() -> void:
 	t_apply_mask_excludes_esp()
 	t_restore_mask_restores_prior()
 	t_null_camera_noop()
+	t_palette_effect_contract()
+	t_render_attach_detach_idempotent()
 	print("")
 	if fails == 0:
 		print("Render tests passed")
@@ -57,3 +60,31 @@ func t_null_camera_noop() -> void:
 	Render.apply_main_camera_mask(cam)
 	Render.restore_main_camera_mask(cam)
 	ck(true, "null/freed camera does not crash")
+
+func t_palette_effect_contract() -> void:
+	var fx = PaletteEffect.new()
+	ck(fx is CompositorEffect, "palette effect extends CompositorEffect")
+	ck(fx.effect_callback_type == CompositorEffect.EFFECT_CALLBACK_TYPE_POST_TRANSPARENT, "palette effect defaults to POST_TRANSPARENT")
+	ck(fx.has_method("set_palette"), "palette effect exposes set_palette")
+	fx.set_palette([Color.BLACK, Color.RED, Color.YELLOW, Color.WHITE, Color.WHITE], 0.7, 1.7, 0.55, true)
+	ck(true, "set_palette accepts stops/out/gain/knee/enabled")
+
+func t_render_attach_detach_idempotent() -> void:
+	var cam := Camera3D.new()
+	cam.compositor = Compositor.new()
+	var fx = PaletteEffect.new()
+	Render.attach_palette_effect(cam, fx)
+	Render.attach_palette_effect(cam, fx)
+	var count := 0
+	for e in cam.compositor.compositor_effects:
+		if e == fx:
+			count += 1
+	ck(count == 1, "attach_palette_effect is idempotent")
+	Render.detach_palette_effect(cam, fx)
+	Render.detach_palette_effect(cam, fx)
+	var count2 := 0
+	for e in cam.compositor.compositor_effects:
+		if e == fx:
+			count2 += 1
+	ck(count2 == 0, "detach_palette_effect is idempotent")
+	cam.free()

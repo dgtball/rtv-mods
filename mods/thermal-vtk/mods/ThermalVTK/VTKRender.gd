@@ -31,3 +31,31 @@ static func restore_main_camera_mask(cam) -> void:
 	if c.has_meta(_MASK_META):
 		c.cull_mask = int(c.get_meta(_MASK_META))
 		c.remove_meta(_MASK_META)
+
+static func attach_palette_effect(cam, fx) -> void:
+	if cam == null or not is_instance_valid(cam) or fx == null or not is_instance_valid(fx):
+		return
+	if not (cam is Camera3D):
+		return
+	var c := cam as Camera3D
+	if c.compositor == null:
+		c.compositor = Compositor.new()
+	var effects: Array = c.compositor.compositor_effects
+	if effects.has(fx):
+		return
+	effects.append(fx)
+	c.compositor.compositor_effects = effects
+
+static func detach_palette_effect(cam, fx) -> void:
+	if cam == null or not is_instance_valid(cam) or fx == null or not is_instance_valid(fx):
+		return
+	if not (cam is Camera3D):
+		return
+	var c := cam as Camera3D
+	if c.compositor == null:
+		return
+	var effects: Array = c.compositor.compositor_effects
+	if not effects.has(fx):
+		return
+	effects.erase(fx)
+	c.compositor.compositor_effects = effects
