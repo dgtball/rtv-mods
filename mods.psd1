@@ -9,6 +9,7 @@
         @{ Slug = "battery-extractor"; Folder = "BatteryExtractor"; Artifact = "BatteryExtractor.vmz"; VersionFile = $false },
         @{ Slug = "more-cat-food";    Folder = "MoreCatFood";   Artifact = "MoreCatFood.vmz";     VersionFile = $false; Dir = "MoreCatFood" }
     )
+    VersionLinePattern  = '^version="(?<version>(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))"$'
     PackExtensions       = @(".gd", ".tres", ".tscn", ".gdshader", ".webp", ".png", ".ogg")
     PackIgnoreExtensions = @(".uid", ".import", ".bak", ".tmp", ".md", ".vmz")
     CheckExtensions      = @(".gd", ".tres", ".gdshader")

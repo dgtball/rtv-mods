@@ -9,24 +9,101 @@ $repoRoot = Split-Path $checkRoot -Parent
 $proj = Join-Path $checkRoot "project"
 
 function Assert-ModManifest {
-    param([object[]]$Mods)
-    if ($null -eq $Mods -or $Mods.Count -eq 0) { throw "mods.psd1: Mods is empty" }
-    foreach ($m in $Mods) {
+    param([hashtable]$Cfg, [string]$RepoRoot)
+
+    foreach ($key in @("Mods", "PackExtensions", "PackIgnoreExtensions", "CheckExtensions", "VersionLinePattern")) {
+        if (-not $Cfg.ContainsKey($key)) { throw "mods.psd1: missing $key" }
+    }
+
+    $mods = @($Cfg.Mods)
+    if ($mods.Count -eq 0) { throw "mods.psd1: Mods is empty" }
+
+    foreach ($setName in @("PackExtensions", "PackIgnoreExtensions", "CheckExtensions")) {
+        $vals = @($Cfg[$setName])
+        if ($vals.Count -eq 0) { throw "mods.psd1: $setName is empty" }
+        foreach ($v in $vals) {
+            if ([string]$v -notmatch '^\.[A-Za-z0-9]+$') {
+                throw "mods.psd1: $setName entry must look like '.gd': '$v'"
+            }
+        }
+        $dupes = @($vals | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+        if ($dupes.Count -gt 0) { throw "mods.psd1: duplicate $setName entry: $($dupes -join ', ')" }
+    }
+
+    $pack = @($Cfg.PackExtensions | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    $ignore = @($Cfg.PackIgnoreExtensions | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    $overlap = @($pack | Where-Object { $_ -in $ignore })
+    if ($overlap.Count -gt 0) {
+        throw "mods.psd1: extension in both PackExtensions and PackIgnoreExtensions: $($overlap -join ', ')"
+    }
+
+    foreach ($d in @($Cfg.PackExcludedDirs)) {
+        $s = [string]$d
+        if ([string]::IsNullOrWhiteSpace($s) -or $s.Trim() -ne $s -or
+            $s -match '^([A-Za-z]:|[\\/])' -or $s -match '[\\/]$' -or
+            $s -match '(^|[\\/])\.\.([\\/]|$)') {
+            throw "mods.psd1: PackExcludedDirs entry must be a relative path without '..' or edge slashes: '$s'"
+        }
+    }
+
+    foreach ($m in $mods) {
         foreach ($key in @("Slug", "Folder", "Artifact")) {
             if (-not $m.ContainsKey($key) -or [string]::IsNullOrWhiteSpace([string]$m[$key])) {
                 throw "mods.psd1: every mod needs a non-empty $key"
             }
         }
-        if ([string]$m.Artifact -notmatch '(?i)\.vmz$') {
-            throw "mods.psd1: Artifact must end with .vmz: $($m.Artifact)"
+        if ([string]$m.Slug -notmatch '^[a-z0-9][a-z0-9-]*$') {
+            throw "mods.psd1: Slug must be lowercase letters, digits and dashes: '$($m.Slug)'"
+        }
+        if ([string]$m.Artifact -notmatch '(?i)^[^\\/]+\.vmz$') {
+            throw "mods.psd1: Artifact must be a file name ending in .vmz: $($m.Artifact)"
+        }
+        if ($m.ContainsKey("VersionFile") -and $m.VersionFile -isnot [bool]) {
+            throw "mods.psd1: VersionFile must be `$true or `$false: $($m.Slug)"
+        }
+        foreach ($key in @("Folder", "Dir")) {
+            if (-not $m.ContainsKey($key)) { continue }
+            $s = [string]$m[$key]
+            if ([string]::IsNullOrWhiteSpace($s) -or $s -match '[\\/]' -or $s -eq '.' -or $s -eq '..') {
+                throw "mods.psd1: $key must be a single folder name: '$s'"
+            }
+        }
+
+        $dir = if ($m.Dir) { [string]$m.Dir } else { [string]$m.Slug }
+        $root = Join-Path $RepoRoot "mods\$dir"
+        $modTxt = Join-Path $root "mod.txt"
+        if (-not (Test-Path -LiteralPath $modTxt -PathType Leaf)) {
+            throw "Mod folder not found or missing mod.txt: $root"
+        }
+        $inner = Join-Path $root "mods\$($m.Folder)"
+        if (-not (Test-Path -LiteralPath $inner -PathType Container)) {
+            throw "Mod sources not found: $inner"
+        }
+
+        $modText = [System.IO.File]::ReadAllText($modTxt, [System.Text.Encoding]::UTF8)
+        $idMatch = [regex]::Match($modText, '(?m)^id="(?<id>[a-z0-9][a-z0-9-]*)"\r?$')
+        if (-not $idMatch.Success -or $idMatch.Groups["id"].Value -ne [string]$m.Slug) {
+            throw "mod.txt id must be '$($m.Slug)': $modTxt"
         }
     }
+
     foreach ($key in @("Slug", "Folder", "Artifact")) {
-        $vals = @($Mods | ForEach-Object { ([string]$_[$key]).ToLowerInvariant() })
+        $vals = @($mods | ForEach-Object { ([string]$_[$key]).ToLowerInvariant() })
         $dupes = @($vals | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
-        if ($dupes.Count -gt 0) {
-            throw "mods.psd1: duplicate ${key}: $($dupes -join ', ')"
-        }
+        if ($dupes.Count -gt 0) { throw "mods.psd1: duplicate ${key}: $($dupes -join ', ')" }
+    }
+
+    $dirs = @($mods | ForEach-Object { if ($_.Dir) { [string]$_.Dir } else { [string]$_.Slug } })
+    $dirDupes = @($dirs | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($dirDupes.Count -gt 0) { throw "mods.psd1: duplicate mod folder: $($dirDupes -join ', ')" }
+
+    $registered = @($dirs)
+    $actual = @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot "mods") -Directory | Where-Object {
+        Test-Path -LiteralPath (Join-Path $_.FullName "mod.txt") -PathType Leaf
+    } | ForEach-Object { $_.Name })
+    $unknown = @($actual | Where-Object { $_ -notin $registered })
+    if ($unknown.Count -gt 0) {
+        throw "Mod folder(s) not registered in mods.psd1: $($unknown -join ', ')"
     }
 }
 
@@ -35,7 +112,7 @@ if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw "Manifest not found: $manifestPath"
 }
 $cfg = Import-PowerShellDataFile -LiteralPath $manifestPath
-Assert-ModManifest -Mods @($cfg.Mods)
+Assert-ModManifest -Cfg $cfg -RepoRoot $repoRoot
 $mods = @($cfg.Mods)
 
 $testsRoot = Join-Path $proj "tests"
