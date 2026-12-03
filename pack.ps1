@@ -127,6 +127,45 @@ function Get-ModVersion {
     return $found[0].Groups["version"].Value
 }
 
+function Assert-VersionSurface {
+    param([hashtable]$Mod, [string]$Src, [string]$Ver, [string]$RootReadme)
+
+    $readme = Join-Path $Src "README.md"
+    if (-not (Test-Path -LiteralPath $readme -PathType Leaf)) { throw "README.md not found: $readme" }
+    $rd = [System.IO.File]::ReadAllText($readme, [System.Text.Encoding]::UTF8)
+    if ([regex]::Matches($rd, '(?m)^\*\*Version:\*\*\s*\S+').Count -ne 1) {
+        throw "README.md must contain exactly one '**Version:**' line: $readme"
+    }
+
+    $changelog = Join-Path $Src "CHANGELOG.md"
+    if (-not (Test-Path -LiteralPath $changelog -PathType Leaf)) { throw "CHANGELOG.md not found: $changelog" }
+    $cl = [System.IO.File]::ReadAllText($changelog, [System.Text.Encoding]::UTF8)
+    $top = [regex]::Match($cl, '(?m)^## \[(?<v>[^\]]+)\] - (?<d>\d{4}-\d{2}-\d{2})\r?$')
+    if (-not $top.Success) {
+        throw "CHANGELOG.md has no '## [x.y.z] - YYYY-MM-DD' heading: $changelog"
+    }
+    if ($top.Groups["v"].Value -ne $Ver) {
+        throw "CHANGELOG.md top version $($top.Groups['v'].Value) does not match mod.txt ${Ver}: $changelog"
+    }
+
+    if (-not (Test-Path -LiteralPath $RootReadme -PathType Leaf)) { throw "Root README.md not found: $RootReadme" }
+    $root = [System.IO.File]::ReadAllText($RootReadme, [System.Text.Encoding]::UTF8)
+    $rowPattern = '(?m)^\|\s*[^|\r\n]*\(`' + [regex]::Escape([string]$Mod.Slug) + '`\)[^|\r\n]*\|[^|\r\n]*\|\s*(?<ver>[^|\s]+)\s*\|'
+    $row = [regex]::Match($root, $rowPattern)
+    if (-not $row.Success) { throw "Root README.md has no version row for '$($Mod.Slug)': $RootReadme" }
+    if ($row.Groups["ver"].Value -ne $Ver) {
+        throw "Root README.md version $($row.Groups['ver'].Value) does not match mod.txt $Ver for '$($Mod.Slug)'"
+    }
+
+    $verFile = Join-Path $Src "mods\$($Mod.Folder)\version.txt"
+    if ($Mod.VersionFile) {
+        $inner = Split-Path -Parent $verFile
+        if (-not (Test-Path -LiteralPath $inner -PathType Container)) { throw "Mod sources not found: $inner" }
+    } elseif (Test-Path -LiteralPath $verFile -PathType Leaf) {
+        throw "version.txt exists for a mod without VersionFile: $verFile"
+    }
+}
+
 $manifestPath = Join-Path $PSScriptRoot "mods.psd1"
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw "Manifest not found: $manifestPath"
@@ -153,40 +192,50 @@ Add-Type -AssemblyName "System.IO.Compression"
 Add-Type -AssemblyName "System.IO.Compression.FileSystem"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
+$rootReadme = Join-Path $PSScriptRoot "README.md"
+$plan = @()
 foreach ($m in $selected) {
-    # Dir is only for a folder whose name differs from the mod id.
     $dir = if ($m.Dir) { $m.Dir } else { $m.Slug }
     $src = Join-Path $PSScriptRoot "mods\$dir"
     $modTxt = Join-Path $src "mod.txt"
-    if (-not (Test-Path -LiteralPath $modTxt -PathType Leaf)) {
-        throw "mod.txt not found: $modTxt"
-    }
-
-    Write-Host "=== $($m.Slug) ==="
     $modText = [System.IO.File]::ReadAllText($modTxt, [System.Text.Encoding]::UTF8)
     $ver = Get-ModVersion -Text $modText -Path $modTxt -Pattern $cfg.VersionLinePattern
-    if ($ver) {
-        Write-Host "Version in mod.txt: $ver"
-        if ($m.VersionFile) {
-            # Own copy inside the mod namespace: at runtime res://mod.txt is shared
-            # by every installed mod and may belong to someone else.
-            $verFile = Join-Path $src "mods\$($m.Folder)\version.txt"
-            [System.IO.File]::WriteAllText($verFile, $ver + "`n", $utf8)
-            Write-Host "  + mods/$($m.Folder)/version.txt ($ver)"
+    Assert-VersionSurface -Mod $m -Src $src -Ver $ver -RootReadme $rootReadme
+    $plan += [pscustomobject]@{ Mod = $m; Src = $src; Ver = $ver }
+}
+
+foreach ($p in $plan) {
+    $m = $p.Mod
+    $src = $p.Src
+    $ver = $p.Ver
+
+    Write-Host "=== $($m.Slug) ==="
+    Write-Host "Version in mod.txt: $ver"
+    if ($m.VersionFile) {
+        $verFile = Join-Path $src "mods\$($m.Folder)\version.txt"
+        [System.IO.File]::WriteAllText($verFile, $ver + "`n", $utf8)
+        $expected = $utf8.GetBytes($ver + "`n")
+        $written = [System.IO.File]::ReadAllBytes($verFile)
+        if ([System.Convert]::ToBase64String($written) -ne [System.Convert]::ToBase64String($expected)) {
+            throw "version.txt write verification failed: $verFile"
         }
-        # README: sync only the "**Version:**" line, never another bold label.
-        $readme = Join-Path $src "README.md"
-        if (Test-Path -LiteralPath $readme -PathType Leaf) {
-            $rd = [System.IO.File]::ReadAllText($readme, [System.Text.Encoding]::UTF8)
-            $rdPattern = [regex]'(?m)^(\*\*Version:\*\*\s*)[0-9][0-9a-zA-Z.\-]*'
-            $rd2 = $rdPattern.Replace($rd, ('${1}' + $ver), 1)
-            if ($rd2 -ne $rd) {
-                [System.IO.File]::WriteAllText($readme, $rd2, $utf8)
-                Write-Host "README version synced to $ver"
-            }
-        }
+        Write-Host "  + mods/$($m.Folder)/version.txt ($ver)"
     }
-    else { Write-Warning "mod.txt has no version field: $modTxt" }
+
+    $readme = Join-Path $src "README.md"
+    $rd = [System.IO.File]::ReadAllText($readme, [System.Text.Encoding]::UTF8)
+    $rd2 = ([regex]'(?m)^(\*\*Version:\*\*\s*)\S+').Replace($rd, ('${1}' + $ver))
+    if ($rd2 -ne $rd) {
+        [System.IO.File]::WriteAllText($readme, $rd2, $utf8)
+        Write-Host "README version synced to $ver"
+    }
+    $check = [regex]::Match(
+        [System.IO.File]::ReadAllText($readme, [System.Text.Encoding]::UTF8),
+        '(?m)^\*\*Version:\*\*\s*(?<v>\S+)'
+    )
+    if (-not $check.Success -or $check.Groups["v"].Value -ne $ver) {
+        throw "README version sync verification failed: $readme"
+    }
 
     $packExtensions = @($cfg.PackExtensions | ForEach-Object { ([string]$_).ToLowerInvariant() })
     $ignoreExtensions = @($cfg.PackIgnoreExtensions | ForEach-Object { ([string]$_).ToLowerInvariant() })
