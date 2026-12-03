@@ -8,18 +8,44 @@ $checkRoot = $PSScriptRoot
 $repoRoot = Split-Path $checkRoot -Parent
 $proj = Join-Path $checkRoot "project"
 
-# One row per mod: Slug is the folder under mods\, Folder is the folder name
-# inside the .vmz (mods\<Folder>\ at the archive root), Tests is the subfolder
-# of .check\project\tests\ holding this mod's test scripts.
-$mods = @(
-    @{ Slug = "vostok-toolkit"; Folder = "VTK";         Tests = "vostok-toolkit" },
-    @{ Slug = "thermal-vtk";    Folder = "ThermalVTK";  Tests = "thermal-vtk" },
-    @{ Slug = "gimme-the-loot"; Folder = "RoadToLoot";  Tests = "gimme-the-loot" },
-    @{ Slug = "jcm-freeze";        Folder = "jcm-freeze";     Tests = $null },
-    @{ Slug = "knife-or-pistol";   Folder = "KnifeOrPistol"; Tests = "knife-or-pistol" },
-    @{ Slug = "stop-spitting";     Folder = "StopSpitting"; Tests = "stop-spitting" },
-    @{ Slug = "battery-extractor"; Folder = "BatteryExtractor"; Tests = "battery-extractor" }
-)
+function Assert-ModManifest {
+    param([object[]]$Mods)
+    if ($null -eq $Mods -or $Mods.Count -eq 0) { throw "mods.psd1: Mods is empty" }
+    foreach ($m in $Mods) {
+        foreach ($key in @("Slug", "Folder", "Artifact")) {
+            if (-not $m.ContainsKey($key) -or [string]::IsNullOrWhiteSpace([string]$m[$key])) {
+                throw "mods.psd1: every mod needs a non-empty $key"
+            }
+        }
+        if ([string]$m.Artifact -notmatch '(?i)\.vmz$') {
+            throw "mods.psd1: Artifact must end with .vmz: $($m.Artifact)"
+        }
+    }
+    foreach ($key in @("Slug", "Folder", "Artifact")) {
+        $vals = @($Mods | ForEach-Object { ([string]$_[$key]).ToLowerInvariant() })
+        $dupes = @($vals | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+        if ($dupes.Count -gt 0) {
+            throw "mods.psd1: duplicate ${key}: $($dupes -join ', ')"
+        }
+    }
+}
+
+$manifestPath = Join-Path $repoRoot "mods.psd1"
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "Manifest not found: $manifestPath"
+}
+$cfg = Import-PowerShellDataFile -LiteralPath $manifestPath
+Assert-ModManifest -Mods @($cfg.Mods)
+$mods = @($cfg.Mods)
+
+$testsRoot = Join-Path $proj "tests"
+if (-not (Test-Path -LiteralPath $testsRoot -PathType Container)) { throw "Tests folder not found: $testsRoot" }
+$knownSlugs = @($mods | ForEach-Object { $_.Slug })
+foreach ($td in Get-ChildItem -LiteralPath $testsRoot -Directory) {
+    if ($td.Name -notin $knownSlugs) {
+        throw "Test folder without a mod in mods.psd1: $($td.FullName)"
+    }
+}
 
 if (-not $Godot) {
     $candidates = @(
@@ -46,14 +72,23 @@ Write-Host "Godot: $Godot"
 & $Godot --headless --version
 
 foreach ($m in $mods) {
-    $src = Join-Path $repoRoot "mods\$($m.Slug)\mods\$($m.Folder)"
+    $dir = if ($m.Dir) { $m.Dir } else { $m.Slug }
+    $src = Join-Path $repoRoot "mods\$dir\mods\$($m.Folder)"
     if (-not (Test-Path -LiteralPath $src -PathType Container)) { throw "Mod sources not found: $src" }
     $dst = Join-Path $proj "mods\$($m.Folder)"
     if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
-    Copy-Item -Path (Join-Path $src "*.gd") -Destination $dst -Force
-    Copy-Item -Path (Join-Path $src "*.tres") -Destination $dst -Force -ErrorAction SilentlyContinue
-    Copy-Item -Path (Join-Path $src "*.gdshader") -Destination $dst -Force -ErrorAction SilentlyContinue
+    $checkExtensions = @($cfg.CheckExtensions | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File) {
+        if ($file.Extension.ToLowerInvariant() -notin $checkExtensions) { continue }
+        $rel = $file.FullName.Substring($src.Length).TrimStart([char[]]"\/")
+        $target = Join-Path $dst $rel
+        $parent = Split-Path -Parent $target
+        if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
+            New-Item -ItemType Directory -Force -Path $parent | Out-Null
+        }
+        Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+    }
 }
 
 # Wipe the whole .godot cache, not just the class cache. The editor cache holds
@@ -71,18 +106,19 @@ $fail = 0
 $checked = 0
 foreach ($m in $mods) {
     $dst = Join-Path $proj "mods\$($m.Folder)"
-    $scripts = Get-ChildItem -LiteralPath $dst -Filter "*.gd" | Sort-Object Name
+    $scripts = Get-ChildItem -LiteralPath $dst -Recurse -File -Filter "*.gd" | Sort-Object FullName
     foreach ($s in $scripts) {
-        $res = "res://mods/$($m.Folder)/" + $s.Name
+        $rel = $s.FullName.Substring($dst.Length).TrimStart([char[]]"\/") -replace "\\", "/"
+        $res = "res://mods/$($m.Folder)/$rel"
         $out = & $Godot --headless --path $proj --check-only --script $res 2>&1 | Out-String
         $bad = ($LASTEXITCODE -ne 0) -or ($out -match "SCRIPT ERROR|Parse Error|Failed to load script")
         $checked++
         if ($bad) {
             $fail++
-            Write-Host "FAIL  $($m.Folder)/$($s.Name)"
+            Write-Host "FAIL  $($m.Folder)/$rel"
             Write-Host $out.Trim()
         } else {
-            Write-Host "ok    $($m.Folder)/$($s.Name)"
+            Write-Host "ok    $($m.Folder)/$rel"
         }
     }
 }
@@ -95,59 +131,19 @@ if ($fail -ne 0) {
 
 Write-Host "Parse check passed: $checked scripts"
 
-# Test order is explicit: each test boots its own headless Godot, so an aborted
-# _init() only takes down that one script and the run keeps going.
-$tests = [ordered]@{
-    "vostok-toolkit" = @(
-        "res://tests/vostok-toolkit/test_blasts.gd",
-        "res://tests/vostok-toolkit/test_composite.gd", "res://tests/vostok-toolkit/test_config.gd",
-        "res://tests/vostok-toolkit/test_data.gd", "res://tests/vostok-toolkit/test_death_gate.gd",
-        "res://tests/vostok-toolkit/test_deposits.gd",
-        "res://tests/vostok-toolkit/test_draft.gd", "res://tests/vostok-toolkit/test_equip.gd",
-        "res://tests/vostok-toolkit/test_feed.gd", "res://tests/vostok-toolkit/test_hooks.gd",
-        "res://tests/vostok-toolkit/test_items.gd", "res://tests/vostok-toolkit/test_look.gd",
-        "res://tests/vostok-toolkit/test_mines.gd",
-        "res://tests/vostok-toolkit/test_notes.gd",
-        "res://tests/vostok-toolkit/test_picker.gd", "res://tests/vostok-toolkit/test_razor.gd", "res://tests/vostok-toolkit/test_seasons.gd",
-        "res://tests/vostok-toolkit/test_session.gd", "res://tests/vostok-toolkit/test_spawn.gd",
-        "res://tests/vostok-toolkit/test_travel.gd")
-    "thermal-vtk" = @(
-        "res://tests/thermal-vtk/test_daylight.gd",
-        "res://tests/thermal-vtk/test_daylight_runtime.gd", "res://tests/thermal-vtk/test_debug.gd",
-        "res://tests/thermal-vtk/test_esp.gd",
-        "res://tests/thermal-vtk/test_labels.gd", "res://tests/thermal-vtk/test_nvg.gd",
-        "res://tests/thermal-vtk/test_optic.gd",
-        "res://tests/thermal-vtk/test_outline.gd", "res://tests/thermal-vtk/test_palettes.gd",
-        "res://tests/thermal-vtk/test_preset.gd", "res://tests/thermal-vtk/test_profile.gd",
-        "res://tests/thermal-vtk/test_settings.gd", "res://tests/thermal-vtk/test_shaders.gd",
-        "res://tests/thermal-vtk/test_states.gd", "res://tests/thermal-vtk/test_stats.gd",
-        "res://tests/thermal-vtk/test_tracker.gd",
-        "res://tests/thermal-vtk/test_weapon.gd")
-    "gimme-the-loot" = @(
-        "res://tests/gimme-the-loot/test_rtl_applicator.gd",
-        "res://tests/gimme-the-loot/test_rtl_category.gd", "res://tests/gimme-the-loot/test_rtl_persist.gd",
-        "res://tests/gimme-the-loot/test_rtl_pool.gd", "res://tests/gimme-the-loot/test_rtl_roll.gd",
-        "res://tests/gimme-the-loot/test_rtl_rows.gd", "res://tests/gimme-the-loot/test_rtl_stats.gd",
-        "res://tests/gimme-the-loot/test_rtl_text.gd", "res://tests/gimme-the-loot/test_sidecar.gd",
-        "res://tests/gimme-the-loot/test_store.gd", "res://tests/gimme-the-loot/test_rtl_world.gd",
-        "res://tests/gimme-the-loot/test_rtl_config.gd", "res://tests/gimme-the-loot/test_rtl_reroll.gd",
-        "res://tests/gimme-the-loot/test_rtl_sidecar_identity.gd", "res://tests/gimme-the-loot/test_rtl_plate_carrier.gd",
-        "res://tests/gimme-the-loot/test_rtl_plate_inheritance.gd", "res://tests/gimme-the-loot/test_rtl_wear_armor.gd")
-    "knife-or-pistol" = @(
-        "res://tests/knife-or-pistol/test_rules.gd")
-    "stop-spitting" = @(
-        "res://tests/stop-spitting/test_filter.gd")
-    "battery-extractor" = @(
-        "res://tests/battery-extractor/test_rules.gd")
-    "jcm-freeze" = @(
-        "res://tests/jcm-freeze/test_time_keys.gd",
-        "res://tests/jcm-freeze/test_mcm_keys.gd",
-        "res://tests/jcm-freeze/test_time_freeze.gd",
-        "res://tests/jcm-freeze/test_time_input.gd",
-        "res://tests/jcm-freeze/test_time_feedback.gd",
-        "res://tests/jcm-freeze/test_time_hint.gd")
+# Each test boots its own headless Godot, so an aborted _init() only takes down
+# that one script and the run keeps going. Every test_*.gd under a mod's test
+# folder runs automatically; helper scripts without the test_ prefix are ignored.
+$tests = New-Object System.Collections.Generic.List[string]
+foreach ($m in $mods) {
+    $td = Join-Path $proj "tests\$($m.Slug)"
+    if (-not (Test-Path -LiteralPath $td -PathType Container)) { continue }
+    foreach ($file in Get-ChildItem -LiteralPath $td -Recurse -File -Filter "test_*.gd") {
+        $rel = $file.FullName.Substring($td.Length).TrimStart([char[]]"\/") -replace "\\", "/"
+        $tests.Add("res://tests/$($m.Slug)/$rel")
+    }
 }
-$tests = @($tests.Values | ForEach-Object { $_ })
+$tests = @($tests | Sort-Object)
 
 foreach ($t in $tests) {
     $tp = Join-Path $proj ($t -replace '^res://', '' -replace '/', '\')
