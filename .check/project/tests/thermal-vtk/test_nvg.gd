@@ -138,7 +138,17 @@ func t_mine_material_stays_exact_after_palette() -> void:
 	nvg.free()
 
 # Mines are highlighted in the main view while thermal is on and NVG is worn;
-# source meshes get a material overlay (no extra shell nodes).
+# source meshes stay untouched; ESP-layer duplicates carry the mine material.
+
+func _mine_dup(mine_node: Node, src_mesh: MeshInstance3D) -> MeshInstance3D:
+	for c in mine_node.get_children():
+		if c == src_mesh:
+			continue
+		if c is MeshInstance3D and c.has_meta("vtk_no_contour"):
+			var dm := c as MeshInstance3D
+			if dm.mesh == src_mesh.mesh:
+				return dm
+	return null
 func t_mine_highlight_uses_main_view_shells() -> void:
 	var nvg = NVG.new()
 	root.add_child(nvg)
@@ -156,15 +166,19 @@ func t_mine_highlight_uses_main_view_shells() -> void:
 	ck(nvg._mines.has(id), "mine registered")
 	var entry: Dictionary = nvg._mines.get(id, {})
 	ck(not entry.has("shells"), "mine entry has no shell nodes")
-	var child_count := mine.get_child_count()
 	nvg._update_mine(id, true, Vector3.ZERO)
 	ck(mesh.material_override == null, "in-range mine leaves source mesh without override")
-	ck(mesh.material_overlay == nvg._mat_mine, "in-range mine paints source mesh with overlay material")
-	ck(mine.get_child_count() == child_count, "in-range mine does not add extra nodes")
+	ck(mesh.material_overlay == null, "in-range mine leaves source mesh overlay untouched")
+	var dup := _mine_dup(mine, mesh)
+	ck(dup != null, "in-range mine creates ESP duplicate")
+	if dup != null:
+		ck(dup.layers == (1 << 19), "mine duplicate uses ESP layer")
+		ck(dup.material_override == nvg._mat_mine, "mine duplicate carries mine material")
 	nvg._update_mine(id, true, Vector3(1000.0, 0.0, 0.0))
-	ck(mesh.material_overlay == null, "out-of-range mine clears overlay")
+	ck(mesh.material_overlay == null, "out-of-range mine keeps source overlay untouched")
+	ck(_mine_dup(mine, mesh) == null, "out-of-range mine removes duplicate")
 	nvg._update_mine(id, true, Vector3.ZERO)
-	ck(mesh.material_overlay == nvg._mat_mine, "mine repaints overlay on re-entry")
+	ck(_mine_dup(mine, mesh) != null, "mine recreates duplicate on re-entry")
 	nvg.free()
 	mine.free()
 
@@ -191,11 +205,13 @@ func t_mine_scope_material_switch() -> void:
 	nvg._update_mine(id, true, Vector3.ZERO)
 	var plain: Material = nvg.get("_current_mine_material")
 	ck(plain == nvg._mat_mine, "fresh paint uses the plain mine material")
-	ck(mesh.material_overlay == plain, "unscoped mine paints the plain material")
+	var d1 := _mine_dup(mine, mesh)
+	ck(d1 != null and d1.material_override == plain, "unscoped mine paints the plain material on duplicate")
 	nvg.call("set_scope_view", true, false)
 	var scoped: Material = nvg.get("_current_mine_material")
 	ck(scoped is ShaderMaterial, "scoped non-PIP mine uses a ShaderMaterial")
-	ck(mesh.material_overlay == scoped, "scoped switch repaints the painted mine")
+	var d2 := _mine_dup(mine, mesh)
+	ck(d2 != null and d2.material_override == scoped, "scoped switch repaints the painted mine duplicate")
 	var scoped_sm := scoped as ShaderMaterial
 	if scoped_sm == null:
 		ck(false, "scoped mine material carries exact-colour uniforms")
@@ -210,9 +226,11 @@ func t_mine_scope_material_switch() -> void:
 	ck(scoped_sm.get_shader_parameter("mine_color") == Color(0.1, 0.8, 0.3, 1.0),
 		"a colour update reaches the scoped mine uniform")
 	nvg.call("set_scope_view", true, true)
-	ck(mesh.material_overlay == plain, "PIP on restores the plain mine overlay")
+	var d3 := _mine_dup(mine, mesh)
+	ck(d3 != null and d3.material_override == plain, "PIP on restores the plain mine material on duplicate")
 	nvg.call("set_scope_view", false, false)
-	ck(mesh.material_overlay == plain, "leaving scope restores the plain mine overlay")
+	var d4 := _mine_dup(mine, mesh)
+	ck(d4 != null and d4.material_override == plain, "leaving scope restores the plain mine material on duplicate")
 	nvg.free()
 	mine.free()
 

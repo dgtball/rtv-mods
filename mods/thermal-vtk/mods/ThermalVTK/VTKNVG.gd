@@ -150,6 +150,7 @@ func _attach_palette() -> void:
 		_render_cam = cam
 	Render.attach_palette_effect(cam, _render_fx)
 	Render.apply_main_camera_mask(cam)
+	Render.ensure_esp_overlay(self, cam)
 
 
 func _scan_node(n: Node) -> void:
@@ -366,6 +367,12 @@ func _process(delta: float) -> void:
 	_attach_palette()
 	var worn := _nvg_active()
 	var on := set_thermal and worn
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp != null else null
+	if cam != null and is_instance_valid(cam):
+		Render.ensure_esp_overlay(self, cam)
+		Render.sync_esp_overlay(cam)
+	Render.set_esp_overlay_visible(on)
 	if worn != _was_worn:
 		_was_worn = worn
 		_dirty = true
@@ -760,12 +767,21 @@ func _retry_mines() -> void:
 
 
 func _build_mine_entry(node: Node, meshes: Array) -> Dictionary:
-	var entry := {"node": node, "meshes": meshes, "painted": false}
+	var entry := {"node": node, "meshes": meshes, "painted": false, "dups": {}}
 	_clear_source_overrides(entry)
 	return entry
 
 
 func _clear_source_overrides(e: Dictionary) -> void:
+	var dups: Dictionary = e.get("dups", {})
+	for key in dups.keys():
+		var d = dups[key]
+		if d != null and is_instance_valid(d):
+			var dn := d as Node
+			if dn.get_parent() != null:
+				dn.get_parent().remove_child(dn)
+			dn.free()
+	e["dups"] = {}
 	for m in e.get("meshes", []):
 		if m == null or not is_instance_valid(m):
 			continue
@@ -778,6 +794,9 @@ func _clear_source_overrides(e: Dictionary) -> void:
 
 func _set_mine_painted(entry: Dictionary, show: bool) -> void:
 	if bool(entry.get("painted", false)) == show:
+		# keep dups in sync (material/color/scope changes)
+		if show:
+			_apply_mine_paint(entry, true)
 		return
 	entry["painted"] = show
 	if show:
@@ -788,13 +807,70 @@ func _set_mine_painted(entry: Dictionary, show: bool) -> void:
 
 
 func _apply_mine_paint(entry: Dictionary, show: bool) -> void:
+	var dups: Dictionary = entry.get("dups", {})
+	var mat = _current_mine_material if _current_mine_material != null else _mat_mine
+	if not show:
+		for key in dups.keys():
+			var d = dups[key]
+			if d != null and is_instance_valid(d):
+				var dn := d as Node
+				if dn.get_parent() != null:
+					dn.get_parent().remove_child(dn)
+				dn.free()
+		entry["dups"] = {}
+		for m in entry.get("meshes", []):
+			if m == null or not is_instance_valid(m):
+				continue
+			var gi := m as GeometryInstance3D
+			if gi == null:
+				continue
+			gi.material_overlay = null
+		return
+	var keep: Dictionary = {}
 	for m in entry.get("meshes", []):
 		if m == null or not is_instance_valid(m):
 			continue
 		var gi := m as GeometryInstance3D
 		if gi == null:
 			continue
-		gi.material_overlay = (_current_mine_material if _current_mine_material != null else _mat_mine) if show else null
+		gi.material_overlay = null
+		if not (gi is MeshInstance3D):
+			continue
+		var sm := gi as MeshInstance3D
+		var key := sm.get_instance_id()
+		var dup = dups.get(key, null)
+		if dup == null or not is_instance_valid(dup):
+			var dm := MeshInstance3D.new()
+			dm.name = "VTKMine_" + str(key)
+			dm.set_meta("vtk_no_contour", true)
+			dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			dm.layers = Render.ESP_LAYER_MASK
+			var parent := sm.get_parent()
+			if parent == null or not is_instance_valid(parent):
+				continue
+			parent.add_child(dm)
+			dup = dm
+			dups[key] = dup
+		var dm2 := dup as MeshInstance3D
+		dm2.mesh = sm.mesh
+		dm2.skin = sm.skin
+		dm2.skeleton = sm.skeleton
+		dm2.transform = sm.transform
+		dm2.visible = sm.visible
+		dm2.layers = Render.ESP_LAYER_MASK
+		dm2.material_override = mat
+		keep[key] = true
+	for key in dups.keys():
+		if keep.has(key):
+			continue
+		var d = dups[key]
+		if d != null and is_instance_valid(d):
+			var dn := d as Node
+			if dn.get_parent() != null:
+				dn.get_parent().remove_child(dn)
+			dn.free()
+		dups.erase(key)
+	entry["dups"] = dups
 
 
 func _remove_mine(id: int) -> void:
