@@ -103,13 +103,30 @@ foreach ($m in $selected) {
     }
     else { Write-Warning "mod.txt has no version field: $modTxt" }
 
-    $entries = @(Get-ChildItem -LiteralPath $src -Recurse -File |
-        Where-Object {
-            ($_.Name -in @("mod.txt", "version.txt") -or $_.Extension -in @(".gd", ".tres", ".tscn", ".gdshader", ".webp", ".png", ".ogg")) -and
-            ($_.FullName.Substring($src.Length).TrimStart([char[]]"\/") -notmatch '^(assets|tests)[\\/]')
-        } |
-        ForEach-Object { $_.FullName.Substring($src.Length).TrimStart([char[]]"\/") -replace "\\", "/" } |
-        Sort-Object)
+    $packExtensions = @($cfg.PackExtensions | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    $ignoreExtensions = @($cfg.PackIgnoreExtensions | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    $excludedDirs = @($cfg.PackExcludedDirs)
+    $excludedPattern = if ($excludedDirs.Count -gt 0) {
+        "^(?:" + ((@($excludedDirs | ForEach-Object { [regex]::Escape([string]$_) })) -join "|") + ")/"
+    } else { $null }
+
+    $entries = New-Object System.Collections.Generic.List[string]
+    $unexpected = New-Object System.Collections.Generic.List[string]
+    foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File) {
+        $rel = $file.FullName.Substring($src.Length).TrimStart([char[]]"\/") -replace "\\", "/"
+        if ($excludedPattern -and $rel -match $excludedPattern) { continue }
+        $ext = $file.Extension.ToLowerInvariant()
+        if ($file.Name -in @("mod.txt", "version.txt") -or $ext -in $packExtensions) {
+            $entries.Add($rel)
+        }
+        elseif ($ext -notin $ignoreExtensions) {
+            $unexpected.Add($rel)
+        }
+    }
+    if ($unexpected.Count -gt 0) {
+        throw ("Unsupported file(s) in {0}:`n  {1}`nAdd the extension to mods.psd1 PackExtensions or move the file out of the mod." -f $src, ($unexpected -join "`n  "))
+    }
+    $entries = @($entries | Sort-Object)
 
     if ($entries.Count -eq 0) {
         throw "Nothing to pack in $src"
