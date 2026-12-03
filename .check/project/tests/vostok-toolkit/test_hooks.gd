@@ -104,6 +104,8 @@ func t_post_callback_arity() -> void:
 		"_on_ai_death": 2,
 		# WeaponRig.Raycast(spread) — ванильный void с одним аргументом.
 		"_on_weapon_raycast": 1,
+		"_on_task_note_add_post": 0,
+		"_on_task_note_remove_post": 0,
 		"_on_task_complete_pressed": 0,
 		"_on_context_take_replace": 0,
 		"_on_context_split_replace": 0,
@@ -124,6 +126,30 @@ class FakeCtx extends Node:
 # только в декоре. Для предмета в гриде мод показывает ту же кнопку вне декора
 # и переименовывает в Delete; своей VTKDelete не держит. Сброс Progress нужен,
 # чтобы открытие меню не начиналось с накопленного прошлого значения.
+
+# Ваниль Task._on_add/_remove_pressed не обновляет noted в памяти. VTK держит
+# флаг синхронным, чтобы Start Delivery не возвращал "Add to Notes".
+func t_task_note_buttons_sync_noted() -> void:
+	var h = TestHooks.new()
+	root.add_child(h)
+	var card := Node.new()
+	card.set_script(load("res://mods/VTK/VTKTaskCardStub.gd")) if false else null
+	# simple stub with noted/UpdateNoteButtons
+	var s := GDScript.new()
+	s.source_code = "extends Node\nvar noted := false\nvar updates := 0\nfunc UpdateNoteButtons():\n\tupdates += 1\n"
+	var err := s.reload()
+	ck(err == OK, "task_note sync: stub script compiles")
+	card.set_script(s)
+	h._lib = FakeLib2.new()
+	h._lib._caller = card
+	h._on_task_note_add_post()
+	ck(bool(card.get("noted")), "task_note sync: add sets noted")
+	ck(int(card.get("updates")) == 1, "task_note sync: add refreshes buttons")
+	h._on_task_note_remove_post()
+	ck(not bool(card.get("noted")), "task_note sync: remove clears noted")
+	ck(int(card.get("updates")) == 2, "task_note sync: remove refreshes buttons")
+	h.queue_free()
+	card.free()
 func t_context_destroy_shown_in_grid() -> void:
 	var h = TestHooks.new()
 	root.add_child(h)
@@ -375,9 +401,11 @@ func _run() -> void:
 	t_startinput_renders_only_target()
 	t_traders_read_once_per_pass()
 	t_ledger_from_resource()
+	t_traders_cache_newgame_boundary()
 	t_gc_ledger_once()
 	t_selected_stacks_skips_queued_cells()
 	t_post_callback_arity()
+	t_task_note_buttons_sync_noted()
 	t_hook_handles_are_counted()
 	t_equip_pickup_free()
 	t_equip_pickup_merge()
@@ -1801,7 +1829,7 @@ func t_hook_handles_are_counted() -> void:
 	root.add_child(lib)
 	h._lib = lib
 	h._do_register()
-	ck(lib.names.size() == 26, "регистрируются все 26 хуков")
+	ck(lib.names.size() == 28, "registers all 28 hooks")
 	ck(h._hook_ids.size() == lib.names.size(), "каждый hook() кладёт хэндл в _hook_ids")
 	var seen := {}
 	for id in h._hook_ids:
@@ -1812,7 +1840,7 @@ func t_hook_handles_are_counted() -> void:
 		uniq[n] = true
 	ck(uniq.size() == lib.names.size(), "имена хуков не повторяются")
 	h._do_register()
-	ck(lib.names.size() == 26, "повторный _do_register не регистрирует хуки заново")
+	ck(lib.names.size() == 28, "re-register does not duplicate hooks")
 	h.queue_free()
 	lib.queue_free()
 
@@ -1900,6 +1928,33 @@ func t_traders_read_once_per_pass() -> void:
 	ck(h.calls == 1, "повторный проход тоже читает файл один раз")
 
 	iface.free()
+	h.queue_free()
+
+
+# NewGame пересоздаёт Traders.tres, но Godot cache держит старый объект.
+# VTK должен читать актуальный диск и не resurrect-ить старый vtk_deposits.
+func t_traders_cache_newgame_boundary() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var path: String = "user://__vtk_test_traders.tres"
+	var old_res := Resource.new()
+	old_res.set_meta("vtk_deposits", {"old_task": {0: 3}})
+	ResourceSaver.save(old_res, path)
+	var cached = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+	ck(cached.get_meta("vtk_deposits", {}).has("old_task"), "traders cache: old meta cached")
+
+	var fresh := Resource.new()
+	ResourceSaver.save(fresh, path)
+	var disk = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	var rep = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+	if disk != null and rep is Object:
+		for m in rep.get_meta_list():
+			if not disk.has_meta(str(m)):
+				rep.remove_meta(str(m))
+	ck(rep != null and not rep.has_meta("vtk_deposits"), "traders cache: stale vtk_deposits dropped after NewGame disk overwrite")
+	var vanilla = load(path)
+	ck(vanilla == rep, "traders cache: vanilla load sees same cleaned object")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	h.queue_free()
 
 func t_ledger_from_resource() -> void:

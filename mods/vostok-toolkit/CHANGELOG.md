@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.7.8] - 2026-12-03
+
+### Fixed
+
+- Task note button state now stays in sync after adding or removing a note.
+- Stale task deposit data no longer survives after starting a new game in the same session.
+
 ## [5.7.7] - 2026-11-29
 
 ### Changed

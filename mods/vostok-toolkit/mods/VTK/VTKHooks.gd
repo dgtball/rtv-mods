@@ -213,6 +213,8 @@ func _do_register() -> void:
 	_hook_ids.append(_lib.hook("interface-initializetasks-post", _on_tasks_rendered))
 	_hook_ids.append(_lib.hook("interface-startinput-post", _on_tasks_startinput))
 	_hook_ids.append(_lib.hook("task-_on_complete_pressed", _on_task_complete_pressed))
+	_hook_ids.append(_lib.hook("task-_on_add_pressed-post", _on_task_note_add_post))
+	_hook_ids.append(_lib.hook("task-_on_remove_pressed-post", _on_task_note_remove_post))
 	_hook_ids.append(_lib.hook("loader-newgame-post", _on_newgame_post))
 	_hook_ids.append(_lib.hook("compiler-spawn-post", _on_compiler_spawn))
 	_hook_ids.append(_lib.hook("death-_ready-post", _on_death_ready))
@@ -251,8 +253,7 @@ func _on_compiler_spawn() -> void:
 # LoadWorld no longer restores permadeath. Sync the live value and patch the saved
 # world so the chosen difficulty survives regardless of hook order.
 func _on_newgame_post(difficulty, season) -> void:
-	_traders_cache = null
-	_traders_cached = false	# Граница забега: счёт и атрибуции прошлого забега не должны дотянуться
+	_sync_traders_cache()	# Граница забега: счёт и атрибуции прошлого забега не должны дотянуться
 	# до нового, когда HUD был выключен в момент рестарта (сцену считывает
 	# только включённый счётчик). В set_enabled нельзя - его зовёт
 	# apply_config на каждом применении MCM, счёт посреди забега обнулился бы.
@@ -283,8 +284,7 @@ func _on_loadcharacter_post() -> void:
 	# Сейв загружен в том же процессе: кэш TraderSave (_traders_cache) может
 	# указывать на объект прошлого забега, поэтому инвалидируем его перед
 	# чтением свежих данных. Граница забега, как _on_newgame_post.
-	_traders_cache = null
-	_traders_cached = false
+	_sync_traders_cache()
 	_season_resume()
 
 # --- Динамические сезоны ----------------------------------------------------
@@ -1169,19 +1169,37 @@ const DEPOSITS_META := "vtk_deposits"
 var _traders_cache: Variant = null
 var _traders_cached: bool = false
 
+# TraderSave живёт в одном файле, который пишут и ваниль, и VTK. NewGame
+# пересоздаёт файл, но Godot держит старый объект в resource cache: обычный
+# load() вернёт stale, а CACHE_MODE_REPLACE сохраняет идентичность, но
+# оставляет meta, которых в новом файле уже нет. Нам нужен и актуальный диск,
+# и тот же объект, что увидит ваниль через load(). Поэтому читаем диск
+# IGNORE, подтягиваем кэш REPLACE и вычищаем из кэшированного объекта meta,
+# отсутствующие на диске. Так stale vtk_deposits не переживают NewGame, а
+# vanilla SaveTaskNotes/LoadTaskNotes продолжают работать с тем же объектом.
+func _sync_traders_cache() -> Variant:
+	_traders_cache = null
+	_traders_cached = true
+	if not FileAccess.file_exists(Paths.TRADER_SAVE):
+		return null
+	var disk = ResourceLoader.load(Paths.TRADER_SAVE, "", ResourceLoader.CACHE_MODE_IGNORE)
+	var rep = ResourceLoader.load(Paths.TRADER_SAVE, "", ResourceLoader.CACHE_MODE_REPLACE)
+	if rep == null:
+		_traders_cache = disk
+		return _traders_cache
+	if disk != null and rep is Object:
+		for m in rep.get_meta_list():
+			if not disk.has_meta(str(m)):
+				rep.remove_meta(str(m))
+	_traders_cache = rep
+	return _traders_cache
+
 func _traders(force_reload: bool = false) -> Variant:
 	if force_reload:
-		_traders_cache = null
-		_traders_cached = false
+		return _sync_traders_cache()
 	if _traders_cached:
 		return _traders_cache
-	if not FileAccess.file_exists(Paths.TRADER_SAVE):
-		_traders_cache = null
-		_traders_cached = true
-		return null
-	_traders_cache = load(Paths.TRADER_SAVE)
-	_traders_cached = true
-	return _traders_cache
+	return _sync_traders_cache()
 
 func _ledger_from(traders) -> Dictionary:
 	if traders == null:
@@ -1547,6 +1565,23 @@ func _on_deposit_pressed(card) -> void:
 	_refresh_notes_for(iface, task_data)
 	if card.has_method("CanComplete"):
 		card.CanComplete()
+
+func _on_task_note_add_post() -> void:
+	_sync_task_note_flag(true)
+
+func _on_task_note_remove_post() -> void:
+	_sync_task_note_flag(false)
+
+# Ваниль Task._on_add/_remove_pressed сохраняет заметку и пересобирает Notes,
+# но не обновляет noted в памяти. Task.Selected() решает кнопку по noted,
+# поэтому после Start Delivery она снова показывала "Add to Notes".
+func _sync_task_note_flag(noted: bool) -> void:
+	var card = _lib._caller if _lib else null
+	if card == null or not is_instance_valid(card):
+		return
+	card.set("noted", noted)
+	if card.has_method("UpdateNoteButtons"):
+		card.call("UpdateNoteButtons")
 
 func _on_task_complete_pressed() -> void:
 	var card = _lib._caller if _lib else null
