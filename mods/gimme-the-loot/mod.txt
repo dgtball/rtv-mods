@@ -1,7 +1,7 @@
 [mod]
 name="Gimme The Loot | GTL"
 id="gimme-the-loot"
-version="1.2.4"
+version="1.3.1"
 priority=-1
 author="CaptiveAI"
 
@@ -13,8 +13,10 @@ res://Scripts/LootContainer.gd = CreateLoot, AILoot, Storage, Interact
 res://Scripts/LootSimulation.gd = SpawnItems
 res://Scripts/Item.gd = Initialize
 res://Scripts/Loader.gd = SaveCharacter, LoadCharacter, NewGame, LoadShelter
-res://Scripts/Interface.gd = Drop, UpdateStats, PlateCheck, HelmetCheck, CasetteConsumption
+res://Scripts/Interface.gd = Drop, UpdateStats, PlateCheck, HelmetCheck, CasetteConsumption, Open, HideAllTools
 res://Scripts/Character.gd = Stamina, Energy, Hydration, Mental, Health, _physics_process
+res://Scripts/Damage.gd = _physics_process
+res://Scripts/Noise.gd = _physics_process
 res://Scripts/WeaponRig.gd = FireEvent, FireInput, Malfunction
 res://Scripts/Tooltip.gd = Update, Info
 res://Scripts/Flashlight.gd = Consumption

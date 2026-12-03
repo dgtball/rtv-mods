@@ -6,6 +6,7 @@ const Hooks := preload("res://mods/VTK/VTKHooks.gd")
 const Travel := preload("res://mods/VTK/VTKTravel.gd")
 const Feed := preload("res://mods/VTK/VTKFeed.gd")
 const Mines := preload("res://mods/VTK/VTKMines.gd")
+const Razor := preload("res://mods/VTK/VTKRazor.gd")
 const ConfigRec := preload("res://mods/VTK/VTKConfig.gd")
 
 var _root: Node = null
@@ -15,6 +16,7 @@ var _travel: Node = null
 var _hud_node = null
 var _hud_canvas = null
 var _mines: Node = null
+var _razor: Node = null
 
 var _counter_enabled: bool = true
 var _feed_enabled: bool = true
@@ -29,6 +31,8 @@ var _player_name: String = "Player"
 var _npc_mines_enabled: bool = ConfigRec.DEFAULTS["npc_mines_enabled"]
 var _npc_mine_radius: float = ConfigRec.DEFAULTS["npc_mine_radius"]
 var _mine_smoke_enabled: bool = ConfigRec.DEFAULTS["mine_smoke_enabled"]
+var _npc_razorwire_enabled: bool = ConfigRec.DEFAULTS["npc_razorwire_enabled"]
+var _npc_razorwire_dps: int = ConfigRec.DEFAULTS["npc_razorwire_dps"]
 
 func _init(root: Node) -> void:
 	_root = root
@@ -91,6 +95,7 @@ func apply_config(c: ConfigRec) -> void:
 	set_travel_unlocked(c.tp_unlocked_shelters_only)
 	_apply_hud()
 	set_mines(c.npc_mines_enabled, c.npc_mine_radius, c.mine_smoke_enabled)
+	set_razor(c.npc_razorwire_enabled, c.npc_razorwire_dps)
 
 func set_mines(enabled: bool, radius: float, smoke: bool) -> void:
 	_npc_mines_enabled = enabled
@@ -104,6 +109,15 @@ func set_mines(enabled: bool, radius: float, smoke: bool) -> void:
 	_mines.set_enabled(enabled)
 	_mines.set_smoke(smoke)
 
+func set_razor(enabled: bool, dps: int) -> void:
+	_npc_razorwire_enabled = enabled
+	_npc_razorwire_dps = dps
+	_ensure_razor()
+	if _razor == null or not is_instance_valid(_razor):
+		return
+	_razor.set_damage_rate(float(dps))
+	_razor.set_enabled(enabled)
+
 func _ensure_mines() -> void:
 	if _mines != null and is_instance_valid(_mines):
 		return
@@ -111,6 +125,13 @@ func _ensure_mines() -> void:
 	_mines.name = "VTKMines"
 	_root.add_child(_mines)
 	_wire_mines()
+
+func _ensure_razor() -> void:
+	if _razor != null and is_instance_valid(_razor):
+		return
+	_razor = Razor.new()
+	_razor.name = "VTKRazor"
+	_root.add_child(_razor)
 
 # Подписка через строки: _hooks типизирован Node, типизированного свойства
 # сигнала у него нет, а connect/is_connected по имени работают и идемпотентны.

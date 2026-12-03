@@ -20,15 +20,21 @@ func _init() -> void:
 	ck(Text.stat_label("low_hp_damage") == "Low HP Damage:", "label alias low_hp_damage")
 	ck(Text.stat_label("fire_rate") == "Fire Rate:", "label alias fire_rate")
 	ck(Text.stat_label("max_hp") == "Max HP:", "label alias max_hp")
+	ck(Text.stat_label("mental_drain") == "Mental Drain:", "label mental_drain")
+	ck(Text.stat_label("sanity_drain") == "Mental Drain:", "label legacy sanity_drain aliases to Mental Drain")
+	ck(Text.stat_label("hit_damping") == "Hit Damping:", "label hit_damping")
+	ck(Text.stat_label("aim_wobble") == "Aim Wobble:", "label aim_wobble")
+	ck(Text.stat_label("walk_speed") == "Walk Speed:", "label walk_speed")
 	ck(Text.stat_label("sway") == "Sway:", "label unknown falls back")
 
 	# --- stat_value: знаки (D6) ---
 	ck(Text.stat_value("recoil", 0.18, "pct") == "-18%", "recoil: " + Text.stat_value("recoil", 0.18, "pct"))
 	ck(Text.stat_value("noise", 0.20, "pct") == "-20%", "noise: " + Text.stat_value("noise", 0.20, "pct"))
-	for stat in ["stamina_drain", "thirst_drain", "hunger_drain", "sanity_drain"]:
+	for stat in ["stamina_drain", "thirst_drain", "hunger_drain", "sanity_drain", "mental_drain"]:
 		ck(Text.stat_value(stat, 0.12, "pct").begins_with("-"), stat + " negative")
 	for stat in ["damage", "fire_rate", "low_hp_damage", "sprint"]:
 		ck(Text.stat_value(stat, 0.10, "pct") == "+10%", stat + " positive")
+	ck(Text.stat_value("aim_wobble", 0.10, "pct") == "-10%", "aim_wobble negative")
 
 	# --- stat_value: единицы ---
 	ck(Text.stat_value("regen", 0.03, "rate") == "+0.03 HP/s", "rate unit")

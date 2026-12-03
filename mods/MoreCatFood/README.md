@@ -26,5 +26,5 @@ Food put into the Cat Bed tray is stored as ordinary cat food, so taking it back
 ## Build (from the repo)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File pack.ps1 -Mod MoreCatFood
+powershell -ExecutionPolicy Bypass -File pack.ps1 -Mod more-cat-food
 ```

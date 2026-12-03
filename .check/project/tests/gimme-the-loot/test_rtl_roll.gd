@@ -20,11 +20,11 @@ func _init() -> void:
 	ck(not Pool.affix_ids("clothing").has("condition"), "clothing: condition removed")
 	ck(Pool.entry("weapon", "condition").is_empty(), "weapon: no condition entry")
 	ck(Pool.entry("clothing", "condition").is_empty(), "clothing: no condition entry")
-	ck(Pool.POOL.size() == 22, "POOL: 22 entries")
+	ck(Pool.POOL.size() == 25, "POOL: 25 entries")
 
-	# --- релизный гейт: 7 оружейных, 15 одежды, 3 гаджетных ---
-	ck(Pool.entries("weapon").size() == 7, "weapon pool: 7 entries")
-	ck(Pool.entries("clothing").size() == 15, "clothing pool: 15 entries")
+	# --- релизный гейт: 8 оружейных, 18 одежды, 3 гаджетных ---
+	ck(Pool.entries("weapon").size() == 8, "weapon pool: 8 entries")
+	ck(Pool.entries("clothing").size() == 17, "clothing pool: 17 entries")
 	ck(Pool.entries("gadget").size() == 3, "gadget pool: 3 entries")
 
 	# --- статы, снятые в 0.3.0 ---
@@ -38,12 +38,12 @@ func _init() -> void:
 	ck(Pool.affix_ids("clothing").has("unbreakable"), "clothing: unbreakable")
 	ck(Pool.affix_ids("gadget").has("battery_save"), "gadget: battery_save")
 	ck(Pool.affix_ids("gadget").has("extra_loot"), "gadget: extra_loot")
-	ck(Pool.affix_ids("gadget").has("sanity_drain"), "gadget: sanity_drain")
+	ck(Pool.affix_ids("gadget").has("mental_drain"), "gadget: mental_drain")
 	ck(not Pool.affix_ids("gadget").has("never_jam"), "gadget: no never_jam")
 	ck(Pool.entry("clothing", "unbreakable") == Pool.entry("weapon", "unbreakable"),
 		"unbreakable is one shared entry")
-	ck(Pool.entry("clothing", "extra_loot") == Pool.entry("gadget", "extra_loot"),
-		"extra_loot is one shared entry")
+	ck(Pool.entry("clothing", "extra_loot").is_empty(), "extra_loot not in clothing bucket")
+	ck(not Pool.entry("gadget", "extra_loot").is_empty(), "extra_loot is in gadget bucket")
 
 	# --- wear теперь сопротивление, а не ускорение износа ---
 	var wr: Dictionary = Pool.entry("weapon", "wear")
@@ -97,6 +97,9 @@ func _init() -> void:
 	for stat in Pool.ROW_ORDER:
 		ck(pool_stats.has(stat), "ROW_ORDER stat exists in pool: " + str(stat))
 
+	ck(Pool.affix_ids("weapon").has("aim_wobble"), "weapon: aim_wobble")
+	ck(Pool.affix_ids("clothing").has("hit_damping"), "clothing: hit_damping")
+
 	var problems: Array = Pool.validate()
 	ck(problems.is_empty(), "validate(): " + str(problems))
 
@@ -116,7 +119,8 @@ func _init() -> void:
 	var ammo: Dictionary = Pool.entry("weapon", "ammo_save")
 	ck(not ammo.is_empty(), "ammo_save in weapon pool")
 	ck(str(ammo.get("unit", "")) == "pct", "ammo_save unit pct")
-	ck(str(ammo.get("needs", "")) == "firearm", "ammo_save needs firearm")
+	ck(ammo.get("profiles", []).has("weapon_firearm"), "ammo_save profile weapon_firearm")
+	ck(not ammo.get("profiles", []).has("weapon_melee"), "ammo_save not melee")
 	ck(float(ammo.get("weight", 0.0)) == 0.6, "ammo_save weight 0.6")
 	var ar: Dictionary = ammo.get("ranges", {})
 	ck(ar.has(1) and ar.has(2) and ar.has(3), "ammo_save ranges cover all tiers")
@@ -217,12 +221,21 @@ func _init() -> void:
 		for a in Roll.build_affixes("gadget", 3, gadget_map, [], rgm, -1.0):
 			map_stats.append(str(a["stat"]))
 	ck(not torch_stats.is_empty(), "flashlight rolls something")
-	ck(not torch_stats.has("extra_loot"), "flashlight never rolls extra_loot: " + str(torch_stats))
-	ck(not torch_stats.has("sanity_drain"), "flashlight never rolls sanity_drain")
+	ck(torch_stats.has("extra_loot"), "flashlight can roll extra_loot")
+	ck(torch_stats.has("mental_drain"), "flashlight can roll mental_drain")
 	ck(torch_stats.has("battery_save"), "flashlight rolls battery_save")
 	ck(map_stats.has("extra_loot"), "map rolls extra_loot")
-	ck(map_stats.has("sanity_drain"), "map rolls sanity_drain")
+	ck(map_stats.has("mental_drain"), "map rolls mental_drain")
 	ck(not map_stats.has("battery_save"), "map never rolls battery_save")
+	var player := {"type": "Electronics", "slots": ["Player"]}
+	var player_seen := false
+	for s in range(120):
+		var rgp := RandomNumberGenerator.new()
+		rgp.seed = s
+		for a in Roll.build_affixes("gadget", 3, player, [], rgp, -1.0):
+			if str(a["stat"]) == "mental_drain":
+				player_seen = true
+	ck(player_seen, "cassette player can roll mental_drain")
 
 	var never_jam_rifle := false
 	var never_jam_common := false
@@ -312,6 +325,76 @@ func _init() -> void:
 				ck(float(a.get("value", 0.0)) == 1.0, "never_jam value is 1.0")
 				ck(str(a.get("unit", "")) == "flag", "never_jam keeps the flag unit")
 	ck(flag_seen, "flag affix seen in the sample")
+
+
+	# --- aim_wobble: ??????, ??? ???? ---
+	var aw_seen := false
+	for s in range(300):
+		var rgaw := RandomNumberGenerator.new()
+		rgaw.seed = s
+		for a in Roll.build_affixes("weapon", 3, rifle, [], rgaw, 100.0):
+			if str(a["stat"]) == "aim_wobble":
+				aw_seen = true
+	ck(aw_seen, "rifle can roll aim_wobble")
+	var aw_knife := false
+	for s in range(120):
+		var rgawk := RandomNumberGenerator.new()
+		rgawk.seed = s
+		for a in Roll.build_affixes("weapon", 3, knife, [], rgawk, 100.0):
+			if str(a["stat"]) == "aim_wobble":
+				aw_knife = true
+	ck(not aw_knife, "knife never rolls aim_wobble")
+
+	# --- hit_damping: ?????? ???? ? ??? ---
+	var hd_helmet := false
+	var hd_rig := false
+	var hd_torso := false
+	var rig := {"type": "Rig", "slots": ["Rig"]}
+	for s in range(300):
+		var rghd := RandomNumberGenerator.new()
+		rghd.seed = s
+		for a in Roll.build_affixes("clothing", 3, helmet, [], rghd, -1.0):
+			if str(a["stat"]) == "hit_damping":
+				hd_helmet = true
+		var rgrd := RandomNumberGenerator.new()
+		rgrd.seed = s
+		for a in Roll.build_affixes("clothing", 3, rig, [], rgrd, -1.0):
+			if str(a["stat"]) == "hit_damping":
+				hd_rig = true
+		var rgtd := RandomNumberGenerator.new()
+		rgtd.seed = s
+		for a in Roll.build_affixes("clothing", 3, shirt, [], rgtd, -1.0):
+			if str(a["stat"]) == "hit_damping":
+				hd_torso = true
+	ck(hd_helmet, "helmet can roll hit_damping")
+	ck(hd_rig, "rig can roll hit_damping")
+	ck(not hd_torso, "torso never rolls hit_damping")
+
+	# --- Task 3: profile-driven eligibility ---
+	ck(Roll._needs_ok("capacity", {"type":"Backpack","slots":["Backpack"],"capacity":10.0}), "capacity data need ok")
+	ck(not Roll._needs_ok("capacity", {"type":"Armor","slots":[],"capacity":0.0}), "capacity data need rejects zero")
+	ck(Roll._needs_ok("", {"type":"Armor","slots":[]}), "empty need allows armor plate")
+	ck(Roll._needs_ok("insulation", {"type":"Clothing","slots":["Torso"],"insulation":5.0}), "insulation data need ok")
+	ck(not Roll._needs_ok("insulation", {"type":"Clothing","slots":["Torso"],"insulation":0.0}), "insulation data need rejects zero")
+	ck(not Roll._needs_ok("firearm", {"type":"Weapon","slots":["Primary"]}), "unknown need firearm rejected")
+	ck(not Roll._needs_ok("armor", {"type":"Armor","slots":[]}), "unknown need armor rejected")
+	ck(not Roll._needs_ok("wear_target", {"type":"Weapon","slots":["Primary"]}), "unknown need wear_target rejected")
+	ck(not Roll._needs_ok("durable", {"type":"Helmet","slots":["Helmet"]}), "unknown need durable rejected")
+	var plate := {"type":"Armor","slots":[]}
+	var p_rng := RandomNumberGenerator.new()
+	p_rng.seed = 42
+	var p_aff := Roll.build_affixes("clothing", 3, plate, [], p_rng, -1.0)
+	# all affixes must be in allowed 6
+	for a in p_aff:
+		ck(["protection","wear","unbreakable","max_hp","regen","low_hp_regen"].has(str(a.get("stat",""))), "plate affix allowed")
+	var rig2 := {"type":"Rig","slots":["Rig"],"capacity":10.0}
+	var r_rng := RandomNumberGenerator.new()
+	r_rng.seed = 42
+	var r_aff := Roll.build_affixes("clothing", 3, rig2, [], r_rng, -1.0)
+	for a in r_aff:
+		ck(str(a.get("stat","")) != "unbreakable", "rig cannot roll unbreakable")
+		ck(str(a.get("stat","")) != "protection", "rig cannot roll protection")
+		ck(str(a.get("stat","")) != "wear", "rig cannot roll wear")
 
 	print("")
 	if fails > 0:

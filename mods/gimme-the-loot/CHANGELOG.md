@@ -1,5 +1,164 @@
 # Changelog
 
+## [1.3.1] - 2026-12-02
+
+### Changed
+- Updated the affix reference in README.
+
+## [1.3.0] - 2026-12-02
+
+### Changed
+- Improved loot save and restoration reliability.
+- Minor performance and stability improvements.
+
+## [1.2.25] - 2026-12-02
+
+### Fixed
+- Fixed a case where items without affixes could break weapon reloading.
+
+## [1.2.24] - 2026-12-02
+
+### Fixed
+- Improved loot save reliability to reduce the chance of lost or broken item affixes.
+
+## [1.2.23] - 2026-12-02
+
+### Fixed
+- Armor plates no longer lose or inherit affixes when moved in and out of a rig.
+- Rig tooltips merge plate protection into one protection line.
+
+## [1.2.22] - 2026-12-02
+
+### Fixed
+- Armor plates keep their affixes when inserted into or removed from a rig.
+- Rig tooltips show inserted plate affixes reliably.
+
+## [1.2.21] - 2026-12-02
+
+### Changed
+- Armor plate affixes now apply to the rig while the plate is inserted and the rig is equipped, and they are shown in the rig tooltip.
+- Armor plates now roll only Protection, Wear Resistance, Unbreakable, Max HP, Regen, and Low HP Regen.
+- Rigs can no longer roll Protection, Wear Resistance, or Unbreakable.
+- Gadget affixes now match the gadget type.
+
+### Fixed
+- Plate Unbreakable now protects the rig's condition.
+
+## [1.2.20] - 2026-12-01
+
+### Fixed
+- Standalone armor plates found in loot can now roll and show affixes.
+
+## [1.2.19] - 2026-12-01
+
+### Added
+- Wear Resistance can now roll on helmets and armor plates.
+- Armor plates inside rigs can now roll and keep their own affixes.
+
+### Changed
+- Armor plate affixes are shown in the rig tooltip.
+
+## [1.2.18] - 2026-12-01
+
+### Fixed
+- The GTL panel now shows the current mod version.
+- Walk Speed can now roll on clothing as intended.
+
+## [1.2.17] - 2026-12-01
+
+### Fixed
+- The GTL panel now refreshes its stats while it stays open.
+- Reopening the inventory with TAB no longer leaves the GTL panel empty.
+
+## [1.2.16] - 2026-12-01
+
+### Changed
+- The GTL panel now groups stats into Vitality, Survival, and Loot & Mobility.
+- The panel shows the full stat list in each group, including Regen and Low HP Regen.
+- Insulation and Frost Resistant are shown in Survival.
+- Protection and Battery Save are no longer shown in the panel.
+
+### Fixed
+- Protection bonuses from gear no longer stack onto other equipped items during protection checks.
+
+## [1.2.15] - 2026-12-01
+
+### Added
+- `Walk Speed` affix for clothing, separate from `Sprint Speed`.
+
+### Changed
+- The GTL panel now shows all stats in a compact format: `Before -> After`
+  for Insulation, Max HP, Noise, and Capacity; other stats show their current
+  value directly.
+
+## [1.2.14] - 2026-11-30
+
+### Changed
+- The GTL panel uses a clearer card layout, closer to the smel tool style.
+- Insulation is shown as points (for example `+6 pts`) instead of a misleading
+  percent total.
+
+## [1.2.13] - 2026-11-30
+
+### Changed
+- The GTL panel now shows its title as a centered header, including when no
+  affixes are equipped.
+- Group headers are easier to distinguish, and group/row text uses clearer
+  font sizes.
+
+## [1.2.12] - 2026-11-30
+
+### Added
+- A `GTL` button in the inventory Tools panel shows your equipped affix stats
+  grouped by Defense, Survival, and Loot & Speed.
+
+## [1.2.11] - 2026-11-30
+
+### Changed
+- Minor performance improvements.
+
+## [1.2.10] - 2026-11-29
+
+### Fixed
+- `Protection` on helmets and plate carriers works again: taking a hit no
+  longer leaves the gear's protection value altered.
+
+## [1.2.9] - 2026-11-29
+
+### Fixed
+- `Frost Resistant` now keeps warmth at full during winter instead of letting
+  it fall back to freezing between frames.
+
+## [1.2.8] - 2026-11-29
+
+### Fixed
+- The unbreakable durability check no longer scans equipped items every frame.
+
+## [1.2.7] - 2026-11-29
+
+### Changed
+- Reduced per-frame work when tracking newly created inventory UI elements.
+
+## [1.2.6] - 2026-11-29
+
+### Added
+- `Hit Damping` affix for helmets and rigs: reduces the camera shake you take
+  from hits. Only newly found gear can roll it.
+- `Aim Wobble` affix for weapons: reduces aim wobble while aiming. Only newly
+  found weapons can roll it.
+
+### Changed
+- `Sanity Drain` has been renamed to `Mental Drain`.
+- `Mental Drain` can now roll on the cassette player, in addition to clothing,
+  the watch and the map.
+- Existing items with the old `Sanity Drain` affix keep working.
+
+## [1.2.5] - 2026-11-28
+
+### Fixed
+- Items without affixes no longer pick up another item's affixes after loading
+  a save or entering the shelter. Gear you already own keeps its own rolls.
+
 ## [1.2.4] - 2026-11-20
 
 ### Changed

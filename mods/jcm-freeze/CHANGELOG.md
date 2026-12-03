@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.4.4] - 2026-11-30
+
+### Fixed
+- The time-back, time-forward and pause keys now appear in MCM and can be reassigned without resetting the config file.
+
+## [1.4.3] - 2026-11-29
+
+### Fixed
+- Rewinding a day now updates the day shown on the character screen.
+
+## [1.4.2] - 2026-11-29
+
+### Changed
+- Time Scale no longer stops time; it only enables the time hotkeys.
+- Ctrl+Shift+Pause freezes or unfreezes time without changing Time Scale.
+- The Time Scale guide appears only while the toggle is on, and its duplicate tooltip is gone.
+
+## [1.4.1] - 2026-11-29
+
+### Added
+- A bottom notification now confirms each time step, and JCM's Day/Time labels update immediately.
+
+### Changed
+- Time hotkeys work only while Time Scale is on.
+- The Time Scale guide lists step sizes without naming the bound keys.
+
+## [1.4.0] - 2026-11-29
+
+### Added
+- "Time Scale" toggle on JCM's World tab freezes and unfreezes in-game time.
+- Hotkeys step time back or forward by 1 hour, 10 hours with Shift, or 1 day with Ctrl.
+- Ctrl+Shift plus the pause hotkey freezes or unfreezes time; the hotkeys can be reassigned.
+- A short guide under the Time Scale toggle explains all time controls.
+
 ## [1.3.0] - 2026-11-03
 
 ### Added

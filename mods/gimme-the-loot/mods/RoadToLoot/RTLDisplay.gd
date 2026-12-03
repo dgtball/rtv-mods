@@ -5,6 +5,7 @@ const Store = preload("res://mods/RoadToLoot/RTLStore.gd")
 const Pool = preload("res://mods/RoadToLoot/RTLPool.gd")
 const Text = preload("res://mods/RoadToLoot/RTLText.gd")
 const Rows = preload("res://mods/RoadToLoot/RTLRows.gd")
+const StatsApplicator = preload("res://mods/RoadToLoot/RTLStatsApplicator.gd")
 
 const BORDER_NAME := "_rtl_border"
 const BORDER_TAG := "rtl_border"
@@ -56,6 +57,22 @@ func attach(tree: SceneTree) -> void:
 		_scan_frames_remaining = 12
 		tree.process_frame.connect(_scan_after_frame)
 
+static func trackable(node: Node) -> bool:
+	return node is Panel
+
+static func dedupe(nodes: Array) -> Array:
+	var seen: Dictionary = {}
+	var out: Array = []
+	for node in nodes:
+		if not is_instance_valid(node):
+			continue
+		var id: int = node.get_instance_id()
+		if seen.has(id):
+			continue
+		seen[id] = true
+		out.append(node)
+	return out
+
 func track(node: Node) -> void:
 	if node == null:
 		return
@@ -64,12 +81,13 @@ func track(node: Node) -> void:
 	if node is Panel and not ("slotData" in node):
 		if node.has_signal("ready") and not node.is_connected("ready", Callable(self, "_on_item_ready")):
 			node.ready.connect(Callable(self, "_on_item_ready").bind(node), CONNECT_ONE_SHOT)
-	_pending.append(node)
+	if trackable(node):
+		_pending.append(node)
 
 func _drain_pending() -> void:
 	if _pending.is_empty():
 		return
-	var batch: Array = _pending
+	var batch: Array = dedupe(_pending)
 	_pending = []
 	for node in batch:
 		if is_instance_valid(node):
@@ -196,12 +214,13 @@ func apply_tooltip(hint) -> void:
 		_clear_all()
 		return
 	var tier: int = Store.tier(item.slotData)
+	var has_plate_affixes := _has_nested_plate_affixes(item.slotData)
+	if tier <= 0 and not has_plate_affixes:
+		_clear_all()
+		return
 	if tier > 0 and _last_tooltip_item_id != item_id:
 		_last_tooltip_item_id = item_id
 		Log.line("apply_tooltip item=" + str(item) + " tier=" + str(tier))
-	if tier <= 0:
-		_clear_all()
-		return
 	if _cfg != null and not _cfg.show_affix_block:
 		_clear_all()
 		return
@@ -248,10 +267,6 @@ func clear_tooltip() -> void:
 	_last_merge_item_id = 0
 	_clear_all()
 
-# affix stat -> суммарное значение. Сумма живёт в чистой модели строк,
-# чтобы тултип и строки не разошлись в округлении.
-func _affix_map(item) -> Dictionary:
-	return Rows.totals(Store.affixes(item.slotData))
 
 # Ванильная база строки: ItemData.damage/capacity/insulation/protection.
 # Имя поля берётся из MERGED_BASE: у carry база лежит в `capacity`.
@@ -264,10 +279,23 @@ func _base_value(item, stat: String) -> float:
 	if data == null:
 		return 0.0
 	var field: String = str(Pool.MERGED_BASE.get(stat, stat))
-	if not (field in data):
-		return 0.0
-	var raw = data.get(field)
-	return float(raw) if raw != null else 0.0
+	if field in data:
+		var raw = data.get(field)
+		if raw != null:
+			var v := float(raw)
+			if v > 0.0:
+				return v
+	# Rig tooltip shows protection from nested plate, not rig itemData.
+	if stat == "protection" and "nested" in item.slotData:
+		var nested = item.slotData.nested
+		if nested is Array:
+			var plate_prot := 0.0
+			for nestedItem in nested:
+				if nestedItem != null and "type" in nestedItem and str(nestedItem.type) == "Armor" and "protection" in nestedItem:
+					plate_prot = float(nestedItem.protection)
+			if plate_prot > 0.0:
+				return plate_prot
+	return 0.0
 
 # Возвращает статы, вписанные в ванильные строки: своим строкам они не нужны.
 # Строка не найдена/скрыта или база нулевая — стат остаётся в списке как своя строка.
@@ -279,8 +307,8 @@ func _apply_merges(parent, item, tier: int) -> Array:
 	else:
 		_clear_merges_values()
 	var out: Array = []
-	var by_stat: Dictionary = Rows.totals(Store.affixes(item.slotData))
-	var color := _border_color(tier)
+	var by_stat: Dictionary = Rows.totals(combined_tooltip_affixes(item.slotData))
+	var color := _tooltip_color(item.slotData, tier)
 	for stat in Pool.MERGED:
 		if not by_stat.has(stat):
 			continue
@@ -314,7 +342,8 @@ func _clear_merges_values() -> void:
 	_merged_values.clear()
 
 func _sync_rows(parent, item, tier: int, item_id: int, merged: Array) -> void:
-	var built: Dictionary = Rows.build(Store.affixes(item.slotData), merged, _border_color(tier))
+	var color := _tooltip_color(item.slotData, tier)
+	var built: Dictionary = Rows.build(combined_tooltip_affixes(item.slotData), merged, color)
 	var specs: Array = built["rows"]
 	if _cfg != null and _cfg.debug_enabled and not built["skipped"].is_empty() and not _warned_hidden:
 		_warned_hidden = true
@@ -329,6 +358,48 @@ func _sync_rows(parent, item, tier: int, item_id: int, merged: Array) -> void:
 	for i in range(specs.size()):
 		_write_row(_rows[i], specs[i])
 	_rows_root = parent
+
+func combined_tooltip_affixes(slotData) -> Array:
+	var affixes: Array = Store.affixes(slotData)
+	var inherited: Array = StatsApplicator.inherited_plate_affixes(slotData)
+	if not inherited.is_empty():
+		affixes.append_array(inherited)
+	return affixes
+
+func tooltip_affix_specs(slotData, color: Color, merged: Array = []) -> Array:
+	return Rows.build(combined_tooltip_affixes(slotData), merged, color)["rows"]
+
+func _tooltip_color(slotData, tier: int) -> Color:
+	if tier > 0:
+		return _border_color(tier)
+	if slotData == null or not ("nested" in slotData):
+		return _border_color(tier)
+	var nested = slotData.nested
+	if not (nested is Array):
+		return _border_color(tier)
+	var best := 0
+	for itemData in nested:
+		if itemData == null or not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		var pt: int = Store.tier(itemData)
+		if pt > best:
+			best = pt
+	if best > 0:
+		return _border_color(best)
+	return Color(1, 1, 1, 1)
+
+func _has_nested_plate_affixes(slotData) -> bool:
+	if slotData == null or not ("nested" in slotData):
+		return false
+	var nested = slotData.nested
+	if not (nested is Array):
+		return false
+	for itemData in nested:
+		if itemData == null or not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		if not Store.affixes(itemData).is_empty():
+			return true
+	return false
 
 # Клон ванильной строки для наших аффиксов. У оружия ваниль может не показывать Capacity,
 # поэтому ищем любой подходящий шаблон с дочерним Label Value.

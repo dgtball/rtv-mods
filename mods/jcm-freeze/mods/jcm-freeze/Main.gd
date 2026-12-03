@@ -2,12 +2,52 @@ extends Node
 
 const NPC_ID = "jcm-freeze.npc"
 const VEHICLES_ID = "jcm-freeze.vehicles"
+const TIME_ID = "jcm-freeze.time"
+const TIME_TAB = "World"
+
+static func matches_key(physical: int, logical: int, configured: int) -> bool:
+	return configured > 0 and (physical == configured or logical == configured)
+
+
+static func step_hhmm(shift: bool, ctrl: bool, alt: bool, meta: bool) -> int:
+	if alt or meta:
+		return 0
+	if shift and ctrl:
+		return 0
+	if ctrl:
+		return 2400
+	if shift:
+		return 1000
+	return 100
+
+
+static func pause_combo(ctrl: bool, shift: bool, alt: bool, meta: bool) -> bool:
+	return ctrl and shift and not alt and not meta
+
+
+static func step_message(amount: int, back: bool) -> String:
+	var count := 1
+	var unit := "hour"
+	if amount == 1000:
+		count = 10
+		unit = "hours"
+	elif amount == 2400:
+		unit = "day"
+	var verb := "rewound" if back else "advanced"
+	return "Time %s %d %s" % [verb, count, unit]
+
+
+static func input_allowed(in_text_field: bool, in_menu: bool, in_settings: bool, echo: bool) -> bool:
+	return not (in_text_field or in_menu or in_settings or echo)
+
 
 var _lib = null
 var _jcm = null
 var _mcm = null
 var _npc_on := false
 var _vehicles_on := false
+var _time_on := false
+var _paused := false
 var _bt_audio: Array = []
 var _bt_seen: Dictionary = {}
 var _heli_audio: Array = []
@@ -44,8 +84,12 @@ func _on_lib_ready() -> void:
 	_npc_on = _jcm.is_enabled(NPC_ID)
 	_jcm.register_toggle(VEHICLES_ID, "AI", "Freeze Vehicle", false, _on_vehicles_toggled)
 	_vehicles_on = _jcm.is_enabled(VEHICLES_ID)
+	_jcm.register_toggle(TIME_ID, TIME_TAB, "Time Scale", false, _on_time_scale_toggled)
+	_time_on = _jcm.is_enabled(TIME_ID)
 	_register_hooks()
 	_mcm = get_node_or_null("/root/jcmFreezeMCM")
+	if _mcm != null and _mcm.has_signal("bindings_changed"):
+		_mcm.bindings_changed.connect(_refresh_time_hint)
 
 
 func _register_hooks() -> void:
@@ -53,6 +97,7 @@ func _register_hooks() -> void:
 	_try_hook("btr-_physics_process", _on_btr_process)
 	_try_hook("helicopter-_physics_process", _on_heli_process)
 	_try_hook("police-_physics_process", _on_police_process)
+	_try_hook("simulation-_process", _on_simulation_process)
 
 
 func _try_hook(name: String, cb: Callable) -> void:
@@ -71,6 +116,29 @@ func _on_vehicles_toggled(enabled: bool) -> void:
 		_restore_btr()
 		_restore_heli()
 		_restore_police()
+
+
+func _on_time_scale_toggled(enabled: bool) -> void:
+	_time_on = enabled
+	_refresh_time_hint()
+
+
+func _announce_time_step(amount: int, back: bool, rewind_changed_day: bool = false) -> void:
+	var loader = get_node_or_null("/root/Loader")
+	if loader != null and loader.has_method("Message"):
+		loader.call("Message", step_message(amount, back), Color.CYAN)
+	if rewind_changed_day and loader != null and loader.has_method("UpdateProgression"):
+		loader.call("UpdateProgression")
+	var ui = null
+	if _jcm != null:
+		ui = _jcm.get("jcm_ui_instance")
+	if ui != null and is_instance_valid(ui) and ui.has_method("refresh_time"):
+		ui.call("refresh_time")
+
+
+func _on_simulation_process(_delta) -> void:
+	if _paused:
+		_lib.skip_super()
 
 
 func _on_btr_process(_delta) -> void:
@@ -168,17 +236,120 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey or event is InputEventMouseButton) or not event.pressed:
 		return
-	if not _hotkey_pressed(event, "freezeNpcKey", _mcm.key_freeze_npc):
-		return
-	if get_viewport().gui_get_focus_owner() is LineEdit:
-		return
 	var gd = _jcm.get("gameData")
-	if gd == null or gd.menu or gd.settings:
+	if gd == null:
 		return
-	_jcm.set_enabled(NPC_ID, not _jcm.is_enabled(NPC_ID))
+	if not input_allowed(get_viewport().gui_get_focus_owner() is LineEdit, gd.menu, gd.settings, event.echo):
+		return
+	if _hotkey_pressed(event, "freezeNpcKey", _mcm.key_freeze_npc):
+		_jcm.set_enabled(NPC_ID, not _jcm.is_enabled(NPC_ID))
+		return
+	if not _time_on:
+		return
+	if event is InputEventKey:
+		var key_ev := event as InputEventKey
+		var back := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_back)
+		var forward := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_forward)
+		var pause := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_pause)
+		if pause and pause_combo(key_ev.ctrl_pressed, key_ev.shift_pressed, key_ev.alt_pressed, key_ev.meta_pressed):
+			_paused = not _paused
+			get_viewport().set_input_as_handled()
+			return
+		if back or forward:
+			var amount := step_hhmm(key_ev.shift_pressed, key_ev.ctrl_pressed, key_ev.alt_pressed, key_ev.meta_pressed)
+			if amount > 0:
+				var sim = null
+				var day_before := -1
+				if back:
+					sim = get_node_or_null("/root/Simulation")
+					if sim != null:
+						day_before = int(sim.get("day"))
+				if back:
+					_jcm.rewind_time(float(amount))
+				else:
+					_jcm.add_time(float(amount))
+				var rewound_day := false
+				if back and sim != null:
+					rewound_day = int(sim.get("day")) != day_before
+				_announce_time_step(amount, back, rewound_day)
+				get_viewport().set_input_as_handled()
 
 
 func _hotkey_pressed(event: InputEvent, action: String, fallback_keycode: int) -> bool:
 	if InputMap.has_action(action):
 		return event.is_action_pressed(action)
 	return event is InputEventKey and not event.echo and event.physical_keycode == fallback_keycode
+
+
+func _process(_delta) -> void:
+	if get_node_or_null("/root/jcm") == null:
+		return
+	var scroll := _jcm_scroll_list()
+	if scroll == null:
+		return
+	if not scroll.is_connected("child_entered_tree", Callable(self, "_on_jcm_child_entered")):
+		scroll.child_entered_tree.connect(_on_jcm_child_entered)
+
+
+func _on_jcm_child_entered(node: Node) -> void:
+	if not (node is HBoxContainer):
+		return
+	var label := _find_time_scale_label(node)
+	if label == null:
+		return
+	var scroll := _jcm_scroll_list()
+	if scroll == null:
+		return
+	var text := _time_hint_text()
+	if scroll.get_node_or_null("JCMFreezeTimeHint") != null:
+		return
+	var hint := Label.new()
+	hint.name = "JCMFreezeTimeHint"
+	hint.text = text
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.modulate = Color(0.8, 0.8, 0.8)
+	hint.mouse_filter = Control.MOUSE_FILTER_PASS
+	hint.visible = _time_on
+	scroll.add_child(hint)
+	scroll.move_child(hint, node.get_index() + 1)
+
+
+func _refresh_time_hint() -> void:
+	var scroll := _jcm_scroll_list()
+	if scroll == null:
+		return
+	var text := _time_hint_text()
+	var hint = scroll.get_node_or_null("JCMFreezeTimeHint")
+	if hint != null:
+		hint.text = text
+		hint.visible = _time_on
+
+
+func _jcm_scroll_list() -> Node:
+	var jcm = get_node_or_null("/root/jcm")
+	if jcm == null:
+		return null
+	var ui = jcm.get("jcm_ui_instance")
+	if ui == null or not is_instance_valid(ui):
+		return null
+	var scroll = ui.get("scroll_list")
+	if scroll == null or not is_instance_valid(scroll):
+		return null
+	return scroll
+
+
+func _find_time_scale_label(root: Node) -> Label:
+	for child in root.get_children():
+		if child is Label and child.text == "Time Scale":
+			return child
+	return null
+
+
+func _time_hint_text() -> String:
+	var text := "Time controls:\n"
+	text += "Back or Forward  - 1 hour\n"
+	text += "Shift + Back or Forward - 10 hours\n"
+	text += "Ctrl + Back or Forward - 1 day\n"
+	text += "Ctrl+Shift + Pause key  - freezes / unfreezes time\n"
+	text += "Keys can be changed in MCM"
+	return text

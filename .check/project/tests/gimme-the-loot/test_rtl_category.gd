@@ -28,7 +28,7 @@ func _init() -> void:
 	ck(Cat.of_item({"type": "Helmet", "slots": ["Helmet"]}) == Cat.CLOTHING, "helmet -> clothing")
 	ck(Cat.of_item({"type": "Belt Pouch", "slots": ["Belt"]}) == Cat.CLOTHING, "belt pouch -> clothing")
 	# прочее
-	ck(Cat.of_item({"type": "Armor", "slots": []}) == Cat.OTHER, "armor plate -> other")
+	ck(Cat.of_item({"type": "Armor", "slots": []}) == Cat.CLOTHING, "armor plate -> clothing")
 	ck(Cat.of_item({"type": "Attachment", "slots": []}) == Cat.OTHER, "attachment -> other")
 	ck(Cat.of_item({"type": "Grenade", "slots": ["Grenade_1", "Grenade_2"]}) == Cat.OTHER, "grenade -> other")
 	# гаджеты: часы/карта — комфорт, фонарь/ПНВ/плеер — батарейка
@@ -53,7 +53,7 @@ func _init() -> void:
 	ck(Cat.rollable({"type": "Weapon", "slots": ["Primary"]}), "rifle rollable")
 	ck(Cat.rollable({"type": "Knife", "slots": ["Knife"]}), "knife rollable")
 	ck(Cat.rollable({"type": "Belt Pouch", "slots": ["Belt"]}), "belt pouch rollable")
-	ck(not Cat.rollable({"type": "Armor", "slots": []}), "armor plate not rollable")
+	ck(Cat.rollable({"type": "Armor", "slots": []}), "armor plate rollable")
 	ck(not Cat.rollable({"type": "Attachment", "slots": []}), "attachment not rollable")
 	ck(not Cat.rollable(null), "null not rollable")
 
@@ -86,6 +86,34 @@ func _init() -> void:
 	ck(not Cat.is_durable({"type": "Electronics", "slots": ["Light"]}), "flashlight not durable")
 	ck(not Cat.stat_allowed({"type": "Knife", "slots": ["Knife"]}, "unbreakable"),
 		"knife blocks unbreakable")
+
+	ck(Cat.profile_of({"type": "Weapon", "slots": ["Primary"]}) == "weapon_firearm", "rifle profile")
+	ck(Cat.profile_of({"type": "Knife", "slots": ["Knife"]}) == "weapon_melee", "knife profile")
+	ck(Cat.profile_of({"type": "Rig", "slots": ["Rig"]}) == "rig", "rig profile")
+	ck(Cat.profile_of({"type": "Helmet", "slots": ["Head"]}) == "helmet", "helmet profile")
+	ck(Cat.profile_of({"type": "Armor", "slots": []}) == "armor_plate", "armor plate profile")
+	ck(Cat.profile_of({"type": "Clothing", "slots": ["Torso"]}) == "clothing_body", "torso profile")
+	ck(Cat.profile_of({"type": "Backpack", "slots": ["Backpack"]}) == "clothing_body", "backpack profile")
+	ck(Cat.profile_of({"type": "Belt Pouch", "slots": ["Belt"]}) == "clothing_body", "belt profile")
+	ck(Cat.profile_of({"type": "Headlamp", "slots": ["Light"]}) == "gadget_battery", "light gadget profile")
+	ck(Cat.profile_of({"type": "NVG", "slots": ["NVG"]}) == "gadget_battery", "nvg gadget profile")
+	ck(Cat.profile_of({"type": "Watch", "slots": ["Time"]}) == "gadget_comfort", "watch gadget profile")
+	ck(Cat.profile_of({"type": "Map", "slots": ["Map"]}) == "gadget_comfort", "map gadget profile")
+	ck(Cat.profile_of({"type": "Player", "slots": ["Player"]}) == "gadget_player", "player gadget profile")
+	ck(Cat.profile_of(null) == "other", "null profile")
+	ck(Cat.profile_of({"type": "Fishing", "slots": ["Primary", "Secondary"]}) == "other", "fishing profile")
+	ck(Cat.profile_of({"type": "Instrument", "slots": ["Primary", "Secondary"]}) == "other", "instrument profile")
+	ck(Cat.category_of_profile("weapon_firearm") == Cat.WEAPON, "weapon_firearm bucket")
+	ck(Cat.category_of_profile("weapon_melee") == Cat.WEAPON, "weapon_melee bucket")
+	ck(Cat.category_of_profile("rig") == Cat.CLOTHING, "rig bucket")
+	ck(Cat.category_of_profile("helmet") == Cat.CLOTHING, "helmet bucket")
+	ck(Cat.category_of_profile("armor_plate") == Cat.CLOTHING, "armor plate bucket clothing")
+	ck(Cat.category_of_profile("clothing_body") == Cat.CLOTHING, "clothing_body bucket")
+	ck(Cat.category_of_profile("gadget_battery") == Cat.GADGET, "gadget_battery bucket")
+	ck(Cat.category_of_profile("gadget_comfort") == Cat.GADGET, "gadget_comfort bucket")
+	ck(Cat.category_of_profile("gadget_player") == Cat.GADGET, "player gadget bucket")
+	ck(Cat.category_of_profile("other") == Cat.OTHER, "other bucket")
+	ck(Cat.of_item({"type": "Armor", "slots": []}) == Cat.CLOTHING, "armor plate bucket compat")
 
 	print("")
 	if fails > 0:

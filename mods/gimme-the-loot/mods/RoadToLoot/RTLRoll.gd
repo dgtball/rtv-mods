@@ -67,26 +67,12 @@ static func affix_count(tier: int, rng: RandomNumberGenerator) -> int:
 static func _needs_ok(need: String, item_data) -> bool:
 	if need == "":
 		return true
-	if need == "armor":
-		var t: String = ""
-		if item_data != null:
-			var raw = item_data.get("type")
-			if raw != null:
-				t = str(raw).strip_edges()
-		return t == "Armor" or t == "Helmet"
-	if need == "firearm":
-		return Category.is_firearm(item_data)
-	if need == "battery":
-		return Category.gadget_kind(item_data) == "battery"
-	if need == "comfort":
-		# одежда использует те же extra_loot/sanity_drain, что и часы с картой
-		return Category.of_item(item_data) == Category.CLOTHING or Category.gadget_kind(item_data) == "comfort"
-	if need == "durable":
-		return Category.is_durable(item_data)
-	if item_data == null:
-		return false
-	var v = item_data.get(need)
-	return v != null and float(v) > 0.0
+	if need == "capacity" or need == "insulation":
+		if item_data == null:
+			return false
+		var v = item_data.get(need)
+		return v != null and float(v) > 0.0
+	return false
 
 static func build_affixes(category: String, tier: int, item_data, blocked: Array, rng: RandomNumberGenerator, condition: float = -1.0) -> Array:
 	var out: Array = []
@@ -100,12 +86,17 @@ static func build_affixes(category: String, tier: int, item_data, blocked: Array
 		if e["ranges"].has(tier):
 			candidates.append(e)
 
-	# Apply needs filters
+	# Profile allowlist is the primary eligibility gate; data needs remain.
 	var filtered: Array = []
+	var item_profile := Category.profile_of(item_data)
 	for e in candidates:
+		var profiles = e.get("profiles", null)
+		if not (profiles is Array) or not profiles.has(item_profile):
+			continue
 		var need: String = str(e.get("needs", ""))
-		if _needs_ok(need, item_data):
-			filtered.append(e)
+		if need != "" and not _needs_ok(need, item_data):
+			continue
+		filtered.append(e)
 	candidates = filtered
 
 	# Маска категории: нож не усиливает отдачу и темп (RTL не знает имён типов)
@@ -115,11 +106,11 @@ static func build_affixes(category: String, tier: int, item_data, blocked: Array
 			filtered.append(e)
 	candidates = filtered
 
-	# unbreakable на оружии: только пока прочность выше половины. Броня всегда
-	# спавнится со 100%, поэтому её гейт не касается.
+	# unbreakable на оружии: только пока прочность выше половины. Гейт только для
+	# weapon_firearm; броня/риг не ограничиваются прочностью подбора.
 	filtered = []
 	for e in candidates:
-		if str(e["stat"]) == "unbreakable" and Category.of_item(item_data) == Category.WEAPON and condition <= 50.0:
+		if str(e["stat"]) == "unbreakable" and item_profile == Category.PROFILE_WEAPON_FIREARM and condition <= 50.0:
 			continue
 		filtered.append(e)
 	candidates = filtered
@@ -154,12 +145,6 @@ static func build_affixes(category: String, tier: int, item_data, blocked: Array
 					kept.append(cand)
 			pool = kept
 	return out
-
-static func build_affixes_from(category: String, tier: int, stat: String, rng: RandomNumberGenerator, condition: float = -1.0) -> Dictionary:
-	var e: Dictionary = Pool.entry(category, stat)
-	if e.is_empty() or not e["ranges"].has(tier):
-		return {}
-	return _roll_one(e, tier, rng, condition)
 
 static func _weighted_pick(pool: Array, rng: RandomNumberGenerator) -> Dictionary:
 	var total: float = 0.0

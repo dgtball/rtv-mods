@@ -17,42 +17,60 @@ const META_ARM := "rtl_tick_arm"
 const META_ENERGY := "rtl_tick_energy"
 const META_HYDRATION := "rtl_tick_hydration"
 const META_MENTAL := "rtl_tick_mental"
+const META_TICK_DELTA := "rtl_tick_delta"
 
 const META_SPRINT := "rtl_sprint_applied"
+const META_WALK := "rtl_walk_applied"
 const META_FIRE_RATE := "rtl_fire_rate_applied"
 const META_WEAPON_BASE := "rtl_weapon_base"
 const META_SHOT_PRE := "rtl_shot_pre"
 const META_BATTERY_PRE := "rtl_battery_pre"
+const META_HELMET_WEAR_PRE := "rtl_helmet_wear_pre"
+const META_PLATE_WEAR_PRE := "rtl_plate_wear_pre"
+const META_CARRIER_UNBREAKABLE := "rtl_unbreakable_carrier_base"
 
 const RECOIL_FIELDS := ["horizontalRecoil", "verticalRecoil", "kick"]
 
 var _lib = null
 var _totals: Dictionary = {}
 var _dirty := true
+var _unbreakable_present: bool = false
+var _unbreakable_dirty: bool = true
 var _vitality_owned := false
 var _noise_owned := false
 var _never_jam_owned := false
+
+# aim_wobble: weapon totals are re-read only when the rig or its slot changes,
+# or when the equipment snapshot is rebuilt.
+var _aim_rig = null
+var _aim_rig_id := -1
+var _aim_slot_id := -1
+var _aim_factor := 1.0
+var _aim_dirty := true
+
+# Gadget slot lookup follows the caller identity; equipment rebuilds invalidate it.
+var _gadget_caller_id: int = -1
+var _gadget_resolved_slot = null
+var _gadget_dirty := true
 
 # Total of every clothing affix currently worn. Called from RTLBoot when the
 # loader or the drop path changes the equipment; the interface post hook keeps
 # it fresh in between.
 func mark_dirty() -> void:
 	_dirty = true
+	_unbreakable_dirty = true
+	_aim_dirty = true
+	_gadget_dirty = true
 
 func setup(lib) -> void:
 	if lib == null:
 		return
 	_lib = lib
-	_lib.hook("character-stamina-pre", Callable(self, "on_stamina_pre"), 1000)
-	_lib.hook("character-stamina-post", Callable(self, "on_stamina_post"), 1000)
-	_lib.hook("character-energy-pre", Callable(self, "on_energy_pre"), 1000)
-	_lib.hook("character-energy-post", Callable(self, "on_energy_post"), 1000)
-	_lib.hook("character-hydration-pre", Callable(self, "on_hydration_pre"), 1000)
-	_lib.hook("character-hydration-post", Callable(self, "on_hydration_post"), 1000)
-	_lib.hook("character-mental-pre", Callable(self, "on_mental_pre"), 1000)
-	_lib.hook("character-mental-post", Callable(self, "on_mental_post"), 1000)
-	_lib.hook("character-health-post", Callable(self, "on_health_post"), 1000)
+	_vitality_owned = (_lib.hook("character-clamp", Callable(self, "_hook_character_clamp"), -999) != -1)
 	_lib.hook("character-_physics_process-pre", Callable(self, "on_physics_process_pre"), 1000)
+	_lib.hook("character-_physics_process-post", Callable(self, "on_physics_process_post"), 1000)
+	if not _vitality_owned:
+		_lib.hook("character-health-post", Callable(self, "on_health_post"), 1000)
 	_lib.hook("interface-updatestats-post", Callable(self, "on_updatestats_post"), 1000)
 	_lib.hook("interface-platecheck-pre", Callable(self, "on_platecheck_pre"), 1000)
 	_lib.hook("interface-platecheck-post", Callable(self, "on_platecheck_post"), 1000)
@@ -60,7 +78,6 @@ func setup(lib) -> void:
 	_lib.hook("interface-helmetcheck-post", Callable(self, "on_helmetcheck_post"), 1000)
 	_lib.hook("lootcontainer-interact-post", Callable(self, "on_lootcontainer_interact_post"), 1000)
 	# replace-hooks for Phase 2 (noise + vitality): owned separately; priority=-1 makes RTL first
-	_vitality_owned = (_lib.hook("character-clamp", Callable(self, "_hook_character_clamp"), -999) != -1)
 	_noise_owned = (_lib.hook("sensor-playerheardetection", Callable(self, "_hook_sensor_playerheardetection"), -999) != -1)
 	_lib.hook("weaponrig-fireevent-pre", Callable(self, "on_fireevent_pre"), 1000)
 	_lib.hook("weaponrig-fireevent-post", Callable(self, "on_fireevent_post"), 1000)
@@ -71,6 +88,8 @@ func setup(lib) -> void:
 	_lib.hook("nvg-consumption-post", Callable(self, "on_consumption_post"), 1000)
 	_lib.hook("interface-casetteconsumption-pre", Callable(self, "on_consumption_pre"), 1000)
 	_lib.hook("interface-casetteconsumption-post", Callable(self, "on_consumption_post"), 1000)
+	_lib.hook("damage-_physics_process-post", Callable(self, "on_damage_physics_process_post"), 1000)
+	_lib.hook("noise-_physics_process-post", Callable(self, "on_noise_physics_process_post"), 1000)
 	_never_jam_owned = (_lib.hook("weaponrig-malfunction", Callable(self, "_hook_weaponrig_malfunction"), -999) != -1)
 
 # Статы, чей replace-хук не достался RTL: метод уже занят другим модом, и ролл
@@ -107,11 +126,35 @@ static func totals_from_equipment(equipment) -> Dictionary:
 		var cat: String = Category.of_item(item_data)
 		if cat != Category.CLOTHING and cat != Category.GADGET:
 			continue
+		var aff: Array = Store.affixes(slot_data)
+		var inherited: Array = inherited_plate_affixes(slot_data)
+		if not inherited.is_empty():
+			aff.append_array(inherited)
 		rows.append({
 			"item_data": {"insulation": _num(item_data.get("insulation"), 0.0)},
-			"slot_data": {"loot_affixes": Store.affixes(slot_data)},
+			"slot_data": {"loot_affixes": aff},
 		})
 	return Stats.clothing_totals(rows)
+
+static func inherited_plate_affixes(rig_slot_data) -> Array:
+	var out: Array = []
+	if rig_slot_data == null or not ("nested" in rig_slot_data):
+		return out
+	var nested = rig_slot_data.nested
+	if not (nested is Array):
+		return out
+	for itemData in nested:
+		if itemData == null:
+			continue
+		if not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		var affixes: Array = Store.affixes(itemData)
+		if affixes.is_empty():
+			continue
+		for a in affixes:
+			if a is Dictionary:
+				out.append(a.duplicate(true))
+	return out
 
 static func _num(value, fallback: float) -> float:
 	if value == null:
@@ -159,55 +202,65 @@ func _capture(data, meta_key: String, field: String) -> void:
 	if value != null:
 		data.set_meta(meta_key, float(value))
 
-func on_stamina_pre(_delta) -> void:
+static func _clear_tick_metas(instance, data) -> void:
+	if data != null:
+		for key in [META_BODY, META_ARM, META_ENERGY, META_HYDRATION, META_MENTAL]:
+			if data.has_meta(key):
+				data.remove_meta(key)
+	if instance != null and instance.has_meta(META_TICK_DELTA):
+		instance.remove_meta(META_TICK_DELTA)
+
+func on_physics_process_pre(delta) -> void:
 	var instance = _caller()
 	var data = _game_data(instance)
 	if data == null:
+		return
+	_clear_tick_metas(instance, data)
+	if bool(data.get("isTransitioning")) or bool(data.get("isCaching")):
 		return
 	_capture(data, META_BODY, "bodyStamina")
 	_capture(data, META_ARM, "armStamina")
+	_capture(data, META_ENERGY, "energy")
+	_capture(data, META_HYDRATION, "hydration")
+	_capture(data, META_MENTAL, "mental")
+	instance.set_meta(META_TICK_DELTA, float(delta))
+	# frost-resistant: while worn, keep the character at full warmth so the
+	# vanilla Temperature() cannot drain it back below freezing between frames.
+	# Runs before Temperature in Character._physics_process; also clears an
+	# already-active frostbite when the item was equipped after the player started
+	# freezing. A floor of 1.0 was not enough: the winter tick drained it in ~6 s.
+	var totals := _ensure_totals()
+	if float(totals.get("frost_resistant", 0.0)) <= 0.0:
+		return
+	if float(data.get("temperature")) < 100.0:
+		data.set("temperature", 100.0)
+	if bool(data.get("frostbite")):
+		data.set("frostbite", false)
 
-func on_stamina_post(_delta) -> void:
+func on_physics_process_post(_delta) -> void:
 	var instance = _caller()
 	var data = _game_data(instance)
 	if data == null:
 		return
-	var factor := Stats.reduction_factor(_ensure_totals(), "stamina_drain")
-	var body := _scaled_tick(data, META_BODY, float(data.get("bodyStamina")), factor)
-	var arm := _scaled_tick(data, META_ARM, float(data.get("armStamina")), factor)
-	data.set("bodyStamina", body)
-	data.set("armStamina", arm)
-
-func on_energy_pre(_delta) -> void:
-	_capture(_game_data(_caller()), META_ENERGY, "energy")
-
-func on_energy_post(_delta) -> void:
-	_apply_tick(META_ENERGY, "energy", "hunger_drain")
-
-func on_hydration_pre(_delta) -> void:
-	_capture(_game_data(_caller()), META_HYDRATION, "hydration")
-
-func on_hydration_post(_delta) -> void:
-	_apply_tick(META_HYDRATION, "hydration", "thirst_drain")
-
-func on_mental_pre(_delta) -> void:
-	_capture(_game_data(_caller()), META_MENTAL, "mental")
-
-func on_mental_post(_delta) -> void:
-	_apply_tick(META_MENTAL, "mental", "sanity_drain")
-
-func _apply_tick(meta_key: String, field: String, stat: String) -> void:
-	var data = _game_data(_caller())
-	if data == null:
+	if bool(data.get("isTransitioning")) or bool(data.get("isCaching")):
+		_clear_tick_metas(instance, data)
 		return
-	var factor := Stats.reduction_factor(_ensure_totals(), stat)
+	var totals := _ensure_totals()
+	_apply_scaled_field(data, META_BODY, "bodyStamina", totals, "stamina_drain")
+	_apply_scaled_field(data, META_ARM, "armStamina", totals, "stamina_drain")
+	_apply_scaled_field(data, META_ENERGY, "energy", totals, "hunger_drain")
+	_apply_scaled_field(data, META_HYDRATION, "hydration", totals, "thirst_drain")
+	_apply_scaled_field(data, META_MENTAL, "mental", totals, "mental_drain")
+	_clear_tick_metas(instance, data)
+
+func _apply_scaled_field(data, meta_key: String, field: String, totals: Dictionary, stat: String) -> void:
+	var factor := Stats.reduction_factor(totals, stat)
 	var now := _scaled_tick(data, meta_key, float(data.get(field)), factor)
 	data.set(field, now)
 
 # Health runs before Clamp(), and death is already decided before the post hook,
 # so a dead character is never healed back.
-func on_health_post(delta) -> void:
-	var data = _game_data(_caller())
+func _apply_health_regen(data, delta) -> void:
 	if data == null:
 		return
 	var dead = data.get("isDead")
@@ -221,24 +274,8 @@ func on_health_post(delta) -> void:
 		return
 	data.set("health", minf(1000.0, float(data.get("health")) + rate * float(delta)))
 
-# frost-resistant: while worn, keep the character above freezing so the
-# vanilla Temperature() never raises frostbite in the first place. Runs before
-# Temperature in Character._physics_process; also clears an already-active
-# frostbite when the item was equipped after the player started freezing.
-func on_physics_process_pre(_delta) -> void:
-	var totals := _ensure_totals()
-	if float(totals.get("frost_resistant", 0.0)) <= 0.0:
-		return
-	var character = _caller()
-	if character == null:
-		return
-	var data = _game_data(character)
-	if data == null:
-		return
-	if float(data.get("temperature")) <= 0.0:
-		data.set("temperature", 1.0)
-	if bool(data.get("frostbite")):
-		data.set("frostbite", false)
+func on_health_post(delta) -> void:
+	_apply_health_regen(_game_data(_caller()), delta)
 
 # --- capacity, insulation, sprint ----------------------------------------
 
@@ -247,10 +284,14 @@ func on_updatestats_post(update_labels) -> void:
 	if iface == null:
 		return
 	_dirty = false
+	_unbreakable_dirty = true
+	_aim_dirty = true
+	_gadget_dirty = true
 	_totals = totals_from_equipment(iface.get("equipment"))
 	_apply_capacity(iface, update_labels)
 	_apply_insulation(iface)
 	_apply_sprint()
+	_apply_walk()
 
 func _apply_capacity(iface, update_labels) -> void:
 	var bonus := Stats.capacity_bonus(_totals)
@@ -302,25 +343,36 @@ func _apply_insulation(iface) -> void:
 # next to the base it came from: a second pass over the same value is a no-op,
 # a value written by someone else becomes the new base, and dropping the affix
 # restores the original speed.
-func _apply_sprint() -> void:
-	var controller = _controller()
+func _apply_sprint(controller = null) -> void:
+	if controller == null:
+		controller = _controller()
 	if controller == null or not ("sprintSpeed" in controller):
 		return
-	var factor := Stats.bonus_factor(_totals, "sprint")
-	var current := float(controller.sprintSpeed)
-	var applied = controller.get_meta(META_SPRINT) if controller.has_meta(META_SPRINT) else null
+	_apply_speed(controller, "sprint", "sprintSpeed", META_SPRINT)
+
+func _apply_walk(controller = null) -> void:
+	if controller == null:
+		controller = _controller()
+	if controller == null or not ("walkSpeed" in controller):
+		return
+	_apply_speed(controller, "walk_speed", "walkSpeed", META_WALK)
+
+func _apply_speed(controller, stat: String, field: String, meta_key: String) -> void:
+	var factor := Stats.bonus_factor(_totals, stat)
+	var current := float(controller.get(field))
+	var applied = controller.get_meta(meta_key) if controller.has_meta(meta_key) else null
 	if applied is Dictionary and absf(current - float(applied.get("scaled", -1.0))) < 0.00001:
 		if factor <= 1.00001:
-			controller.sprintSpeed = float(applied.get("base", current))
-			controller.remove_meta(META_SPRINT)
+			controller.set(field, float(applied.get("base", current)))
+			controller.remove_meta(meta_key)
 		return
 	if factor <= 1.00001:
 		if applied is Dictionary:
-			controller.remove_meta(META_SPRINT)
+			controller.remove_meta(meta_key)
 		return
 	var scaled := current * factor
-	controller.sprintSpeed = scaled
-	controller.set_meta(META_SPRINT, {"base": current, "scaled": scaled})
+	controller.set(field, scaled)
+	controller.set_meta(meta_key, {"base": current, "scaled": scaled})
 
 # --- weapon ---------------------------------------------------------------
 
@@ -425,6 +477,17 @@ func _ammo_save(rig, slot_data, pre) -> void:
 func _gadget_slot(instance) -> Variant:
 	if instance == null:
 		return null
+	var caller_id: int = instance.get_instance_id()
+	if not _gadget_dirty and caller_id == _gadget_caller_id and _gadget_resolved_slot != null and is_instance_valid(_gadget_resolved_slot):
+		return _gadget_resolved_slot
+	_gadget_caller_id = caller_id
+	_gadget_resolved_slot = _resolve_gadget_slot(instance)
+	_gadget_dirty = false
+	return _gadget_resolved_slot
+
+func _resolve_gadget_slot(instance) -> Variant:
+	if instance == null:
+		return null
 	if "lightSlot" in instance:
 		return instance.get("lightSlot")
 	if "NVGSlot" in instance:
@@ -516,7 +579,8 @@ func on_platecheck_pre(_penetration) -> void:
 	rigSlot = rigSlot.get_child(7)
 	if rigSlot == null or not (rigSlot is Node) or rigSlot.get_child_count() == 0:
 		return
-	var sd = rigSlot.get_child(0).slotData if "slotData" in rigSlot.get_child(0) else null
+	var rig_item = rigSlot.get_child(0)
+	var sd = rig_item.slotData if "slotData" in rig_item else null
 	if sd == null:
 		return
 	if not ("nested" in sd):
@@ -525,9 +589,13 @@ func on_platecheck_pre(_penetration) -> void:
 	if not (nested is Array):
 		return
 	for itemData in nested:
-		_stash_apply_protection(itemData)
+		_stash_apply_protection(itemData, itemData)
+	if not ("condition" in sd):
+		return
+	var decisive = decisive_plate(nested, sd, int(_penetration))
+	rig_item.set_meta(META_PLATE_WEAR_PRE, {"before": float(sd.condition), "source": decisive})
 
-func on_platecheck_post(_penetration) -> void:
+func on_platecheck_post(_penetration, _result) -> void:
 	var iface = _caller()
 	if iface == null or not iface.has_method("get"):
 		return
@@ -537,7 +605,8 @@ func on_platecheck_post(_penetration) -> void:
 	rigSlot = rigSlot.get_child(7)
 	if rigSlot == null or rigSlot.get_child_count() == 0:
 		return
-	var sd = rigSlot.get_child(0).slotData if "slotData" in rigSlot.get_child(0) else null
+	var rig_item = rigSlot.get_child(0)
+	var sd = rig_item.slotData if "slotData" in rig_item else null
 	if sd == null or not ("nested" in sd):
 		return
 	var nested = sd.nested
@@ -545,6 +614,7 @@ func on_platecheck_post(_penetration) -> void:
 		return
 	for itemData in nested:
 		_restore_protection(itemData)
+	_apply_wear_restore(rig_item, sd, META_PLATE_WEAR_PRE)
 
 func on_helmetcheck_pre(_penetration) -> void:
 	var iface = _caller()
@@ -559,10 +629,12 @@ func on_helmetcheck_pre(_penetration) -> void:
 	var item = helmetSlot.get_child(0)
 	if item == null or not ("slotData" in item) or item.slotData == null:
 		return
+	if "condition" in item.slotData:
+		item.set_meta(META_HELMET_WEAR_PRE, float(item.slotData.condition))
 	var itemData = item.slotData.itemData
-	_stash_apply_protection(itemData)
+	_stash_apply_protection(itemData, item.slotData)
 
-func on_helmetcheck_post(_penetration) -> void:
+func on_helmetcheck_post(_penetration, _result) -> void:
 	var iface = _caller()
 	if iface == null or not iface.has_method("get"):
 		return
@@ -577,21 +649,66 @@ func on_helmetcheck_post(_penetration) -> void:
 		return
 	var itemData = item.slotData.itemData
 	_restore_protection(itemData)
+	_apply_wear_restore(item, item.slotData, META_HELMET_WEAR_PRE)
 
-func _protection_bonus(itemData) -> float:
-	if itemData == null:
-		return 0.0
-	var sd: Variant = null
-	# ItemData itself may carry loot_affixes? No — affixes are on slotData.
-	# For helmets, map through the item's slotData if available is handled by caller.
-	return 0.0
+static func wear_should_restore(before: float, after: float, wear: float, roll: float) -> bool:
+	return before >= 0.0 and after < before and wear > 0.0 and roll < wear
 
-func _stash_apply_protection(itemData) -> void:
+func _apply_wear_restore(item, slotData, meta_key: String, wear_source = null, roll: float = -1.0) -> bool:
+	if item == null or slotData == null or not item.has_meta(meta_key):
+		return false
+	var meta = item.get_meta(meta_key)
+	item.remove_meta(meta_key)
+	var before := -1.0
+	var src = wear_source if wear_source != null else slotData
+	if meta is Dictionary:
+		before = float(meta.get("before", -1.0))
+		if wear_source == null and meta.has("source"):
+			src = meta.get("source")
+	elif meta is float or meta is int:
+		before = float(meta)
+	else:
+		return false
+	if not ("condition" in slotData):
+		return false
+	var after := float(slotData.condition)
+	var wear := _source_wear(src)
+	var r := roll if roll >= 0.0 else randf()
+	if wear_should_restore(before, after, wear, r):
+		slotData.condition = before
+		return true
+	return false
+
+func _source_wear(source) -> float:
+	var total := 0.0
+	for affix in Store.affixes(source):
+		if affix is Dictionary and str(affix.get("stat", "")) == "wear":
+			total += float(affix.get("value", 0.0))
+	return clampf(total, 0.0, 1.0)
+
+static func decisive_plate(nested: Array, rig_sd, penetration: int):
+	if rig_sd == null or not ("condition" in rig_sd):
+		return null
+	if int(rig_sd.condition) == 0:
+		return null
+	for itemData in nested:
+		if itemData == null:
+			continue
+		if not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		if not ("protection" in itemData):
+			continue
+		var prot := int(itemData.protection)
+		if prot >= penetration:
+			return itemData
+	return null
+
+func _stash_apply_protection(itemData, source) -> void:
 	if itemData == null or not (itemData is Object):
 		return
 	if itemData.has_meta(META_PROTECTION):
 		return
-	var bonus := _affix_protection_for(itemData)
+	var bonus := _affix_protection_for_source(source)
 	if bonus <= 0.0:
 		# mark as visited so restore is a no-op
 		itemData.set_meta(META_PROTECTION, {"base": -1.0})
@@ -613,13 +730,16 @@ func _restore_protection(itemData) -> void:
 		if "protection" in itemData:
 			itemData.protection = m.base if m.base is int else int(round(float(m.base)))
 
-func _affix_protection_for(itemData) -> float:
-	# itemData alone has no affixes; the helmet's protection affix is stored on
-	# its SlotData. The Interface HelmetCheck uses slotData.itemData.protection,
-	# and rigSlot-based items use nested itemData without affixes, so this
-	# descriptor resolves the bonus via the currently equipped gear totals.
-	var t: Dictionary = _ensure_totals()
-	return float(t.get("protection", 0.0))
+func _affix_protection_for_source(source) -> float:
+	# Protection bonus comes only from the checked item's own affix source.
+	# Helmet: source is the helmet SlotData. Nested plate: source is the nested
+	# ItemData itself; current RTL flow does not stamp nested ItemData, so this
+	# returns 0 unless rtl affix meta is present.
+	var total := 0.0
+	for affix in Store.affixes(source):
+		if affix is Dictionary and str(affix.get("stat", "")) == "protection":
+			total += float(affix.get("value", 0.0))
+	return total
 
 # --- extra_loot (extra loot on container open) ------------------------------
 
@@ -677,6 +797,11 @@ func _hook_character_clamp() -> void:
 	var game_data = instance.get("gameData")
 	if game_data == null:
 		return
+	var delta := 0.0
+	if instance.has_meta(META_TICK_DELTA):
+		delta = float(instance.get_meta(META_TICK_DELTA))
+		instance.remove_meta(META_TICK_DELTA)
+	_apply_health_regen(game_data, delta)
 	game_data.set("health", clampf(float(game_data.get("health")), 0.0, max_health))
 	game_data.set("energy", clampf(float(game_data.get("energy")), 0.0, 100.0))
 	game_data.set("hydration", clampf(float(game_data.get("hydration")), 0.0, 100.0))
@@ -728,15 +853,120 @@ func _hook_weaponrig_malfunction() -> bool:
 		slot_data.state = ""
 	return false
 
+func on_damage_physics_process_post(_delta) -> void:
+	var instance = _caller()
+	if instance == null or not is_instance_valid(instance):
+		return
+	var gd = instance.get("gameData")
+	if gd == null:
+		return
+	if not bool(gd.get("impact")) and not bool(gd.get("damage")):
+		return
+	var totals := _ensure_totals()
+	var factor := Stats.reduction_factor(totals, "hit_damping")
+	if factor >= 0.999:
+		return
+	instance.rotation.x *= factor
+	instance.rotation.y *= factor
+	instance.rotation.z *= factor
+
+func _aim_factor_for(rig) -> float:
+	if rig == null or not is_instance_valid(rig):
+		return 1.0
+	var slot = rig.get("slotData")
+	if slot == null or not is_instance_valid(slot):
+		return 1.0
+	var rig_id: int = rig.get_instance_id()
+	var slot_id: int = slot.get_instance_id()
+	if not _aim_dirty and rig_id == _aim_rig_id and slot_id == _aim_slot_id:
+		return _aim_factor
+	_aim_rig = rig
+	_aim_rig_id = rig_id
+	_aim_slot_id = slot_id
+	var affixes := {"loot_affixes": Store.affixes(slot)}
+	_aim_factor = Stats.reduction_factor(Stats.weapon_totals(affixes), "aim_wobble")
+	_aim_dirty = false
+	return _aim_factor
+
+func on_noise_physics_process_post(_delta) -> void:
+	var instance = _caller()
+	if instance == null or not is_instance_valid(instance):
+		return
+	var gd = instance.get("gameData")
+	if gd == null:
+		return
+	if not bool(gd.get("isAiming")) or bool(gd.get("isFiring")):
+		return
+	var rig = _active_weapon_rig()
+	if rig == null or not ("slotData" in rig) or rig.slotData == null:
+		return
+	var factor := _aim_factor_for(rig)
+	if factor >= 0.999:
+		return
+	instance.rotation.x *= factor
+	instance.rotation.y *= factor
+	instance.rotation.z *= factor
+
 # --- unbreakable -----------------------------------------------------------
 
 # Износ идёт тремя путями, ремонт — четвёртым, поэтому прочность сводится к базе
-# обходом, а не хуками: обход покрывает все четыре.
+# обходом, а не хуками: обход покрывает все четыре. Сам обход нужен только пока
+# надет хоть один unbreakable; признак пересчитывается при смене экипировки.
+static func has_unbreakable(equipment) -> bool:
+	if equipment == null or not (equipment is Object) or not equipment.has_method("get_child_count"):
+		return false
+	for index in equipment.get_child_count():
+		var slot = equipment.get_child(index)
+		if slot == null or not (slot is Node) or slot.get_child_count() == 0:
+			continue
+		var item = slot.get_child(0)
+		if item == null or not ("slotData" in item) or item.slotData == null:
+			continue
+		var slot_data = item.slotData
+		if _direct_unbreakable_affix(slot_data) != null:
+			return true
+		if _nested_plate_has_unbreakable(slot_data):
+			return true
+	return false
+
+static func _direct_unbreakable_affix(slot_data) -> Variant:
+	if slot_data == null:
+		return null
+	for a in Store.affix_ref(slot_data):
+		if a is Dictionary and str(a.get("stat", "")) == "unbreakable":
+			return a
+	return null
+
+static func _nested_plate_has_unbreakable(slot_data) -> bool:
+	if slot_data == null or not ("nested" in slot_data):
+		return false
+	var nested = slot_data.nested
+	if not (nested is Array):
+		return false
+	for itemData in nested:
+		if itemData == null or not ("type" in itemData) or str(itemData.type) != "Armor":
+			continue
+		for a in Store.affix_ref(itemData):
+			if a is Dictionary and str(a.get("stat", "")) == "unbreakable":
+				return true
+	return false
+
 func _process(_delta: float) -> void:
+	if not _unbreakable_present and not _unbreakable_dirty:
+		return
 	var iface = _iface()
 	if iface == null:
 		return
-	freeze_equipment(iface.get("equipmentUI"))
+	var equipment = iface.get("equipmentUI")
+	if _unbreakable_dirty:
+		_unbreakable_present = has_unbreakable(equipment)
+		_unbreakable_dirty = false
+		if not _unbreakable_present:
+			clear_carrier_unbreakable(equipment)
+			return
+	if not _unbreakable_present:
+		return
+	freeze_equipment(equipment)
 
 # Индексы слотов не зашиты: игру перестраивают, а кто носит unbreakable — решает
 # сам аффикс, который роллится только на оружие, шлеме и разгрузке. Обход
@@ -756,27 +986,78 @@ func freeze_equipment(equipment) -> void:
 func _freeze_condition(item, slot_data) -> void:
 	if not ("condition" in slot_data):
 		return
-	var affix: Dictionary = {}
-	for a in Store.affix_ref(slot_data):
-		if a is Dictionary and str(a.get("stat", "")) == "unbreakable":
-			affix = a
-			break
-	if affix.is_empty():
+	var affix = _direct_unbreakable_affix(slot_data)
+	if affix != null:
+		_clear_carrier_unbreakable(slot_data)
+		var base := float(affix.get("base", -1.0))
+		var condition := float(slot_data.condition)
+		var step := Stats.unbreakable_step(base, condition)
+		if not bool(step.get("changed", false)):
+			return
+		affix["base"] = float(step.get("base", condition))
+		slot_data.condition = float(step.get("condition", condition))
+		if item != null and item.has_method("UpdateDetails"):
+			item.UpdateDetails()
 		return
-	var base := float(affix.get("base", -1.0))
-	var condition := float(slot_data.condition)
-	var step := Stats.unbreakable_step(base, condition)
-	if not bool(step.get("changed", false)):
+	if _nested_plate_has_unbreakable(slot_data):
+		var carrier_base := -1.0
+		if slot_data is Object and slot_data.has_meta(META_CARRIER_UNBREAKABLE):
+			carrier_base = float(slot_data.get_meta(META_CARRIER_UNBREAKABLE))
+		var condition2 := float(slot_data.condition)
+		var step2 := Stats.unbreakable_step(carrier_base, condition2)
+		if not bool(step2.get("changed", false)):
+			return
+		if slot_data is Object:
+			slot_data.set_meta(META_CARRIER_UNBREAKABLE, float(step2.get("base", condition2)))
+		slot_data.condition = float(step2.get("condition", condition2))
+		if item != null and item.has_method("UpdateDetails"):
+			item.UpdateDetails()
 		return
-	affix["base"] = float(step.get("base", condition))
-	slot_data.condition = float(step.get("condition", condition))
-	if item.has_method("UpdateDetails"):
-		item.UpdateDetails()
+	_clear_carrier_unbreakable(slot_data)
+
+static func _clear_carrier_unbreakable(slot_data) -> void:
+	if slot_data == null or not (slot_data is Object):
+		return
+	if slot_data.has_meta(META_CARRIER_UNBREAKABLE):
+		slot_data.remove_meta(META_CARRIER_UNBREAKABLE)
+
+static func clear_carrier_unbreakable(equipment) -> void:
+	if equipment == null or not (equipment is Object) or not equipment.has_method("get_child_count"):
+		return
+	for index in equipment.get_child_count():
+		var slot = equipment.get_child(index)
+		if slot == null or not (slot is Node) or slot.get_child_count() == 0:
+			continue
+		var item = slot.get_child(0)
+		if item == null or not ("slotData" in item) or item.slotData == null:
+			continue
+		_clear_carrier_unbreakable(item.slotData)
 
 func _caller() -> Variant:
 	if _lib == null or not ("_caller" in _lib):
 		return null
 	return _lib._caller
+
+func _active_weapon_rig():
+	var iface = _iface()
+	if iface != null:
+		for key in ["weaponRig", "activeWeapon", "weapon_rig", "active_weapon"]:
+			if key in iface:
+				var rig = iface.get(key)
+				if rig != null and is_instance_valid(rig):
+					return rig
+	if _aim_rig != null and is_instance_valid(_aim_rig) and _aim_rig.is_inside_tree():
+		var slot = _aim_rig.get("slotData")
+		if slot != null and is_instance_valid(slot):
+			return _aim_rig
+	var tree = get_tree()
+	if tree == null:
+		return null
+	for rig in tree.get_nodes_in_group("WeaponRig"):
+		if rig != null and is_instance_valid(rig) and rig.is_inside_tree():
+			if rig.get("slotData") != null:
+				return rig
+	return null
 
 func _health(instance) -> float:
 	var data = _game_data(instance)

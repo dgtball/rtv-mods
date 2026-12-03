@@ -35,6 +35,7 @@ func _init() -> void:
 	t_mark_partial_contract()
 	t_plain_battery_unmarked()
 	t_partial_gets_stored_charge()
+	t_partial_round_trip()
 	t_mod_contract()
 	print("")
 	if fails == 0:
@@ -120,3 +121,22 @@ func t_mod_contract() -> void:
 	ck(m.has_method("_on_release_post"), "autoload has release post-hook")
 	ck(m.has_method("_apply_partial_charge"), "autoload has partial-charge applier")
 	m.free()
+
+
+func t_partial_round_trip() -> void:
+	var path := "user://_test_battery_partial.tres"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var script := GDScript.new()
+	script.source_code = "extends Resource\n@export var display: String = \"\"\n@export var showCondition: bool = false\n@export var stackable: bool = true\n@export var maxAmount: int = 1\n@export var file: String = \"Batteries\"\n@export var name: String = \"Batteries\"\n"
+	script.reload()
+	var item = script.new()
+	Rules.mark_partial(item)
+	var err = ResourceSaver.save(item, path)
+	ck(err == OK, "partial resource saves to stable path")
+	var loaded = load(path)
+	ck(loaded != null, "partial resource loads from stable path")
+	ck(Rules.is_partial(loaded), "loaded partial keeps partial marker")
+	ck(str(loaded.resource_path) == path, "loaded partial has stable resource_path")
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

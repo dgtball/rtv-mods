@@ -2,7 +2,7 @@
 
 Everything a Vostok run needs in one mod: loadout presets, dynamic seasons, fast travel, kill stats and an ironman restart.
 
-**Version:** 5.7.3 · **Loader:** Metro Mod Loader 3.4.2 · **Game:** 0.2.3.0 · **Language:** RU / EN
+**Version:** 5.7.7 · **Loader:** Metro Mod Loader 3.4.2 · **Game:** 0.2.3.0 · **Language:** RU / EN
 
 ## Features
 
@@ -17,6 +17,7 @@ Everything a Vostok run needs in one mod: loadout presets, dynamic seasons, fast
 | **Better Tasks** | Completed-quest auto-cleanup, partial hand-in, Notes icon rows. |
 | **Kill Stats & Killfeed** | HUD kill/enemy counter and a dynamic killfeed that shows your own name (set in MCM). |
 | **Mine kills** | Mines appear in the killfeed, NPCs trip mines, and smoke rises after detonation (MCM). |
+| **Razor wire** | NPCs take damage from barbed wire at an adjustable 1–5 HP/s, default 3 (MCM). |
 | **Fast Travel** | Move between maps, shelters and traders. |
 
 ## Installation

@@ -1,5 +1,5 @@
 extends RefCounted
-# Типизированный срез MCM-конфига: 22 ключа. Дефолты живут в DEFAULTS, и его
+# Типизированный срез MCM-конфига: 24 ключа. Дефолты живут в DEFAULTS, и его
 # читают объявления полей, регистрация VTKMCMBridge и тест. Разбор - read(), он
 # держит прежнюю семантику _mcm_key_val: приоритет d["value"] внутри словаря,
 # иначе примитив, иначе дефолт.
@@ -31,6 +31,8 @@ const DEFAULTS := {
 	"npc_mines_enabled": true,
 	"npc_mine_radius": 1.5,
 	"mine_smoke_enabled": true,
+	"npc_razorwire_enabled": true,
+	"npc_razorwire_dps": 3,
 	"season_enabled": true,
 	"season_start": "summer",
 	"season_cycle_days": 30,
@@ -45,6 +47,10 @@ const SEASON_MAX_DAYS := 120
 # проходящего в коридоре.
 const MINE_MIN_RADIUS := 1.0
 const MINE_MAX_RADIUS := 5.0
+# Урон от колючей проволоки по NPC: 1–5 HP/с шагом 1. Те же границы стоят в
+# minRange/maxRange MCM, а config.ini правится руками - кламп и здесь тоже.
+const RAZOR_MIN_DPS := 1
+const RAZOR_MAX_DPS := 5
 # Имя игрока в ленте: 15 символов хватает на видимую строку HUD, а больше
 # плашка не тянет. Печатный ASCII - по правилу репозитория мод не локализуется.
 const PLAYER_NAME_MAX := 15
@@ -67,6 +73,8 @@ var hud_font_size: int = DEFAULTS["hud_font_size"]
 var npc_mines_enabled: bool = DEFAULTS["npc_mines_enabled"]
 var npc_mine_radius: float = DEFAULTS["npc_mine_radius"]
 var mine_smoke_enabled: bool = DEFAULTS["mine_smoke_enabled"]
+var npc_razorwire_enabled: bool = DEFAULTS["npc_razorwire_enabled"]
+var npc_razorwire_dps: int = DEFAULTS["npc_razorwire_dps"]
 var season_enabled: bool = DEFAULTS["season_enabled"]
 var season_start: String = DEFAULTS["season_start"]
 var season_cycle_days: int = DEFAULTS["season_cycle_days"]
@@ -103,6 +111,8 @@ func read(cfg: ConfigFile) -> void:
 		r = _val(cfg, "Int", "npc_mine_radius", npc_mine_radius)
 	npc_mine_radius = clampf(float(r), MINE_MIN_RADIUS, MINE_MAX_RADIUS)
 	mine_smoke_enabled = bool(_val(cfg, "Bool", "mine_smoke_enabled", mine_smoke_enabled))
+	npc_razorwire_enabled = bool(_val(cfg, "Bool", "npc_razorwire_enabled", npc_razorwire_enabled))
+	npc_razorwire_dps = clampi(int(_val(cfg, "Int", "npc_razorwire_dps", npc_razorwire_dps)), RAZOR_MIN_DPS, RAZOR_MAX_DPS)
 	season_enabled = bool(_val(cfg, "Bool", "season_enabled", season_enabled))
 	season_start = str(_val(cfg, "Dropdown", "season_start", season_start))
 	season_cycle_days = clampi(int(_val(cfg, "Int", "season_cycle_days", season_cycle_days)), SEASON_MIN_DAYS, SEASON_MAX_DAYS)

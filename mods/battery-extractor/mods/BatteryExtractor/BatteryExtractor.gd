@@ -7,7 +7,6 @@ const RELEASE_PRE_HOOK := "interface-release-pre"
 const RELEASE_POST_HOOK := "interface-release-post"
 
 var _lib = null
-var _partial_item = null
 var _button = null
 var _context = null
 var _pending_charge: float = -1.0
@@ -107,15 +106,13 @@ func _on_context_update(_slot_data, _result = null) -> void:
 
 
 func _ensure_partial_item():
-	if _partial_item == null:
-		var base = load(BATTERIES_PATH)
-		if base == null:
-			return null
-		var dup = base.duplicate()
-		if not RULES.mark_partial(dup):
-			return null
-		_partial_item = dup
-	return _partial_item
+	var base = load(BATTERIES_PATH)
+	if base == null:
+		return null
+	var dup = base.duplicate()
+	if not RULES.mark_partial(dup):
+		return null
+	return dup
 
 
 func _on_extract_pressed() -> void:

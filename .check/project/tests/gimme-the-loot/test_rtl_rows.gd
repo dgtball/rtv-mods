@@ -92,6 +92,11 @@ func _init() -> void:
 	ck(t.size() == 2, "totals: two stats")
 	ck(Rows.totals([{"value": 1.0}, "nope", null]).is_empty(), "totals ignores garbage")
 
+	# legacy sanity_drain aliases to mental_drain
+	var legacy: Dictionary = Rows.totals([{"stat": "sanity_drain", "value": 0.1, "unit": "pct"}])
+	ck(absf(float(legacy.get("mental_drain", 0.0)) - 0.1) < 0.001, "totals aliases sanity_drain to mental_drain")
+	ck(not legacy.has("sanity_drain"), "totals does not keep sanity_drain key")
+
 	# --- строки новых статов ---
 	res = Rows.build([
 		{"stat": "never_jam", "value": 1.0, "unit": "flag"},

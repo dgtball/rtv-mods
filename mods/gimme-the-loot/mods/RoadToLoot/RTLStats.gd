@@ -1,10 +1,13 @@
 extends RefCounted
 
+const Rows = preload("res://mods/RoadToLoot/RTLRows.gd")
+const Text = preload("res://mods/RoadToLoot/RTLText.gd")
+
 const KNOWN_STATS := ["regen", "low_hp_regen", "capacity", "stamina_drain",
-	"insulation", "thirst_drain", "hunger_drain", "sanity_drain",
-	"damage", "recoil", "fire_rate", "low_hp_damage", "sprint", "noise",
+	"insulation", "thirst_drain", "hunger_drain", "mental_drain",
+	"damage", "recoil", "aim_wobble", "fire_rate", "low_hp_damage", "sprint", "walk_speed", "noise",
 	"protection", "extra_loot", "wear", "max_hp", "ammo_save",
-	"never_jam", "unbreakable", "battery_save", "frost_resistant"]
+	"never_jam", "unbreakable", "battery_save", "frost_resistant", "hit_damping"]
 
 # Читается с самого гаджета, а не из общих тоталов: три легендарных гаджета
 # сложились бы в нулевой расход батарейки.
@@ -14,8 +17,21 @@ const PER_SLOT_STATS := ["battery_save"]
 const LOW_HP_FRACTION := 0.3
 const MAX_HEALTH := 100.0
 
+# Effect groups of the applied-affix totals for the GTL affixes panel: group
+# name in English plus the member stats in display order. Vitality / Survival /
+# Loot & Mobility; weapon affixes are per-weapon and never reach the totals the
+# groups are built from.
+const EFFECT_GROUPS: Array = [
+	{"name": "Vitality", "stats": ["hit_damping", "max_hp", "regen", "low_hp_regen"]},
+	{"name": "Survival", "stats": ["insulation", "frost_resistant", "stamina_drain", "thirst_drain", "hunger_drain", "mental_drain", "noise"]},
+	{"name": "Loot & Mobility", "stats": ["capacity", "extra_loot", "sprint", "walk_speed"]},
+]
+
 # «Меньше — лучше»: 0.12 значит x0.88. Балансного капа нет: остаётся только
 # нижняя граница множителя, чтобы легаси-значение не ушло в минус.
+static func _stat_key(stat: String) -> String:
+	return Text.stat_key(stat)
+
 static func reduction_factor(totals: Dictionary, stat: String) -> float:
 	var t := float(totals.get(stat, 0.0))
 	return clampf(1.0 - t, 0.0, 1.0)
@@ -45,7 +61,7 @@ static func clothing_totals(slots: Array) -> Dictionary:
 		var slot_data: Dictionary = slot.get("slot_data", {})
 		var affixes: Array = slot_data.get("loot_affixes", []) if slot_data else []
 		for affix in affixes:
-			var stat: String = str(affix.get("stat", ""))
+			var stat: String = _stat_key(str(affix.get("stat", "")))
 			if PER_SLOT_STATS.has(stat):
 				continue
 			if not (stat in KNOWN_STATS):
@@ -63,7 +79,7 @@ static func weapon_totals(slot_data) -> Dictionary:
 	if slot_data == null:
 		return result
 	for affix in slot_data.get("loot_affixes", []):
-		var stat: String = str(affix.get("stat", ""))
+		var stat: String = _stat_key(str(affix.get("stat", "")))
 		if not (stat in KNOWN_STATS):
 			continue
 		var affix_val: float = float(affix.get("value", 0.0))
@@ -111,3 +127,28 @@ static func battery_factor(affixes: Array) -> float:
 		if a is Dictionary and str(a.get("stat", "")) == "battery_save":
 			t += float(a.get("value", 0.0))
 	return clampf(1.0 - t, 0.0, 1.0)
+
+# Effect groups from applied-affix totals: Vitality / Survival / Loot & Mobility
+# with member stats and values. Takes the pure totals dictionary (a stat -> value
+# map as produced by clothing_totals/weapon_totals) or an array of affixes to sum
+# first; weapon affixes are excluded because only clothing and gadget totals are
+# summed. Groups without an applied member are not returned.
+static func effect_groups(totals) -> Array:
+	var source: Dictionary = {}
+	if totals is Dictionary:
+		source = totals
+	elif totals is Array:
+		source = Rows.totals(totals)
+	var groups: Array = []
+	for group in EFFECT_GROUPS:
+		var member_stats: Array = group["stats"]
+		var stats: Array = []
+		for stat in member_stats:
+			if not source.has(stat):
+				continue
+			stats.append({"stat": stat, "value": float(source.get(stat))})
+		if stats.is_empty():
+			continue
+		groups.append({"name": group["name"], "stats": stats})
+	return groups
+
