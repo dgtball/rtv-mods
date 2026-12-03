@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.11.3] - 2026-12-03
+
+### Fixed
+
+- Fixed thermal palette not applying.
+
 ## [2.11.2] - 2026-12-03
 
 ### Fixed
