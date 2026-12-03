@@ -29,6 +29,7 @@ CONTEXT.md         shared Godot and game pitfalls (root)
 dist/              built archives (not in git)
 pack.ps1           builds all (or one) mod into dist/
 mods.psd1          shared mod manifest (build + check)
+.gitattributes    LF policy for mod.txt and version.txt
 ```
 
 ## Building
@@ -61,6 +62,8 @@ untouched.
 
 The build reads `mods.psd1`; a file whose extension is not in its `PackExtensions` or
 `PackIgnoreExtensions` lists stops the build instead of being skipped.
+
+The build also enforces `version="x.y.z"`, keeps each mod's `version.txt` and README version line in sync, and stops when the top `CHANGELOG.md` entry or this file's version table disagrees with `mod.txt`.
 
 ## Checking
 
