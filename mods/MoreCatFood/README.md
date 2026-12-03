@@ -1,6 +1,6 @@
-# More cat food
+# More Cat Food
 
-**Version:** 1.0.9
+**Version:** 1.0.10
 
 A small mod that adds a 60-second OIIA dance to cat feeding stations.
 

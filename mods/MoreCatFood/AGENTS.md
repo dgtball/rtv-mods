@@ -1,4 +1,4 @@
-# More cat food (`more-cat-food`) — архитектура и грабли
+# More Cat Food (`more-cat-food`) — архитектура и грабли
 
 Мод лежит в `mods/MoreCatFood/mods/MoreCatFood/`, автолоад — `MoreCatFood`. Внутри `.vmz` папка называется `MoreCatFood`.
 

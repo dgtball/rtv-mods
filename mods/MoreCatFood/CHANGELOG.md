@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.10] - 2026-12-03
+
+### Changed
+
+- Minor naming cleanup in mod metadata and documentation.
+
 ## [1.0.9] - 2026-11-23
 
 ### Fixed

@@ -12,7 +12,7 @@ separate `.vmz` archives and can be installed on their own — there is no share
 | **Knife or Pistol** (`knife-or-pistol`) | Third weapon slot: the knife slot takes a knife or a pistol, and the pistol works normally when drawn | 1.0.1 | [mods/knife-or-pistol/README.md](mods/knife-or-pistol/README.md) |
 | **Stop Spitting** (`stop-spitting`) | Removes the two spitting sounds from the nomads' idle voice set | 1.0.0 | [mods/stop-spitting/README.md](mods/stop-spitting/README.md) |
 | **Battery Extractor** (`battery-extractor`) | Takes the battery back out of flashlights, NVG and the cassette player with its remaining charge | 1.0.2 | [mods/battery-extractor/README.md](mods/battery-extractor/README.md) |
-| **More Cat Food** (`more-cat-food`) | Extra cat food at the feeder and a 60-second OIIA cat dance | 1.0.9 | [mods/MoreCatFood/README.md](mods/MoreCatFood/README.md) |
+| **More Cat Food** (`more-cat-food`) | Extra cat food at the feeder and a 60-second OIIA cat dance | 1.0.10 | [mods/MoreCatFood/README.md](mods/MoreCatFood/README.md) |
 
 ## Layout
 
