@@ -30,7 +30,7 @@ static func apply_main_camera_mask(cam) -> void:
 	if c == null:
 		return
 	_main_cam = c
-	# Variant 1: ESP is rendered only in the mask viewport and composited by depth.
+	# Variant 2: ESP renders in main scene (depth-tested). Compositor restores original on mask.
 	if not c.has_meta(_MASK_META):
 		c.set_meta(_MASK_META, int(c.cull_mask))
 	c.cull_mask = int(c.get_meta(_MASK_META)) & ~ESP_LAYER_MASK
@@ -167,6 +167,12 @@ static func sync_esp_overlay(main_cam: Camera3D, fx = null) -> void:
 	_apply_mask_to_fx(_mask_fx)
 
 static func set_esp_overlay_visible(on: bool) -> void:
+	var c := _valid_camera(_main_cam)
+	if c != null:
+		if not c.has_meta(_MASK_META):
+			c.set_meta(_MASK_META, int(c.cull_mask))
+		var base_mask := int(c.get_meta(_MASK_META))
+		c.cull_mask = base_mask if on else (base_mask & ~ESP_LAYER_MASK)
 	if _overlay_vp != null and is_instance_valid(_overlay_vp):
 		_overlay_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if on:
