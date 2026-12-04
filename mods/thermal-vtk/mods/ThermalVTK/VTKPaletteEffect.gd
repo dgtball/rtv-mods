@@ -60,7 +60,11 @@ void main() {
 		vec4 m = texture(mask_tex, tex_uv);
 		if (m.a > 0.01) {
 			vec3 diff = abs(color.rgb - m.rgb);
-			if (max(diff.r, max(diff.g, diff.b)) < 0.55) {
+			float color_match = max(diff.r, max(diff.g, diff.b));
+			vec3 mnorm = normalize(m.rgb + vec3(0.0001));
+			vec3 cnorm = normalize(color.rgb + vec3(0.0001));
+			float dir_match = dot(mnorm, cnorm);
+			if (color_match < 0.55 || dir_match > 0.93) {
 				return;
 			}
 		}
