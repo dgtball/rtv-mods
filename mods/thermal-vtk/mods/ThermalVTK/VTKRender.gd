@@ -126,7 +126,7 @@ static func sync_esp_overlay(main_cam: Camera3D, fx = null) -> void:
 	if _overlay_vp == null or not is_instance_valid(_overlay_vp):
 		return
 	var size := main_cam.get_viewport().get_visible_rect().size
-	var isize := Vector2i(maxi(int(size.x / 2.0), 1), maxi(int(size.y / 2.0), 1))
+	var isize := Vector2i(maxi(int(size.x), 1), maxi(int(size.y), 1))
 	if _overlay_vp.size != isize:
 		_overlay_vp.size = isize
 	if _overlay_cam == null or not is_instance_valid(_overlay_cam):

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.11.9] - 2026-12-04
+
+### Changed
+
+- World brightness is now fixed by default and only adjustable from the live panel (F9).
+- Updated default trigger ranges and timings.
+
 ## [2.11.8] - 2026-12-04
 
 ### Changed

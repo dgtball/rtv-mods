@@ -59,7 +59,10 @@ void main() {
 		vec2 tex_uv = (vec2(uv) + 0.5) / vec2(size);
 		vec4 m = texture(mask_tex, tex_uv);
 		if (m.a > 0.01) {
-			return;
+			vec3 diff = abs(color.rgb - m.rgb);
+			if (max(diff.r, max(diff.g, diff.b)) < 0.55) {
+				return;
+			}
 		}
 	}
 	float v = dot(color.rgb, vec3(0.299, 0.587, 0.114));

@@ -42,20 +42,20 @@ class Rec:
 	var outline_brightness: float = OUTLINE_BRIGHTNESS
 	var fill_alpha: float = FILL_ALPHA
 	# X-ray Triggers: reveal window ranges ("_d") and durations ("_s").
-	var fire_d: float = 80.0
+	var fire_d: float = 100.0
 	var fire_s: float = 2.0
 	var voice_d: float = 5.0
-	var voice_s: float = 2.0
+	var voice_s: float = 1.0
 	var idle_d: float = 5.0
 	var idle_s: float = 1.0
-	var move_d: float = 5.0
+	var move_d: float = 3.0
 	var move_s: float = 1.0
 	var run_d: float = 8.0
 	var reload_d: float = 2.0
 	var reload_s: float = 1.0
-	var pain_d: float = 10.0
-	var pain_s: float = 2.0
-	var nade_d: float = 50.0
+	var pain_d: float = 5.0
+	var pain_s: float = 1.0
+	var nade_d: float = 0.0
 	var nade_s: float = 2.0
 	# State colours. The values live in VTKStates only; the shader keys and the
 	# defaults are one set, so a tuning change cannot land in half of them.
@@ -88,25 +88,24 @@ const DESCRIPTORS: Array[Dictionary] = [
 	{"sect": "Bool", "key": "nomad_marker", "name": "Nomads marker", "def": true, "cat": "01. ThermalVision", "pos": 2, "tip": "Draw a small triangle over friendly nomads while thermal vision is on. Obeys the Distance setting. Independent of the debug log."},
 	{"sect": "Float", "key": "nvg_noise", "name": "NVG noise", "def": 0.0, "min": 0.0, "max": 60.0, "step": 0.5, "cat": "01. ThermalVision", "pos": 8, "tip": "Grain amount over the NVG image. Lower is cleaner. Vanilla is fixed at 10."},
 	{"sect": "Float", "key": "nvg_white", "name": "NVG brightness", "def": 1.0, "min": 0.05, "max": 1.0, "step": 0.05, "cat": "01. ThermalVision", "pos": 9, "tip": "Brightness of the NVG image. 1 = full brightness; lower darkens the whole overlay."},
-	{"sect": "Float", "key": "thermal_world", "name": "World brightness", "def": 0.10, "min": 0.1, "max": 4.0, "step": 0.05, "cat": "01. ThermalVision", "pos": 10, "tip": "How bright the surrounding world reads in thermal."},
 	{"sect": "Float", "key": "outline_distance", "name": "Distance", "def": OUTLINE_DISTANCE, "min": 0.0, "max": 300.0, "step": 10.0, "cat": "02. NPC", "pos": 0, "tip": "Maximum distance for an outline. Outlines are hidden past this range."},
 	{"sect": "Float", "key": "outline_thickness", "name": "Thickness", "def": OUTLINE_THICKNESS, "min": 0.0005, "max": 0.02, "step": 0.0005, "cat": "02. NPC", "pos": 2, "tip": "Outline/rim thickness in direct mode."},
 	{"sect": "Float", "key": "outline_brightness", "name": "Brightness", "def": OUTLINE_BRIGHTNESS, "min": 0.1, "max": 3.0, "step": 0.1, "cat": "02. NPC", "pos": 3, "tip": "Brightness multiplier on the outline colour."},
 	{"sect": "Float", "key": "corpse_decay", "name": "Cooling time", "def": 70.0, "min": 0.0, "max": 180.0, "step": 1.0, "cat": "02. NPC", "pos": 4, "tip": "Seconds a dead NPC's outline takes to cool from warm to cold."},
-	{"sect": "Float", "key": "trigger_fire_dist", "name": "Gunfire distance", "def": 80.0, "min": 0.0, "max": 300.0, "step": 5.0, "cat": "03. X-ray Triggers", "pos": 0, "tip": "Reveal range for a gun-shot."},
+	{"sect": "Float", "key": "trigger_fire_dist", "name": "Gunfire distance", "def": 100.0, "min": 0.0, "max": 300.0, "step": 5.0, "cat": "03. X-ray Triggers", "pos": 0, "tip": "Reveal range for a gun-shot."},
 	{"sect": "Float", "key": "trigger_voice_dist", "name": "Combat voice distance", "def": 5.0, "min": 0.0, "max": 60.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 1, "tip": "Reveal range for a combat shout."},
 	{"sect": "Float", "key": "trigger_idle_dist", "name": "Voice distance", "def": 5.0, "min": 0.0, "max": 30.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 2, "tip": "Reveal range for a calm bot's chatter (the periodic voice cycle)."},
-	{"sect": "Float", "key": "trigger_move_dist", "name": "Walk distance", "def": 5.0, "min": 0.0, "max": 40.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 3, "tip": "Reveal range for footsteps from a walking bot."},
+	{"sect": "Float", "key": "trigger_move_dist", "name": "Walk distance", "def": 3.0, "min": 0.0, "max": 40.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 3, "tip": "Reveal range for footsteps from a walking bot."},
 	{"sect": "Float", "key": "trigger_run_dist", "name": "Sprint distance", "def": 8.0, "min": 0.0, "max": 60.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 4, "tip": "Reveal range for a sprinting bot's footsteps."},
 	{"sect": "Float", "key": "trigger_reload_dist", "name": "Reload distance", "def": 2.0, "min": 0.0, "max": 40.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 5, "tip": "Reveal range for a reload."},
-	{"sect": "Float", "key": "trigger_pain_dist", "name": "Pain cry distance", "def": 10.0, "min": 0.0, "max": 40.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 6, "tip": "Reveal range for a pain cry."},
-	{"sect": "Float", "key": "trigger_nade_dist", "name": "Grenade distance", "def": 50.0, "min": 0.0, "max": 120.0, "step": 5.0, "cat": "03. X-ray Triggers", "pos": 7, "tip": "Reveal range for a thrown grenade."},
+	{"sect": "Float", "key": "trigger_pain_dist", "name": "Pain cry distance", "def": 5.0, "min": 0.0, "max": 40.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 6, "tip": "Reveal range for a pain cry."},
+	{"sect": "Float", "key": "trigger_nade_dist", "name": "Grenade distance", "def": 0.0, "min": 0.0, "max": 120.0, "step": 5.0, "cat": "03. X-ray Triggers", "pos": 7, "tip": "Reveal range for a thrown grenade."},
 	{"sect": "Float", "key": "trigger_fire_time", "name": "Gunfire seconds", "def": 2.0, "min": 1.0, "max": 15.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 8, "tip": "How long the gun-shot reveal stays up."},
-	{"sect": "Float", "key": "trigger_voice_time", "name": "Combat voice seconds", "def": 2.0, "min": 1.0, "max": 15.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 9, "tip": "How long the combat-shout reveal stays up."},
+	{"sect": "Float", "key": "trigger_voice_time", "name": "Combat voice seconds", "def": 1.0, "min": 1.0, "max": 15.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 9, "tip": "How long the combat-shout reveal stays up."},
 	{"sect": "Float", "key": "trigger_idle_time", "name": "Voice seconds", "def": 1.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 10, "tip": "How long the calm-chatter reveal stays up."},
 	{"sect": "Float", "key": "trigger_move_time", "name": "Footsteps seconds", "def": 1.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 11, "tip": "How long the footstep reveal stays up."},
 	{"sect": "Float", "key": "trigger_reload_time", "name": "Reload seconds", "def": 1.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 12, "tip": "How long the reload-sound reveal stays up."},
-	{"sect": "Float", "key": "trigger_pain_time", "name": "Pain cry seconds", "def": 2.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 13, "tip": "How long the pain-cry reveal stays up after the bot takes damage."},
+	{"sect": "Float", "key": "trigger_pain_time", "name": "Pain cry seconds", "def": 1.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 13, "tip": "How long the pain-cry reveal stays up after the bot takes damage."},
 	{"sect": "Float", "key": "trigger_nade_time", "name": "Grenade seconds", "def": 2.0, "min": 1.0, "max": 15.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 14, "tip": "How long the grenade-throw reveal stays up."},
 	{"sect": "Color", "key": "state_normal", "name": "Default", "def": States.DEFAULT_NORMAL, "cat": "02. NPC", "pos": 5, "tip": "Colour for NPCs that are idle, patrolling, looting or guarding."},
 	{"sect": "Color", "key": "state_combat", "name": "In combat", "def": States.DEFAULT_COMBAT, "cat": "02. NPC", "pos": 6, "tip": "Colour for NPCs in combat, hunting, attacking or throwing grenades."},
@@ -164,7 +163,7 @@ static func read(cfg: ConfigFile) -> Rec:
 	rec.nomad_marker = bool(_val(cfg, "Bool", "nomad_marker", rec.nomad_marker))
 	rec.nvg_noise = float(_val(cfg, "Float", "nvg_noise", rec.nvg_noise))
 	rec.nvg_white = float(_val(cfg, "Float", "nvg_white", rec.nvg_white))
-	rec.world = float(_val(cfg, "Float", "thermal_world", rec.world))
+	rec.world = 0.10
 	rec.corpse_decay = float(_val(cfg, "Float", "corpse_decay", rec.corpse_decay))
 	rec.outline_distance = float(_val(cfg, "Float", "outline_distance", rec.outline_distance))
 	rec.outline_thickness = float(_val(cfg, "Float", "outline_thickness", rec.outline_thickness))
