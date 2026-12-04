@@ -1,0 +1,13 @@
+[mod]
+name="Any Weapon Slots"
+id="any-weapon-slots"
+version="1.0.0"
+
+[autoload]
+AnyWeaponSlots="res://mods/AnyWeaponSlots/AnyWeaponSlots.gd"
+
+[hooks]
+res://Scripts/WeaponRig.gd = _ready
+res://Scripts/RigManager.gd = UpdateRig
+res://Scripts/Item.gd = UpdateSprite
+res://Scripts/Loader.gd = LoadCharacter
