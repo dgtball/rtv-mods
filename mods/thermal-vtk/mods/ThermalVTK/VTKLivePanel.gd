@@ -12,6 +12,7 @@ var _readout_cd := 0.0
 var _prior_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 var _was_paused := false
 var _prior_modes := {}
+var _sliders: Dictionary = {}
 
 func setup(nvg: Node, owner: Node) -> void:
 	_nvg = nvg
@@ -25,9 +26,9 @@ func setup(nvg: Node, owner: Node) -> void:
 	pc.anchor_top = 0.0
 	pc.anchor_bottom = 0.0
 	pc.offset_left = 20.0
-	pc.offset_right = 360.0
+	pc.offset_right = 380.0
 	pc.offset_top = 40.0
-	pc.offset_bottom = 220.0
+	pc.offset_bottom = 320.0
 	add_child(pc)
 	var box := VBoxContainer.new()
 	box.name = "Column"
@@ -38,11 +39,62 @@ func setup(nvg: Node, owner: Node) -> void:
 	_readout = Label.new()
 	_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_readout)
+	_add_slider(box, "World brightness", 0.1, 4.0, 0.05, "set_world")
+	_add_slider(box, "Highlight knee", 0.3, 1.0, 0.05, "set_highlight_knee")
 	var b := Button.new()
 	b.text = "Close"
 	b.pressed.connect(close)
 	box.add_child(b)
 	visible = false
+
+func _add_slider(box: VBoxContainer, label: String, min_v: float, max_v: float, step: float, field: String) -> void:
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var l := Label.new()
+	l.custom_minimum_size = Vector2(140, 0)
+	l.text = label
+	row.add_child(l)
+	var sl := HSlider.new()
+	sl.min_value = min_v
+	sl.max_value = max_v
+	sl.step = step
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.custom_minimum_size = Vector2(160, 0)
+	row.add_child(sl)
+	var v := Label.new()
+	v.custom_minimum_size = Vector2(50, 0)
+	row.add_child(v)
+	_sliders[field] = {"slider": sl, "value": v}
+	sl.value_changed.connect(func(val: float) -> void:
+		_on_slider(field, val)
+	)
+
+func _on_slider(field: String, val: float) -> void:
+	if _nvg == null or not is_instance_valid(_nvg):
+		return
+	_nvg.set(field, val)
+	if field == "set_world":
+		_nvg.refresh_daylight_now()
+	else:
+		_nvg._dirty = true
+		_nvg._apply_uniforms()
+	_sync_slider_labels()
+
+func _sync_sliders_from_nvg() -> void:
+	if _nvg == null or not is_instance_valid(_nvg):
+		return
+	for field in _sliders.keys():
+		var s: HSlider = _sliders[field]["slider"]
+		var val = _nvg.get(field)
+		if val != null:
+			s.set_value_no_signal(float(val))
+	_sync_slider_labels()
+
+func _sync_slider_labels() -> void:
+	for field in _sliders.keys():
+		var v: Label = _sliders[field]["value"]
+		var s: HSlider = _sliders[field]["slider"]
+		v.text = "%.2f" % float(s.value)
 
 func is_open() -> bool:
 	return _open
@@ -59,6 +111,7 @@ func open() -> void:
 	_force_always(_nvg)
 	if _owner != null and is_instance_valid(_owner):
 		_force_always(_owner)
+	_sync_sliders_from_nvg()
 	visible = true
 	_readout_cd = 0.0
 
@@ -94,10 +147,10 @@ func _refresh_readout() -> void:
 	if _nvg == null or not is_instance_valid(_nvg):
 		return
 	var on: bool = bool(_nvg.get("set_thermal")) and bool(_nvg.nvg_active())
-	_readout.text = "NVG %s | thermal %s\ngain %.2f | world %.2f\npalette %d" % [
-		"on" if _nvg.nvg_active() else "off",
+	_readout.text = "NVG %s | thermal %s\npalette %d | gain %.2f | knee %.2f" % [
+		"on" if bool(_nvg.nvg_active()) else "off",
 		"on" if on else "off",
+		int(_nvg.get("set_palette")),
 		float(_nvg.get("_input_gain")),
-		float(_nvg.get("set_world")),
-		int(_nvg.get("set_palette_mode")),
+		float(_nvg.get("set_highlight_knee")),
 	]

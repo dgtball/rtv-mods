@@ -32,6 +32,7 @@ var set_mines: bool = true
 var set_glow_distance: float = Settings.OUTLINE_DISTANCE
 var set_palette: int = 0
 var set_world: float = 1.70
+var set_highlight_knee: float = 0.55
 # Direct display colour of mine shells (MCM "Mine" colour).
 var _mine_color: Color = States.DEFAULT_MINE
 var _game_data: Resource = null
@@ -249,7 +250,7 @@ func _apply_uniforms() -> void:
 	_refresh_mine_material()
 	# Palette effect is independent of the NVG overlay material.
 	if _render_fx != null and _render_fx.has_method("set_palette"):
-		_render_fx.set_palette(Palettes.stops(set_palette), Palettes.output(), _input_gain, 1.0, set_thermal and _nvg_active())
+		_render_fx.set_palette(Palettes.stops(set_palette), Palettes.output(), _input_gain, set_highlight_knee, set_thermal and _nvg_active())
 	if not _installed or _nvg_mat_node == null or not is_instance_valid(_nvg_mat_node):
 		if _nvg_mat_node != null and not is_instance_valid(_nvg_mat_node):
 			_nvg_mat_node = null

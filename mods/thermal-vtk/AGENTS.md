@@ -37,9 +37,9 @@ res://Scripts/AI.gd = "Activate, Deactivate, ChangeState, PlayFire, PlayCombat, 
 
 ## Палитра мира
 
-`VTKPaletteEffect.gd` — `CompositorEffect` на камере в `POST_TRANSPARENT`: палитризует полный 3D-кадр (включая декали и прозрачный мир) через compute-проход по цветному буферу. `VTKRender.gd` ставит/снимает эффект и держит маску ESP-слоя камеры.
+`VTKPaletteEffect.gd` is a `CompositorEffect` at `POST_TRANSPARENT`: it applies the thermal palette to the whole 3D frame (including decals/transparent world) via a compute shader. `VTKRender.gd` attaches/detaches the effect and manages the ESP mask viewport/camera.
 
-ESP-контуры и мины рисуются как дубликаты `MeshInstance3D` на выделенном ESP-слое (бит 20) с `material_override`; исходные меши не трогаются. Основная камера исключает ESP-слой из cull mask, а отдельный overlay `SubViewport`/`Camera3D` (тот же world, `own_world_3d=false`, прозрачный фон) рендерит только ESP-слой и выводится `TextureRect` в `CanvasLayer` ниже HUD/NVG. Так ESP/мины остаются точных цветов поверх палитризованного мира.
+ESP/mines are depth-tested 3D duplicates (`MeshInstance3D` on ESP layer 20 with `material_override`) rendered in the main scene. `VTKRender` toggles ESP layer visibility on the main camera and maintains a mask `SubViewport` (ESP layer only). The compositor skips palette for pixels where the mask matches the visible ESP color, preserving exact ESP colors and real occlusion.
 
 Кадр перед рампой переводится гаммой 1/2.2. Четыре палитры (Classic/Amber/Forest/Ice) требуют визуального ретюна стопов. Classic — эталон; Forest/Ice держат прежнюю яркость каждого стопа, но верхние стопы сдвинуты по оттенку; Amber — натуральный янтарь. `paletteStrength` удалён: палитра всегда полная.
 
@@ -75,8 +75,7 @@ ESP внутри PIP-линзы остаётся точных цветов — �
 
 ## Настройки и отладочные клавиши
 
-- F6 - palette cycle, F8 - ESP panel, F9 - simple NVG status panel, F10 - NPC state debug cycle when debug log is on.
-- F9 panel is read-only status (no daylight tuning).
+- F6 - palette cycle, F8 - ESP panel, F9 - live tuning panel (world brightness, highlight knee), F10 - NPC state debug cycle when debug log is on.
 - `NPC labels` выключены по умолчанию (`VTKSettings.npc_labels`, `VTKESP.p_npc_labels`, MCM-дефолт); рисуются только при включённом debug log.
 - F10 ищет бота по телу/голове в экранных координатах и липко держит назначенное состояние до следующего F10.
 - `ThermalVTK._apply_defaults()` — это `_mcm_apply(ConfigFile.new())`: установка без MCM впервые получает дефолты всех модулей.

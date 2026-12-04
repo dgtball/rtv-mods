@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.11.6] - 2026-12-04
+
+### Fixed
+
+- ESP highlights no longer show through walls or over the weapon/optic.
+
+### Changed
+
+- Live panel (F9) restored with world brightness and highlight softness sliders.
+
 ## [2.11.5] - 2026-12-04
 
 ### Changed

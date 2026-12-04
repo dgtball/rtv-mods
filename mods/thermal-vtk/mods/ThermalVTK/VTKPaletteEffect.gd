@@ -6,6 +6,7 @@ const TEMPLATE_SHADER := """#version 450
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(rgba16f, set = 0, binding = 0) uniform image2D color_image;
+layout(set = 0, binding = 1) uniform sampler2D mask_tex;
 
 layout(push_constant, std430) uniform Params {
 	vec2 raster_size;
@@ -18,8 +19,8 @@ layout(push_constant, std430) uniform Params {
 	vec4 stop4;
 	float palette_out;
 	float enabled;
+	float has_mask;
 	float pad0;
-	float pad1;
 } params;
 
 float shoulder(float x, float knee) {
@@ -54,6 +55,16 @@ void main() {
 	if (params.enabled < 0.5) {
 		return;
 	}
+	if (params.has_mask > 0.5) {
+		vec2 tex_uv = (vec2(uv) + 0.5) / vec2(size);
+		vec4 m = texture(mask_tex, tex_uv);
+		if (m.a > 0.01) {
+			vec3 diff = abs(color.rgb - m.rgb);
+			if (max(diff.r, max(diff.g, diff.b)) < 0.08) {
+				return;
+			}
+		}
+	}
 	float v = dot(color.rgb, vec3(0.299, 0.587, 0.114));
 	v = clamp(shoulder(v * params.input_gain, params.input_knee), 0.0, 1.0);
 	v = pow(v, 1.0 / 2.2);
@@ -65,12 +76,15 @@ void main() {
 var _rd: RenderingDevice
 var _shader: RID
 var _pipeline: RID
+var _sampler: RID
+var _dummy_tex: RID
 var _mutex := Mutex.new()
 var _shader_dirty := true
 var _enabled := true
 var _input_gain := 1.7
 var _input_knee := 1.0
 var _palette_out := 0.7
+var _mask_texture_rid: RID = RID()
 var _stops: Array[Color] = [
 	Color(0.00, 0.00, 0.03),
 	Color(0.24, 0.10, 0.38),
@@ -82,13 +96,33 @@ var _stops: Array[Color] = [
 func _init() -> void:
 	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
 	_rd = RenderingServer.get_rendering_device()
+	if _rd != null:
+		var ss := RDSamplerState.new()
+		ss.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+		ss.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+		_sampler = _rd.sampler_create(ss)
+		var fmt := RDTextureFormat.new()
+		fmt.width = 1
+		fmt.height = 1
+		fmt.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
+		fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
+		var view := RDTextureView.new()
+		var data := PackedByteArray([0, 0, 0, 0])
+		_dummy_tex = _rd.texture_create(fmt, view, [data])
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
-		if _rd != null and _shader.is_valid():
-			_rd.free_rid(_shader)
+		if _rd != null:
+			if _shader.is_valid():
+				_rd.free_rid(_shader)
+			if _sampler.is_valid():
+				_rd.free_rid(_sampler)
+			if _dummy_tex.is_valid():
+				_rd.free_rid(_dummy_tex)
 			_shader = RID()
 			_pipeline = RID()
+			_sampler = RID()
+			_dummy_tex = RID()
 
 func set_palette(stops: Array, out: float, gain: float, knee: float, enabled: bool) -> void:
 	_mutex.lock()
@@ -100,6 +134,16 @@ func set_palette(stops: Array, out: float, gain: float, knee: float, enabled: bo
 	_input_gain = gain
 	_input_knee = knee
 	_enabled = enabled
+	_mutex.unlock()
+
+func set_mask_texture(texture_rid: RID) -> void:
+	_mutex.lock()
+	_mask_texture_rid = texture_rid
+	_mutex.unlock()
+
+func clear_mask_texture() -> void:
+	_mutex.lock()
+	_mask_texture_rid = RID()
 	_mutex.unlock()
 
 func _ensure_shader() -> bool:
@@ -150,7 +194,9 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	var knee := _input_knee
 	var pout := _palette_out
 	var enabled := _enabled
+	var mask_rid := _mask_texture_rid
 	_mutex.unlock()
+	var has_mask := mask_rid.is_valid() and _sampler.is_valid()
 	var x_groups := (size.x - 1) / 8 + 1
 	var y_groups := (size.y - 1) / 8 + 1
 	var pc := PackedFloat32Array()
@@ -163,7 +209,7 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 		pc.push_back(c.r); pc.push_back(c.g); pc.push_back(c.b); pc.push_back(1.0)
 	pc.push_back(pout)
 	pc.push_back(1.0 if enabled else 0.0)
-	pc.push_back(0.0)
+	pc.push_back(1.0 if has_mask else 0.0)
 	pc.push_back(0.0)
 	var view_count := rb.get_view_count()
 	for view in view_count:
@@ -174,7 +220,25 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 		uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 		uniform.binding = 0
 		uniform.add_id(input_image)
-		var uniform_set := UniformSetCacheRD.get_cache(_shader, 0, [uniform])
+		var uniforms := [uniform]
+		if has_mask:
+			var mask_uniform := RDUniform.new()
+			mask_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+			mask_uniform.binding = 1
+			mask_uniform.add_id(_sampler)
+			mask_uniform.add_id(mask_rid)
+			uniforms.append(mask_uniform)
+		else:
+			var tex_rid := _dummy_tex if _dummy_tex.is_valid() else RID()
+			if not tex_rid.is_valid():
+				continue
+			var dummy_uniform := RDUniform.new()
+			dummy_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+			dummy_uniform.binding = 1
+			dummy_uniform.add_id(_sampler)
+			dummy_uniform.add_id(tex_rid)
+			uniforms.append(dummy_uniform)
+		var uniform_set := UniformSetCacheRD.get_cache(_shader, 0, uniforms)
 		var compute_list := _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(compute_list, _pipeline)
 		_rd.compute_list_bind_uniform_set(compute_list, uniform_set, 0)
