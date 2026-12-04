@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.11.4] - 2026-12-03
+
+### Changed
+
+- Ice palette shifted toward blue/cyan tones.
+
 ## [2.11.3] - 2026-12-03
 
 ### Fixed

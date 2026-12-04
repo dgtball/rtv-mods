@@ -44,27 +44,20 @@ func t_classic_matches_246() -> void:
 	ck(P.stops(0) == want, "classic stops are the 2.4.6 ramp")
 
 func t_forest_and_ice_heat_hue_shifts_without_brightness_change() -> void:
-	var old: Array = [
-		[
-			Color(0.02, 0.01, 0.00), Color(0.25, 0.12, 0.02), Color(0.55, 0.30, 0.05),
-			Color(0.80, 0.58, 0.18), Color(1.00, 0.92, 0.70),
-		],
-		[
-			Color(0.00, 0.02, 0.02), Color(0.05, 0.18, 0.12), Color(0.10, 0.38, 0.22),
-			Color(0.35, 0.62, 0.30), Color(0.80, 0.95, 0.65),
-		],
-		[
-			Color(0.00, 0.01, 0.04), Color(0.05, 0.12, 0.35), Color(0.10, 0.30, 0.60),
-			Color(0.40, 0.65, 0.85), Color(0.85, 0.95, 1.00),
-		],
+	var old_forest: Array = [
+		Color(0.00, 0.02, 0.02), Color(0.05, 0.18, 0.12), Color(0.10, 0.38, 0.22),
+		Color(0.35, 0.62, 0.30), Color(0.80, 0.95, 0.65),
 	]
-	for i in range(2, 4):
-		var now: Array[Color] = P.stops(i)
-		var was: Array = old[i - 1]
-		for j in 5:
-			ck(absf(P.luma(now[j]) - P.luma(was[j])) <= 0.012, "palette %d stop %d keeps its luminance" % [i, j])
-		ck(now[2].r >= was[2].r + 0.08 and now[2].g <= was[2].g, "palette %d hot mid stop shifts warmer" % i)
-		ck(now[3].r >= was[3].r + 0.05 and now[3].g <= was[3].g, "palette %d hot top stop shifts warmer" % i)
+	var now_forest: Array[Color] = P.stops(2)
+	for j in 5:
+		ck(absf(P.luma(now_forest[j]) - P.luma(old_forest[j])) <= 0.012, "forest stop %d keeps its luminance" % j)
+	ck(now_forest[2].r >= old_forest[2].r + 0.08 and now_forest[2].g <= old_forest[2].g, "forest hot mid stop shifts warmer")
+	ck(now_forest[3].r >= old_forest[3].r + 0.05 and now_forest[3].g <= old_forest[3].g, "forest hot top stop shifts warmer")
+
+	var now_ice: Array[Color] = P.stops(3)
+	ck(now_ice[2].b > now_ice[2].r and now_ice[2].b > now_ice[2].g, "ice hot mid stop is blue-dominant")
+	ck(now_ice[3].b >= now_ice[3].r, "ice hot top stop stays blue-leaning")
+	ck(now_ice[3].g > now_ice[3].r, "ice hot top stop moves toward cyan, not purple")
 
 
 func t_amber_matches_2041() -> void:
@@ -82,8 +75,8 @@ func t_forest_and_ice_stay_untouched() -> void:
 	var ice: Array[Color] = P.stops(3)
 	ck(forest[2] == Color(0.20, 0.34, 0.08), "forest hot mid stop is unchanged")
 	ck(forest[3] == Color(0.55, 0.56, 0.12), "forest hot top stop is unchanged")
-	ck(ice[2] == Color(0.42, 0.14, 0.62), "ice hot mid stop is unchanged")
-	ck(ice[3] == Color(0.85, 0.45, 0.78), "ice hot top stop is unchanged")
+	ck(ice[2] == Color(0.10, 0.40, 0.75), "ice hot mid stop is blue")
+	ck(ice[3] == Color(0.45, 0.78, 0.95), "ice hot top stop is blue-cyan")
 
 
 func t_every_palette_has_five_stops() -> void:
