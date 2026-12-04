@@ -60,7 +60,7 @@ void main() {
 		vec4 m = texture(mask_tex, tex_uv);
 		if (m.a > 0.01) {
 			vec3 diff = abs(color.rgb - m.rgb);
-			if (max(diff.r, max(diff.g, diff.b)) < 0.08) {
+			if (max(diff.r, max(diff.g, diff.b)) < 0.45) {
 				return;
 			}
 		}

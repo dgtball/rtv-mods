@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.11.7] - 2026-12-04
+
+### Fixed
+
+- NPC and mine highlights keep their own colors in thermal view.
+
+### Changed
+
+- Default world brightness lowered for a more natural picture.
+
 ## [2.11.6] - 2026-12-04
 
 ### Fixed

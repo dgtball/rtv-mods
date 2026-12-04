@@ -34,7 +34,7 @@ class Rec:
 	# Thermal world.
 	var nvg_noise: float = 0.0
 	var nvg_white: float = 1.0
-	var world: float = 1.70
+	var world: float = 0.10
 	# NPC outlines.
 	var corpse_decay: float = 70.0
 	var outline_distance: float = OUTLINE_DISTANCE
@@ -88,7 +88,7 @@ const DESCRIPTORS: Array[Dictionary] = [
 	{"sect": "Bool", "key": "nomad_marker", "name": "Nomads marker", "def": true, "cat": "01. ThermalVision", "pos": 2, "tip": "Draw a small triangle over friendly nomads while thermal vision is on. Obeys the Distance setting. Independent of the debug log."},
 	{"sect": "Float", "key": "nvg_noise", "name": "NVG noise", "def": 0.0, "min": 0.0, "max": 60.0, "step": 0.5, "cat": "01. ThermalVision", "pos": 8, "tip": "Grain amount over the NVG image. Lower is cleaner. Vanilla is fixed at 10."},
 	{"sect": "Float", "key": "nvg_white", "name": "NVG brightness", "def": 1.0, "min": 0.05, "max": 1.0, "step": 0.05, "cat": "01. ThermalVision", "pos": 9, "tip": "Brightness of the NVG image. 1 = full brightness; lower darkens the whole overlay."},
-	{"sect": "Float", "key": "thermal_world", "name": "World brightness", "def": 1.70, "min": 1.0, "max": 4.0, "step": 0.05, "cat": "01. ThermalVision", "pos": 10, "tip": "How bright the surrounding world reads in thermal."},
+	{"sect": "Float", "key": "thermal_world", "name": "World brightness", "def": 0.10, "min": 0.1, "max": 4.0, "step": 0.05, "cat": "01. ThermalVision", "pos": 10, "tip": "How bright the surrounding world reads in thermal."},
 	{"sect": "Float", "key": "outline_distance", "name": "Distance", "def": OUTLINE_DISTANCE, "min": 0.0, "max": 300.0, "step": 10.0, "cat": "02. NPC", "pos": 0, "tip": "Maximum distance for an outline. Outlines are hidden past this range."},
 	{"sect": "Float", "key": "outline_thickness", "name": "Thickness", "def": OUTLINE_THICKNESS, "min": 0.0005, "max": 0.02, "step": 0.0005, "cat": "02. NPC", "pos": 2, "tip": "Outline/rim thickness in direct mode."},
 	{"sect": "Float", "key": "outline_brightness", "name": "Brightness", "def": OUTLINE_BRIGHTNESS, "min": 0.1, "max": 3.0, "step": 0.1, "cat": "02. NPC", "pos": 3, "tip": "Brightness multiplier on the outline colour."},

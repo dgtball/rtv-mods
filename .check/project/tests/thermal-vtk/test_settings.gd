@@ -99,7 +99,7 @@ func t_read_defaults() -> void:
 	ck(drow.get("def") == Settings.OUTLINE_DISTANCE, "the distance descriptor default matches the constant")
 	ck(rec.nvg_noise == 0.0, "missing noise falls back to the registered default")
 	ck(rec.nvg_white == 1.0, "missing NVG brightness falls back to the registered default")
-	ck(rec.world == 1.70, "missing world brightness falls back to the registered default")
+	ck(rec.world == 0.10, "missing world brightness falls back to the registered default")
 	ck(absf(rec.outline_thickness - 0.005) < 0.000001, "missing thickness falls back to the registered default")
 	ck(absf(rec.outline_brightness - 0.6) < 0.001, "missing brightness falls back to the registered default")
 	ck(absf(rec.fill_alpha - 0.2) < 0.001, "missing fill alpha falls back to the registered default")

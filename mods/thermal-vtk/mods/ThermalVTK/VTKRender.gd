@@ -138,7 +138,10 @@ static func sync_esp_overlay(main_cam: Camera3D, fx = null) -> void:
 	_overlay_cam.projection = main_cam.projection
 	_overlay_cam.keep_aspect = main_cam.keep_aspect
 	_overlay_cam.cull_mask = ESP_LAYER_MASK
-	_overlay_cam.environment = main_cam.environment
+	var env := main_cam.environment
+	if env == null and main_cam.get_world_3d() != null:
+		env = main_cam.get_world_3d().environment
+	_overlay_cam.environment = env
 	_overlay_cam.attributes = main_cam.attributes
 	_overlay_cam.current = true
 	_apply_mask_to_fx(_mask_fx)

@@ -31,7 +31,7 @@ var set_mines: bool = true
 # Mirrors the MCM outline distance; gates mine glow.
 var set_glow_distance: float = Settings.OUTLINE_DISTANCE
 var set_palette: int = 0
-var set_world: float = 1.70
+var set_world: float = 0.10
 var set_highlight_knee: float = 0.55
 # Direct display colour of mine shells (MCM "Mine" colour).
 var _mine_color: Color = States.DEFAULT_MINE
