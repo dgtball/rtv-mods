@@ -16,3 +16,6 @@ res://Scripts/BTR.gd = _physics_process
 res://Scripts/Helicopter.gd = _physics_process
 res://Scripts/Police.gd = _physics_process
 res://Scripts/Simulation.gd = _process
+
+[updates]
+source="vostokmods:01a1558b-1af5-772e-84a2-d3eed557d713"
