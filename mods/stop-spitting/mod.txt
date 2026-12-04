@@ -5,3 +5,6 @@ version="1.0.0"
 
 [autoload]
 StopSpitting="res://mods/StopSpitting/StopSpitting.gd"
+
+[updates]
+source="vostokmods:01a1e3ac-7475-7422-ab5a-e714e708b910"
