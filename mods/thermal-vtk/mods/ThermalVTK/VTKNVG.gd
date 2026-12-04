@@ -32,7 +32,7 @@ var set_mines: bool = true
 var set_glow_distance: float = Settings.OUTLINE_DISTANCE
 var set_palette: int = 0
 var set_world: float = 0.10
-var set_palette_brightness: float = 0.7
+var set_palette_brightness: float = 0.6
 # Direct display colour of mine shells (MCM "Mine" colour).
 var _mine_color: Color = States.DEFAULT_MINE
 var _game_data: Resource = null
