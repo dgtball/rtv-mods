@@ -80,6 +80,23 @@ static func patch_items(items) -> int:
 static func should_alias(drawn_knife: bool, slot_count: int, item_data) -> bool:
 	return drawn_knife and slot_count > 0 and is_gun(item_data)
 
+# Reads itemData from a slot node without assuming the child and its slotData
+# exist: a transient malformed slot must not throw inside a hook callback.
+static func slot_item_data(slot) -> Variant:
+	if slot == null:
+		return null
+	if not slot.has_method("get_child_count") or not slot.has_method("get_child"):
+		return null
+	if slot.get_child_count() <= 0:
+		return null
+	var child = slot.get_child(0)
+	if child == null:
+		return null
+	var sd = prop(child, "slotData")
+	if sd == null:
+		return null
+	return prop(sd, "itemData")
+
 # Vanilla fits an equipped sprite by one dominant axis and ignores the other, so
 # e.g. a 3x2 pistol in the 2x1 knife slot spills over in height. This returns the
 # scale that fits both axes while keeping the attachment factor the vanilla hook

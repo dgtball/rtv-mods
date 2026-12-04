@@ -96,13 +96,11 @@ func _on_weapon_ready_pre() -> void:
 	if rm == null:
 		return
 	var slot = rm.get("knifeSlot")
-	if slot == null or slot.get_child_count() == 0:
-		return
-	var item = slot.get_child(0).slotData.itemData
+	var item = Rules.slot_item_data(slot)
 	if not Rules.is_gun(item):
 		return
 	rig.set("weaponSlot", slot)
-	rig.set("slotData", slot.get_child(0).slotData)
+	rig.set("slotData", Rules.prop(slot.get_child(0), "slotData"))
 
 
 func _on_update_rig_pre(_animate) -> void:
@@ -118,9 +116,7 @@ func _on_update_rig_pre(_animate) -> void:
 	if slot == null:
 		return
 	var count: int = slot.get_child_count()
-	var item = null
-	if count > 0:
-		item = slot.get_child(0).slotData.itemData
+	var item = Rules.slot_item_data(slot)
 	if not Rules.should_alias(bool(gd.get("knife")), count, item):
 		return
 	_alias_rm = rm

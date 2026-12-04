@@ -4,6 +4,10 @@ const Rules = preload("res://mods/AnyWeaponSlots/SlotRules.gd")
 
 var fails := 0
 
+class FakeChild:
+	extends Node
+	var slotData = null
+
 func ck(cond: bool, msg: String) -> void:
 	if cond:
 		print("ok    ", msg)
@@ -21,6 +25,7 @@ func _init() -> void:
 	t_apply_slots()
 	t_patch_items()
 	t_should_alias()
+	t_slot_item_data()
 	t_fit_scale()
 	print("")
 	if fails == 0:
@@ -109,6 +114,20 @@ func t_should_alias() -> void:
 	ck(not Rules.should_alias(true, 0, pistol), "empty slot: no alias")
 	ck(not Rules.should_alias(true, 1, {"type": "Knife"}), "knife item: no alias")
 	ck(not Rules.should_alias(true, 1, null), "null item: no alias")
+
+func t_slot_item_data() -> void:
+	ck(Rules.slot_item_data(null) == null, "null slot has no item")
+	var slot := Node.new()
+	ck(Rules.slot_item_data(slot) == null, "empty slot has no item")
+	var child := FakeChild.new()
+	slot.add_child(child)
+	ck(Rules.slot_item_data(slot) == null, "child without slotData")
+	child.slotData = {"itemData": {"type": "Weapon"}}
+	var item = Rules.slot_item_data(slot)
+	ck(item != null and item.get("type") == "Weapon", "reads nested itemData")
+	child.slotData = {}
+	ck(Rules.slot_item_data(slot) == null, "slotData without itemData")
+	slot.free()
 
 func t_fit_scale() -> void:
 	var knife := Vector2(128, 64)
