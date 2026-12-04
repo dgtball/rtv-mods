@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.11.8] - 2026-12-04
+
+### Changed
+
+- Thermal view is dimmer by default and gets a small brightness boost after 19:00.
+- Live panel (F9) now adjusts world brightness and palette brightness.
+
 ## [2.11.7] - 2026-12-04
 
 ### Fixed

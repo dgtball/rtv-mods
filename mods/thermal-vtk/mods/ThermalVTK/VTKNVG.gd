@@ -32,7 +32,7 @@ var set_mines: bool = true
 var set_glow_distance: float = Settings.OUTLINE_DISTANCE
 var set_palette: int = 0
 var set_world: float = 0.10
-var set_highlight_knee: float = 0.55
+var set_palette_brightness: float = 0.7
 # Direct display colour of mine shells (MCM "Mine" colour).
 var _mine_color: Color = States.DEFAULT_MINE
 var _game_data: Resource = null
@@ -250,7 +250,7 @@ func _apply_uniforms() -> void:
 	_refresh_mine_material()
 	# Palette effect is independent of the NVG overlay material.
 	if _render_fx != null and _render_fx.has_method("set_palette"):
-		_render_fx.set_palette(Palettes.stops(set_palette), Palettes.output(), _input_gain, set_highlight_knee, set_thermal and _nvg_active())
+		_render_fx.set_palette(Palettes.stops(set_palette), Palettes.output() * clampf(set_palette_brightness, 0.1, 2.0), _input_gain, 1.0, set_thermal and _nvg_active())
 	if not _installed or _nvg_mat_node == null or not is_instance_valid(_nvg_mat_node):
 		if _nvg_mat_node != null and not is_instance_valid(_nvg_mat_node):
 			_nvg_mat_node = null
@@ -268,9 +268,21 @@ func _apply_uniforms() -> void:
 	# the vanilla tint, noise, goggle mask and final NVG brightness.
 
 
-# Simple NVG profile: fixed input gain, no dynamic day/night compensation.
+func _sim_time() -> float:
+	if _sim == null or not is_instance_valid(_sim):
+		_sim = get_node_or_null(Paths.SIMULATION)
+	if _sim == null:
+		return -1.0
+	var t = _sim.get("time")
+	return float(t) if t != null else -1.0
+
+# Simple NVG profile: fixed input gain with a small night brightness floor.
 func _refresh_input_gain() -> void:
-	var gain := clampf(set_world, 0.1, 8.0)
+	var w := set_world
+	var t := _sim_time()
+	if t >= 1140.0 or (t >= 0.0 and t < 360.0):
+		w = maxf(w, 0.40)
+	var gain := clampf(w, 0.1, 8.0)
 	if absf(gain - _input_gain) > 0.0005:
 		_input_gain = gain
 		_dirty = true
@@ -331,8 +343,8 @@ func _process(delta: float) -> void:
 	var vp := get_viewport()
 	var cam := vp.get_camera_3d() if vp != null else null
 	if cam != null and is_instance_valid(cam):
-		Render.ensure_esp_overlay(self, cam)
-		Render.sync_esp_overlay(cam)
+		Render.ensure_esp_overlay(self, cam, _render_fx)
+		Render.sync_esp_overlay(cam, _render_fx)
 	Render.set_esp_overlay_visible(on)
 	if worn != _was_worn:
 		_was_worn = worn

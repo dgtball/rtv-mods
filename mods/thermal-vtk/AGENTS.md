@@ -75,7 +75,7 @@ ESP внутри PIP-линзы остаётся точных цветов — �
 
 ## Настройки и отладочные клавиши
 
-- F6 - palette cycle, F8 - ESP panel, F9 - live tuning panel (world brightness, highlight knee), F10 - NPC state debug cycle when debug log is on.
+- F6 - palette cycle, F8 - ESP panel, F9 - live tuning panel (world brightness, palette brightness), F10 - NPC state debug cycle when debug log is on.
 - `NPC labels` выключены по умолчанию (`VTKSettings.npc_labels`, `VTKESP.p_npc_labels`, MCM-дефолт); рисуются только при включённом debug log.
 - F10 ищет бота по телу/голове в экранных координатах и липко держит назначенное состояние до следующего F10.
 - `ThermalVTK._apply_defaults()` — это `_mcm_apply(ConfigFile.new())`: установка без MCM впервые получает дефолты всех модулей.

@@ -40,7 +40,7 @@ func setup(nvg: Node, owner: Node) -> void:
 	_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_readout)
 	_add_slider(box, "World brightness", 0.1, 4.0, 0.05, "set_world")
-	_add_slider(box, "Highlight knee", 0.3, 1.0, 0.05, "set_highlight_knee")
+	_add_slider(box, "Palette brightness", 0.1, 1.5, 0.05, "set_palette_brightness")
 	var b := Button.new()
 	b.text = "Close"
 	b.pressed.connect(close)
@@ -147,10 +147,10 @@ func _refresh_readout() -> void:
 	if _nvg == null or not is_instance_valid(_nvg):
 		return
 	var on: bool = bool(_nvg.get("set_thermal")) and bool(_nvg.nvg_active())
-	_readout.text = "NVG %s | thermal %s\npalette %d | gain %.2f | knee %.2f" % [
+	_readout.text = "NVG %s | thermal %s\npalette %d | gain %.2f | pal %.2f" % [
 		"on" if bool(_nvg.nvg_active()) else "off",
 		"on" if on else "off",
 		int(_nvg.get("set_palette")),
 		float(_nvg.get("_input_gain")),
-		float(_nvg.get("set_highlight_knee")),
+		float(_nvg.get("set_palette_brightness")),
 	]
