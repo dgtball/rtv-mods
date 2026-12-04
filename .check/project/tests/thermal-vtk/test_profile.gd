@@ -118,8 +118,6 @@ class FakeESP extends Node:
 	var p_reload_d: float = 12.0
 	var p_pain_s: float = 3.0
 	var p_pain_d: float = 15.0
-	var p_nade_s: float = 6.0
-	var p_nade_d: float = 60.0
 	var contour_layer: bool = false
 	var xray_layer: bool = false
 	var marker_visible: bool = false
@@ -150,8 +148,6 @@ class FakeESP extends Node:
 		p_reload_d = rec.reload_d
 		p_pain_s = rec.pain_s
 		p_pain_d = rec.pain_d
-		p_nade_s = rec.nade_s
-		p_nade_d = rec.nade_d
 		p_thickness = rec.outline_thickness
 
 class FakeNVG extends Node:

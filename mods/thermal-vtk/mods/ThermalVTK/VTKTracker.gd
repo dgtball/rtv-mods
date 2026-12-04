@@ -90,7 +90,7 @@ const EMPTY_WINDOW := {}
 # Event priority when several overlap: the loudest recent one wins. Walk and
 # Sprint are different footsteps of the same source (the label tells them
 # apart); sprint runs with reload's tier.
-const TRIG_PRIORITY := {"fire": 6, "grenade": 5, "voice": 4, "pain": 3, "reload": 2, "run": 2, "walk": 1, "idle": 0}
+const TRIG_PRIORITY := {"fire": 6, "voice": 4, "pain": 3, "reload": 2, "run": 2, "walk": 1, "idle": 0}
 
 static func tag_trig(e: Dictionary, source: String, dist: float, expires_at: float, span: float) -> void:
 	var trig: Dictionary = e.get("trig", {})

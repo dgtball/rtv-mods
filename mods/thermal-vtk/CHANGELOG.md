@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.11.10] - 2026-12-04
+
+### Changed
+
+- Removed the grenade X-ray trigger.
+
 ## [2.11.9] - 2026-12-04
 
 ### Changed

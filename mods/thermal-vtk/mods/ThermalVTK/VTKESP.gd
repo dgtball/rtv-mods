@@ -222,8 +222,6 @@ func apply_config(rec) -> void:
 	p_reload_d = rec.reload_d
 	p_pain_s = rec.pain_s
 	p_pain_d = rec.pain_d
-	p_nade_s = rec.nade_s
-	p_nade_d = rec.nade_d
 	p_thickness = rec.outline_thickness
 
 # ---------------------------------------------------------------------------
@@ -351,7 +349,7 @@ func _on_ai_changestate(_state: String) -> void:
 
 # ---------------------------------------------------------------------------
 # Trigger sources (Immersive Threat Highlight idea): a shot, a shout, idle
-# chatter, steps, a reload, a pain cry and a thrown grenade each tag the
+# chatter, steps, a reload and a pain cry each tag the
 # caller's entry with a timed reveal window.
 # ---------------------------------------------------------------------------
 

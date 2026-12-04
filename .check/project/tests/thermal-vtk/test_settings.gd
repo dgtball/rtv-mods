@@ -82,7 +82,7 @@ func t_read_defaults() -> void:
 	ck(rec.get("outline_rim") == null, "the removed Rim setting has no record field")
 	ck(rec.get("thermal_mix") == null, "the removed thermal mix has no record field")
 	# The reveal radii follow the outline-semantics: 0 = the source is off.
-	for k in ["fire", "voice", "idle", "move", "run", "reload", "pain", "nade"]:
+	for k in ["fire", "voice", "idle", "move", "run", "reload", "pain"]:
 		var rk = ("trigger_%s_dist" % k)
 		var hit := {}
 		for r in Settings.DESCRIPTORS:
@@ -110,7 +110,6 @@ func t_read_defaults() -> void:
 	ck(rec.run_d == 8.0, "trigger defaults: sprint 8 m")
 	ck(rec.reload_d == 2.0 and rec.reload_s == 1.0, "trigger defaults: reload 2 m / 1 s")
 	ck(rec.pain_d == 5.0 and rec.pain_s == 1.0, "trigger defaults: pain 5 m / 1 s")
-	ck(rec.nade_d == 0.0 and rec.nade_s == 2.0, "trigger defaults: grenade 0 m / 2 s")
 	ck(rec.corpse_decay == 70.0, "cooling time default 70 s")
 	ck(rec.outline_enabled and rec.thermal_mines and rec.nomad_marker, "toggles default on")
 	ck(rec.outline_xray == false, "x-ray trigger default off")
@@ -210,8 +209,6 @@ func t_esp_apply_maps_fields() -> void:
 	rec.reload_s = 1.5
 	rec.pain_d = 14.0
 	rec.pain_s = 2.5
-	rec.nade_d = 55.0
-	rec.nade_s = 5.5
 	var esp = ESP.new()
 	esp.apply_config(rec)
 	ck(esp.p_decay == 44.0, "ESP maps corpse_decay")
@@ -229,7 +226,6 @@ func t_esp_apply_maps_fields() -> void:
 	ck(esp.p_run_d == 19.0, "ESP maps the run window")
 	ck(esp.p_reload_d == 11.0 and esp.p_reload_s == 1.5, "ESP maps the reload window")
 	ck(esp.p_pain_d == 14.0 and esp.p_pain_s == 2.5, "ESP maps the pain window")
-	ck(esp.p_nade_d == 55.0 and esp.p_nade_s == 5.5, "ESP maps the grenade window")
 	esp.free()
 
 func t_nvg_apply_maps_fields() -> void:

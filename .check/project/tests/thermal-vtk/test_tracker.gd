@@ -107,9 +107,8 @@ func t_pick_trig_priority_and_erasure() -> void:
 	T.tag_trig(e, "walk", 10.0, 10.0, 1.5)
 	T.tag_trig(e, "pain", 15.0, 9.0, 3.0)
 	T.tag_trig(e, "reload", 12.0, 12.0, 2.0)
-	T.tag_trig(e, "grenade", 60.0, 12.5, 6.0)
-	ck(str(T.pick_trig(e, 8.0)["source"]) == "grenade", "grenade outranks pain/reload/walk")
-	ck(str(T.pick_trig(e, 12.1)["source"]) == "grenade", "grenade outlives pain/reload/walk")
+	ck(str(T.pick_trig(e, 8.0)["source"]) == "pain", "pain outranks reload/walk")
+	ck(str(T.pick_trig(e, 11.0)["source"]) == "reload", "reload outlives pain/walk")
 	ck(T.pick_trig(e, 12.6).is_empty(), "everything expired -> nothing drawn")
 	ck(e["trig"].is_empty(), "pick erases expired windows from the entry")
 

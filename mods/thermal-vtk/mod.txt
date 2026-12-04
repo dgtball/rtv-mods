@@ -1,13 +1,13 @@
 ﻿[mod]
 name="ThermalVTK"
 id="thermal-vtk"
-version="2.11.9"
+version="2.11.10"
 
 [autoload]
 ThermalVTK="res://mods/ThermalVTK/ThermalVTK.gd"
 
 [hooks]
-res://Scripts/AI.gd = "Activate, Deactivate, ChangeState, PlayFire, PlayCombat, PlayIdle, PlayFootstep, PlayReload, Grenade"
+res://Scripts/AI.gd = "Activate, Deactivate, ChangeState, PlayFire, PlayCombat, PlayIdle, PlayFootstep, PlayReload"
 
 [dependencies]
 optional=["mod_configuration_menu"]

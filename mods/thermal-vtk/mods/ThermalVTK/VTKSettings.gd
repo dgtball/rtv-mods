@@ -55,8 +55,6 @@ class Rec:
 	var reload_s: float = 1.0
 	var pain_d: float = 5.0
 	var pain_s: float = 1.0
-	var nade_d: float = 0.0
-	var nade_s: float = 2.0
 	# State colours. The values live in VTKStates only; the shader keys and the
 	# defaults are one set, so a tuning change cannot land in half of them.
 	var color_normal: Color = States.DEFAULT_NORMAL
@@ -82,7 +80,7 @@ const DESCRIPTORS: Array[Dictionary] = [
 	# The outline_xray toggle gates only the wall flash: trigger windows
 	# (tags and the debug label countdown) run regardless of it.
 	{"sect": "Bool", "key": "outline_enabled", "name": "NPC ESP", "def": true, "cat": "01. ThermalVision", "pos": 3, "tip": "Draw state-coloured body outlines over NPCs while thermal vision is on. Off = full-screen thermal only."},
-	{"sect": "Bool", "key": "outline_xray", "name": "X-ray Triggers", "def": false, "cat": "01. ThermalVision", "pos": 5, "tip": "While on, the NPC ring lights up through walls only while a sound event is live: gunfire, shouts, idle chatter, footsteps, reloads, pain cries or grenade throws. Between events the outline stays a normal ring behind walls. The reveal timers themselves show on the debug labels regardless of this toggle."},
+	{"sect": "Bool", "key": "outline_xray", "name": "X-ray Triggers", "def": false, "cat": "01. ThermalVision", "pos": 5, "tip": "While on, the NPC ring lights up through walls only while a sound event is live: gunfire, shouts, idle chatter, footsteps, reloads or pain cries. Between events the outline stays a normal ring behind walls. The reveal timers themselves show on the debug labels regardless of this toggle."},
 	{"sect": "Bool", "key": "thermal_mines", "name": "Mine ESP", "def": true, "cat": "01. ThermalVision", "pos": 6, "tip": "Highlight mines while thermal vision is on."},
 	{"sect": "Color", "key": "mine_color", "name": "Mine", "def": States.DEFAULT_MINE, "cat": "01. ThermalVision", "pos": 7, "tip": "Colour the thermal layer paints over a mine. Mines are filled whole, not outlined."},
 	{"sect": "Bool", "key": "nomad_marker", "name": "Nomads marker", "def": true, "cat": "01. ThermalVision", "pos": 2, "tip": "Draw a small triangle over friendly nomads while thermal vision is on. Obeys the Distance setting. Independent of the debug log."},
@@ -99,14 +97,12 @@ const DESCRIPTORS: Array[Dictionary] = [
 	{"sect": "Float", "key": "trigger_run_dist", "name": "Sprint distance", "def": 8.0, "min": 0.0, "max": 60.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 4, "tip": "Reveal range for a sprinting bot's footsteps."},
 	{"sect": "Float", "key": "trigger_reload_dist", "name": "Reload distance", "def": 2.0, "min": 0.0, "max": 40.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 5, "tip": "Reveal range for a reload."},
 	{"sect": "Float", "key": "trigger_pain_dist", "name": "Pain cry distance", "def": 5.0, "min": 0.0, "max": 40.0, "step": 1.0, "cat": "03. X-ray Triggers", "pos": 6, "tip": "Reveal range for a pain cry."},
-	{"sect": "Float", "key": "trigger_nade_dist", "name": "Grenade distance", "def": 0.0, "min": 0.0, "max": 120.0, "step": 5.0, "cat": "03. X-ray Triggers", "pos": 7, "tip": "Reveal range for a thrown grenade."},
 	{"sect": "Float", "key": "trigger_fire_time", "name": "Gunfire seconds", "def": 2.0, "min": 1.0, "max": 15.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 8, "tip": "How long the gun-shot reveal stays up."},
 	{"sect": "Float", "key": "trigger_voice_time", "name": "Combat voice seconds", "def": 1.0, "min": 1.0, "max": 15.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 9, "tip": "How long the combat-shout reveal stays up."},
 	{"sect": "Float", "key": "trigger_idle_time", "name": "Voice seconds", "def": 1.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 10, "tip": "How long the calm-chatter reveal stays up."},
 	{"sect": "Float", "key": "trigger_move_time", "name": "Footsteps seconds", "def": 1.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 11, "tip": "How long the footstep reveal stays up."},
 	{"sect": "Float", "key": "trigger_reload_time", "name": "Reload seconds", "def": 1.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 12, "tip": "How long the reload-sound reveal stays up."},
 	{"sect": "Float", "key": "trigger_pain_time", "name": "Pain cry seconds", "def": 1.0, "min": 1.0, "max": 10.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 13, "tip": "How long the pain-cry reveal stays up after the bot takes damage."},
-	{"sect": "Float", "key": "trigger_nade_time", "name": "Grenade seconds", "def": 2.0, "min": 1.0, "max": 15.0, "step": 0.5, "cat": "03. X-ray Triggers", "pos": 14, "tip": "How long the grenade-throw reveal stays up."},
 	{"sect": "Color", "key": "state_normal", "name": "Default", "def": States.DEFAULT_NORMAL, "cat": "02. NPC", "pos": 5, "tip": "Colour for NPCs that are idle, patrolling, looting or guarding."},
 	{"sect": "Color", "key": "state_combat", "name": "In combat", "def": States.DEFAULT_COMBAT, "cat": "02. NPC", "pos": 6, "tip": "Colour for NPCs in combat, hunting, attacking or throwing grenades."},
 	{"sect": "Color", "key": "state_defend", "name": "Defending", "def": States.DEFAULT_DEFEND, "cat": "02. NPC", "pos": 7, "tip": "Colour for NPCs taking cover, defending, ambushing or lurking."},
@@ -182,8 +178,6 @@ static func read(cfg: ConfigFile) -> Rec:
 	rec.reload_s = float(_val(cfg, "Float", "trigger_reload_time", rec.reload_s))
 	rec.pain_d = float(_val(cfg, "Float", "trigger_pain_dist", rec.pain_d))
 	rec.pain_s = float(_val(cfg, "Float", "trigger_pain_time", rec.pain_s))
-	rec.nade_d = float(_val(cfg, "Float", "trigger_nade_dist", rec.nade_d))
-	rec.nade_s = float(_val(cfg, "Float", "trigger_nade_time", rec.nade_s))
 	rec.color_normal = _col(cfg, "state_normal", rec.color_normal)
 	rec.color_combat = _col(cfg, "state_combat", rec.color_combat)
 	rec.color_defend = _col(cfg, "state_defend", rec.color_defend)
