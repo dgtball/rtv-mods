@@ -3,6 +3,9 @@ name="Any Weapon Slots"
 id="any-weapon-slots"
 version="1.0.0"
 
+[updates]
+source="vostokmods:01a240f0-67ab-7a8b-bccc-351a46fce62c"
+
 [autoload]
 AnyWeaponSlots="res://mods/AnyWeaponSlots/AnyWeaponSlots.gd"
 
