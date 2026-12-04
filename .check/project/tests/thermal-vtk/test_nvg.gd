@@ -68,8 +68,8 @@ func t_quad_runtime_contract() -> void:
 	ck(src.contains("VTKRender"), "NVG routes palette through render coordinator")
 	ck(not src.contains("VTKPaletteQuad"), "NVG no longer owns the spatial palette quad")
 	ck(not src.contains("apply_palette_strength"), "F8 palette mix is gone, so no live setter remains")
-	ck(src.contains("quad_gain"), "quad input uses the linear-stage daylight model")
-	ck(src.split("_reset_daylight()").size() == 3, "daylight resets only on map change, not on NVG unequip")
+	ck(src.contains("_refresh_input_gain"), "NVG uses a simple fixed input gain profile")
+	ck(src.split("_reset_daylight()").size() == 3, "daylight reset remains scene-change only")
 	ck(not src.contains("minePassthrough"), "no colour passthrough in the runtime owner")
 	ck(not src.contains("hide()"), "mod never hides the vanilla ColorRect")
 

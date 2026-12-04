@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.11.5] - 2026-12-04
+
+### Changed
+
+- Thermal vision now uses a single stable brightness profile instead of adjusting itself for day and night.
+
 ## [2.11.4] - 2026-12-03
 
 ### Changed

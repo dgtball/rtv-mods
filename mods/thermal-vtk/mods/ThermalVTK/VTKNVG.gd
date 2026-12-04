@@ -1,7 +1,6 @@
 ﻿extends Node
 const Paths = preload("res://mods/ThermalVTK/TVKPaths.gd")
 const Settings = preload("res://mods/ThermalVTK/VTKSettings.gd")
-const Daylight = preload("res://mods/ThermalVTK/VTKDaylight.gd")
 const Palettes = preload("res://mods/ThermalVTK/VTKPalettes.gd")
 const States = preload("res://mods/ThermalVTK/VTKStates.gd")
 const Dbg = preload("res://mods/ThermalVTK/VTKDebug.gd")
@@ -33,18 +32,6 @@ var set_mines: bool = true
 var set_glow_distance: float = Settings.OUTLINE_DISTANCE
 var set_palette: int = 0
 var set_world: float = 1.70
-# Daylight highlight rolloff knee (shader "inputKnee"); 1.0 = off.
-var set_highlight_knee: float = 0.55
-var set_daylight: bool = true
-var set_strength: float = 1.0
-# Live-panel levers (the F9 instrument): probe values, never persisted. The
-# defaults ARE the shipped constants, so without the panel the picture does
-# not move.
-var set_day_target: float = Daylight.TARGET
-var set_day_floor: float = Daylight.FLOOR
-var set_day_trim: float = Daylight.DAY_TRIM
-# Time acceleration of the day/night cycle (F9 "Time scale" lever; testing).
-var set_time_scale: float = 1.0
 # Direct display colour of mine shells (MCM "Mine" colour).
 var _mine_color: Color = States.DEFAULT_MINE
 var _game_data: Resource = null
@@ -76,23 +63,7 @@ var _was_on: bool = false
 # _input_gain, never written back to Environment. The game owns that value.
 var _day_factor: float = 1.0
 var _day_seeded: bool = false
-var _day_mix: float = 0.0
-# The single number the shader multiplies the frame by before the shoulder.
 var _input_gain: float = 1.7
-# Scene level folded from the game's light state (see _snapshot) and the raw
-# factor it produces; strength is applied once in _target_factor.
-var _light_est: float = 0.0
-var _factor_a: float = 1.0
-# Night gate: when the game culls the sun the vanilla picture is handed back.
-var _sun_down: bool = false
-var _sim_cd: float = 0.0
-var _sim_season: int = 1
-var _sim_indoor: bool = false
-var _sim_shelter: bool = false
-# Winter snow trim on the background (see VTKDaylight.snow_trim).
-var _snow_trim: float = 1.0
-# Daylight trim currently applied (see VTKDaylight.day_trim); 1.0 = off.
-var _day_trim: float = 1.0
 var _was_worn: bool = false
 var _sim: Node = null
 var _world: Node = null
@@ -278,7 +249,7 @@ func _apply_uniforms() -> void:
 	_refresh_mine_material()
 	# Palette effect is independent of the NVG overlay material.
 	if _render_fx != null and _render_fx.has_method("set_palette"):
-		_render_fx.set_palette(Palettes.stops(set_palette), Palettes.output(), _input_gain, lerpf(1.0, set_highlight_knee, _day_mix), set_thermal and _nvg_active())
+		_render_fx.set_palette(Palettes.stops(set_palette), Palettes.output(), _input_gain, 1.0, set_thermal and _nvg_active())
 	if not _installed or _nvg_mat_node == null or not is_instance_valid(_nvg_mat_node):
 		if _nvg_mat_node != null and not is_instance_valid(_nvg_mat_node):
 			_nvg_mat_node = null
@@ -296,20 +267,9 @@ func _apply_uniforms() -> void:
 	# the vanilla tint, noise, goggle mask and final NVG brightness.
 
 
-# One number feeds the palette: world brightness, the day/snow trims, the
-# smoothed day factor and the vanilla exposure tier read back from the game.
-# The mod never writes Environment.tonemap_exposure.
+# Simple NVG profile: fixed input gain, no dynamic day/night compensation.
 func _refresh_input_gain() -> void:
-	var env := _environment()
-	var exposure := Daylight.EXPOSURE_REF
-	if env != null:
-		exposure = env.tonemap_exposure
-	var base := set_world * _snow_trim * _day_trim * Daylight.exposure_norm(exposure)
-	# FLOOR/DAY_TRIM/SNOW_TRIM stay on their canvas-era calibration; only the
-	# quad's linear-stage level trim is different. Strength 0 (or daylight off)
-	# hands the vanilla gain back without a first-frame re-seed.
-	var strength := set_strength if set_daylight else 0.0
-	var gain := Daylight.quad_gain(base, _light_est, _sun_down, set_day_target, Daylight.QUAD_FLOOR, strength)
+	var gain := clampf(set_world, 0.1, 8.0)
 	if absf(gain - _input_gain) > 0.0005:
 		_input_gain = gain
 		_dirty = true
@@ -425,202 +385,41 @@ func _snapshot() -> Dictionary:
 		"intro": bool(_world.get("intro")),
 		"sun_present": _world.get("sunLight") != null,
 	}
-	# Sky colour: the World keeps its own ShaderMaterial, but a scene without
-	# one falls back to the environment sky. env.sky is null on maps that set
-	# no Sky at all -- guard it, or the readback crashes at runtime.
 	var sky_col: Variant = null
-	var sky_overcast: Variant = null
 	var mat = _world.get("skyMaterial")
 	if mat is ShaderMaterial:
 		sky_col = (mat as ShaderMaterial).get_shader_parameter("skyColor")
-		sky_overcast = (mat as ShaderMaterial).get_shader_parameter("overcast")
 	elif env.sky != null and env.sky.sky_material is ShaderMaterial:
 		sky_col = (env.sky.sky_material as ShaderMaterial).get_shader_parameter("skyColor")
-		sky_overcast = (env.sky.sky_material as ShaderMaterial).get_shader_parameter("overcast")
 	if sky_col is Color:
 		snap["sky_color"] = sky_col
-	if sky_overcast != null:
-		snap["overcast"] = float(sky_overcast)
-	_snapshot_light(snap, "sun", _world.get("sunLight"))
-	_snapshot_light(snap, "moon", _world.get("moonLight"))
+	var sun = _world.get("sunLight")
+	if sun != null:
+		snap["sun_color"] = sun.get("light_color")
+		snap["sun_energy"] = sun.get("light_energy")
+		snap["sun_mask"] = sun.get("light_cull_mask")
+	var moon = _world.get("moonLight")
+	if moon != null:
+		snap["moon_color"] = moon.get("light_color")
+		snap["moon_energy"] = moon.get("light_energy")
+		snap["moon_mask"] = moon.get("light_cull_mask")
 	return snap
 
 
-func _snapshot_light(snap: Dictionary, prefix: String, light) -> void:
-	if light == null:
-		return
-	snap[prefix + "_color"] = light.get("light_color")
-	snap[prefix + "_energy"] = light.get("light_energy")
-	snap[prefix + "_mask"] = light.get("light_cull_mask")
-
-
-func _compute_sun_down(snap: Dictionary) -> bool:
-	if bool(snap.get("sun_present", false)):
-		return int(snap.get("sun_mask", 0)) == 0
-	return int(snap.get("moon_mask", 0)) != 0
-
-
-func _refresh_daylight_state() -> void:
-	_factor_a = Daylight.factor_for_light(_light_est, set_day_target, set_day_floor)
-
-
-func _target_factor() -> float:
-	return Daylight.strength_factor(Daylight.night_gate(_factor_a, _sun_down), set_strength)
-
-
-const SIM_MINUTES_PER_REAL_SEC := 1.0 / 6.0
-
-
-func _sim_time_node() -> Node:
-	return get_node_or_null(Paths.SIMULATION)
-
-
-static func hhmm_to_minutes(t: float) -> float:
-	return floorf(t / 100.0) * 60.0 + fmod(floorf(t), 100.0) + fmod(t, 1.0)
-
-
-static func minutes_to_hhmm(total: float) -> Dictionary:
-	var day_inc := 0
-	while total >= 1440.0:
-		total -= 1440.0
-		day_inc += 1
-	while total < 0.0:
-		total += 1440.0
-		day_inc -= 1
-	var h := int(floorf(total / 60.0))
-	var m := total - float(h * 60)
-	return {"time": float(h * 100) + m, "day_inc": day_inc}
-
-
-func _apply_time_scale(delta: float) -> void:
-	Engine.time_scale = 1.0
-	var scale := clampf(set_time_scale, 0.0, 10.0)
-	if not set_daylight or not _installed or not _nvg_active() or delta <= 0.0:
-		return
-	var sim := _sim_time_node()
-	if sim == null or not is_instance_valid(sim):
-		return
-	if scale <= 0.0:
-		if not has_meta("_vtk_time_frozen"):
-			set_meta("_vtk_time_frozen", true)
-			set_meta("_vtk_frozen_time", sim.get("time"))
-			set_meta("_vtk_frozen_day", sim.get("day"))
-		sim.set("time", get_meta("_vtk_frozen_time"))
-		sim.set("day", get_meta("_vtk_frozen_day"))
-		return
-	if has_meta("_vtk_time_frozen"):
-		remove_meta("_vtk_time_frozen")
-		remove_meta("_vtk_frozen_time")
-		remove_meta("_vtk_frozen_day")
-	if scale <= 1.0:
-		return
-	var extra := (scale - 1.0) * SIM_MINUTES_PER_REAL_SEC * delta
-	var total := hhmm_to_minutes(float(sim.get("time"))) + extra
-	var conv: Dictionary = minutes_to_hhmm(total)
-	sim.set("time", conv["time"])
-	var day_inc: int = int(conv.get("day_inc", 0))
-	if day_inc != 0:
-		sim.set("day", int(sim.get("day")) + day_inc)
-
-
-# The F9 Measure button owns the probe now; there is no auto cadence and no
-# signal back into the daylight model. SceneProbe names itself in _ready, so
-# the child lookup keeps one probe per NVG without a cached field.
-func _ensure_probe() -> Node:
-	var existing := get_node_or_null("VTKSceneProbe")
-	if existing != null and is_instance_valid(existing):
-		return existing
-	var probe := SceneProbe.new()
-	add_child(probe)
-	return probe
-
-
-func measure_frame() -> Dictionary:
-	var probe := _ensure_probe()
-	if probe == null:
-		return {}
-	return await probe.measure(get_viewport())
-
-
-func _daylight_tick(delta: float) -> void:
-	_apply_time_scale(delta)
-	if not set_daylight or not _installed:
-		_refresh_input_gain()
-		return
-	if _environment() == null:
-		_refresh_input_gain()
-		return
-	_sim_cd -= delta
-	if _sim_cd <= 0.0:
-		_sim_cd = 0.25
-		_sim_season = int(_sim_value("season", 1))
-		_sim_indoor = _game_flag("indoor")
-		var snap := _snapshot()
-		_sim_shelter = bool(snap.get("shelter", false))
-		_light_est = Daylight.estimate_light(snap)
-		var was_down := _sun_down
-		_sun_down = _compute_sun_down(snap)
-		if _sun_down != was_down:
-			Dbg.log("DAY", "sunDown=%d E=%.3f indoor=%d" % [1 if _sun_down else 0, _light_est, 1 if _sim_indoor else 0])
-	_refresh_daylight_state()
-	var target := _target_factor()
-	_day_factor = target if not _day_seeded else Daylight.step(_day_factor, target, delta)
-	_day_seeded = true
-	_day_mix = Daylight.day_mix(_day_factor)
-	_push_daylight_trims(_day_mix)
+func _daylight_tick(_delta: float) -> void:
 	_refresh_input_gain()
 
 
-func _push_daylight_trims(mix: float) -> void:
-	var snow: float = Daylight.snow_trim(_sim_season, mix, Daylight.SNOW_TRIM_NIGHT, Daylight.SNOW_TRIM_DAY, _day_factor)
-	if absf(snow - _snow_trim) > 0.001:
-		_snow_trim = snow
-		_dirty = true
-	var day: float = Daylight.day_trim(mix, set_day_trim)
-	if absf(day - _day_trim) > 0.001:
-		_day_trim = day
-		_dirty = true
-
-
 func refresh_daylight_now() -> void:
-	Engine.time_scale = 1.0
-	if not set_daylight or not _installed or not _nvg_active():
-		return
-	var env := _environment()
-	if env == null:
-		return
-	_refresh_daylight_state()
-	_day_factor = _target_factor()
-	_day_seeded = true
-	_day_mix = Daylight.day_mix(_day_factor)
-	_push_daylight_trims(_day_mix)
 	_refresh_input_gain()
 	_dirty = true
 	_apply_uniforms()
 
 
 func _reset_daylight() -> void:
-	_day_factor = 1.0
-	_day_seeded = false
-	_day_mix = 0.0
-	_snow_trim = 1.0
-	_day_trim = 1.0
-	_light_est = 0.0
-	_factor_a = 1.0
-	_sun_down = false
-	_sim_cd = 0.0
 	_sim = null
 	_world = null
 	_env = null
-	set_day_target = Daylight.TARGET
-	set_day_floor = Daylight.FLOOR
-	set_day_trim = Daylight.DAY_TRIM
-	set_time_scale = 1.0
-	Engine.time_scale = 1.0
-	if has_meta("_vtk_time_frozen"):
-		remove_meta("_vtk_time_frozen")
-		remove_meta("_vtk_frozen_time")
-		remove_meta("_vtk_frozen_day")
 	_refresh_input_gain()
 	_dirty = true
 
@@ -654,11 +453,18 @@ func _sim_value(key: String, fallback) -> Variant:
 
 
 func debug_sim_state() -> Dictionary:
-	var sim := _sim_time_node()
+	if _sim == null or not is_instance_valid(_sim):
+		_sim = get_node_or_null(Paths.SIMULATION)
+	var sim := _sim
+	var season := 1
+	if sim != null and is_instance_valid(sim):
+		var sv = sim.get("season")
+		if sv != null:
+			season = int(sv)
 	var out := {
 		"time": -1.0,
 		"day": -1,
-		"season": int(_sim_season),
+		"season": season,
 	}
 	if sim != null and is_instance_valid(sim):
 		var t = sim.get("time")
@@ -946,12 +752,9 @@ func set_thermal_enabled(on: bool) -> void:
 # MCM snapshot in, settings out. Headless-safe: every setter here is a var
 # write, and _apply_uniforms guards against the missing tree.
 func apply_config(rec) -> void:
-	set_daylight = rec.daylight_compensation
-	set_strength = rec.daylight_strength
 	set_nvg_noise = rec.nvg_noise
 	set_nvg_white = rec.nvg_white
 	set_world = rec.world
-	set_highlight_knee = rec.highlight_knee
 	set_glow_distance = rec.outline_distance
 	set_mines = rec.thermal_mines
 	set_mine_color(rec.color_mine)

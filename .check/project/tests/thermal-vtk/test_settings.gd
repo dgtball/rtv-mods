@@ -66,7 +66,6 @@ func t_read_reads_values() -> void:
 	cfg.set_value("Float", "outline_brightness", {"name": "Brightness", "value": 2.5})
 	cfg.set_value("Float", "corpse_decay", {"name": "Cooling time", "value": 44.0})
 	cfg.set_value("Bool", "outline_xray", {"name": "X-ray Triggers", "value": false})
-	cfg.set_value("Bool", "daylight_compensation", {"name": "Daylight compensation", "value": false})
 	cfg.set_value("Keycode", "key_thermal_toggle", {"name": "Hotkey", "value": 4194436})
 	cfg.set_value("Keycode", "key_live_panel", {"name": "Live panel", "value": KEY_F5})
 	cfg.set_value("Color", "state_combat", {"name": "In combat", "value": Color(0.0, 1.0, 0.0)})
@@ -74,7 +73,6 @@ func t_read_reads_values() -> void:
 	ck(absf(rec.outline_brightness - 2.5) < 0.001, "read takes the value payload from the profile")
 	ck(rec.corpse_decay == 44.0, "read takes the cooling time from the profile")
 	ck(rec.outline_xray == false, "read takes the x-ray toggle from the profile")
-	ck(rec.daylight_compensation == false, "read takes the daylight toggle from the profile")
 	ck(rec.key_thermal_toggle == 4194436, "read takes the hotkey from the profile")
 	ck(rec.key_live_panel == KEY_F5, "read takes the live panel key from the profile")
 	ck(rec.color_combat == Color(0.0, 1.0, 0.0), "read takes the state colour from the profile")
@@ -116,14 +114,11 @@ func t_read_defaults() -> void:
 	ck(rec.corpse_decay == 70.0, "cooling time default 70 s")
 	ck(rec.outline_enabled and rec.thermal_mines and rec.nomad_marker, "toggles default on")
 	ck(rec.outline_xray == false, "x-ray trigger default off")
-	ck(rec.daylight_compensation, "daylight compensation defaults on")
 	ck(rec.debug_log == false, "debug log defaults off")
 	ck(rec.npc_labels == true, "npc labels default on")
 	ck(rec.key_thermal_toggle == 0, "thermal hotkey defaults unbound")
 	ck(rec.key_palette_cycle == KEY_F6 and rec.key_esp_panel == KEY_F8, "diagnostic hotkeys default to the F keys")
 	ck(rec.key_live_panel == KEY_F9, "live panel key defaults to F9")
-	ck(absf(rec.daylight_strength - 1.0) < 0.001, "daylight strength defaults to 1.0")
-	ck(absf(rec.highlight_knee - 0.55) < 0.001, "highlight knee defaults to 0.55")
 	ck(rec.color_normal == States.DEFAULT_NORMAL, "normal colour default")
 	ck(rec.color_combat == States.DEFAULT_COMBAT, "combat colour default")
 	ck(rec.color_defend == States.DEFAULT_DEFEND, "defend colour default")
@@ -245,9 +240,6 @@ func t_nvg_apply_maps_fields() -> void:
 	rec.outline_brightness = 1.5
 	rec.outline_distance = 80.0
 	rec.thermal_mines = false
-	rec.daylight_compensation = false
-	rec.daylight_strength = 0.5
-	rec.highlight_knee = 0.4
 	rec.color_combat = Color(0.0, 1.0, 0.0)
 	rec.color_mine = Color(0.25, 0.5, 0.75)
 	var nvg = NVG.new()
@@ -257,9 +249,6 @@ func t_nvg_apply_maps_fields() -> void:
 	ck(nvg.set_world == 2.5, "NVG maps world brightness")
 	ck(nvg.set_glow_distance == 80.0, "NVG maps the glow distance")
 	ck(nvg.set_mines == false, "NVG maps the mines toggle")
-	ck(nvg.set_daylight == false, "NVG maps the daylight toggle")
-	ck(nvg.set_strength == 0.5, "NVG maps daylight strength")
-	ck(absf(nvg.set_highlight_knee - 0.4) < 0.001, "NVG maps highlight knee")
 	ck(not "set_palette_strength" in nvg, "NVG has no palette mix field")
 	ck(nvg.mine_color() == Color(0.25, 0.5, 0.75), "NVG maps the mine colour")
 	nvg.free()

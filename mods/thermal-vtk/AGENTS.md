@@ -11,7 +11,7 @@
 | `VTKRender.gd` | координатор рендера: маска ESP-слоя камеры, CompositorEffect палитры, ESP overlay SubViewport |
 | `VTKPaletteEffect.gd` | `CompositorEffect` POST_TRANSPARENT: полноэкранная палитра 3D-кадра |
 | `VTKPalettes.gd` | четыре палитры и их стопы |
-| `VTKDaylight.gd` | модель дневного гейна (`quad_gain`, `QUAD_FLOOR`) |
+| `VTKDaylight.gd` | Legacy daylight model, not used by the current simple NVG profile. |
 | `VTKOutline.gd` | контуры ESP и кольца на ESP-дубликатах |
 | `VTKESP.gd` | сбор NPC, дистанции, видимость, X-ray |
 | `VTKLabels.gd` / `VTKLabelLayer.gd` | подписи NPC |
@@ -43,7 +43,7 @@ ESP-контуры и мины рисуются как дубликаты `MeshI
 
 Кадр перед рампой переводится гаммой 1/2.2. Четыре палитры (Classic/Amber/Forest/Ice) требуют визуального ретюна стопов. Classic — эталон; Forest/Ice держат прежнюю яркость каждого стопа, но верхние стопы сдвинуты по оттенку; Amber — натуральный янтарь. `paletteStrength` удалён: палитра всегда полная.
 
-Дневной гейн — модель `VTKDaylight.quad_gain` с `QUAD_FLOOR = 0.50`. Тримминги `DAY_TRIM`/`SNOW_TRIM` и `_day_factor` остаются на прежней калибровке. Сброс дневной модели (`_reset_daylight`) — только при смене карты: снятие/одевание NVG и переключение daylight в MCM не ресидят его.
+NVG uses a simple fixed profile: `_refresh_input_gain()` sets input gain from `set_world` (clamped), with no day/night compensation, snow/day trims, or exposure normalization. `_reset_daylight()`/`refresh_daylight_now()` remain as minimal scene/reset hooks and keep gain stable.
 
 PIP-камеры прицелов — отдельный контракт: эффект и маска ESP-слоя должны ставиться и на PIP-камеры, иначе мир/ESP в прицеле теряют контракт. Требует in-game проверки.
 
@@ -75,8 +75,8 @@ ESP внутри PIP-линзы остаётся точных цветов — �
 
 ## Настройки и отладочные клавиши
 
-- F6 — палитра, F8 — панель ESP, F9 — `Daylight comp`, F10 — подсветка NPC под прицелом при включённом debug log.
-- В F9-панели источник света только Hybrid.
+- F6 - palette cycle, F8 - ESP panel, F9 - simple NVG status panel, F10 - NPC state debug cycle when debug log is on.
+- F9 panel is read-only status (no daylight tuning).
 - `NPC labels` выключены по умолчанию (`VTKSettings.npc_labels`, `VTKESP.p_npc_labels`, MCM-дефолт); рисуются только при включённом debug log.
 - F10 ищет бота по телу/голове в экранных координатах и липко держит назначенное состояние до следующего F10.
 - `ThermalVTK._apply_defaults()` — это `_mcm_apply(ConfigFile.new())`: установка без MCM впервые получает дефолты всех модулей.
