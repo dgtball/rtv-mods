@@ -4,11 +4,14 @@ const ESP_LAYER_BIT: int = 20
 const ESP_LAYER_MASK: int = 1 << (ESP_LAYER_BIT - 1)
 const _MASK_META := &"vtk_prev_cull_mask"
 
+const DepthCapture = preload("res://mods/ThermalVTK/VTKDepthCapture.gd")
+
 static var _overlay_vp: SubViewport = null
 static var _overlay_cam: Camera3D = null
 static var _overlay_host: Node = null
 static var _mask_fx = null
 static var _main_cam: Camera3D = null
+static var _depth_capture = null
 
 static func _valid_camera(cam) -> Camera3D:
 	if cam == null:
@@ -79,6 +82,10 @@ static func _mask_texture_rid() -> RID:
 	return RenderingServer.texture_get_rd_texture(tex.get_rid())
 
 static func _mask_depth_rid() -> RID:
+	if _depth_capture != null and is_instance_valid(_depth_capture) and _depth_capture.has_method("get_depth_rid"):
+		var rid = _depth_capture.call("get_depth_rid")
+		if rid is RID and rid.is_valid():
+			return rid
 	if _overlay_vp == null or not is_instance_valid(_overlay_vp):
 		return RID()
 	var vp = _overlay_vp
@@ -86,8 +93,6 @@ static func _mask_depth_rid() -> RID:
 		var t = vp.call("get_depth_texture")
 		if t != null and t is Texture2D:
 			return RenderingServer.texture_get_rd_texture((t as Texture2D).get_rid())
-	if RenderingServer.has_method("viewport_get_depth_texture"):
-		return RenderingServer.call("viewport_get_depth_texture", vp.get_viewport_rid())
 	return RID()
 
 static func _apply_mask_to_fx(fx) -> void:
@@ -127,6 +132,10 @@ static func ensure_esp_overlay(host: Node, main_cam: Camera3D, fx = null) -> voi
 		_overlay_cam.cull_mask = ESP_LAYER_MASK
 		_overlay_cam.current = true
 		_overlay_vp.add_child(_overlay_cam)
+	if _depth_capture == null or not is_instance_valid(_depth_capture):
+		_depth_capture = DepthCapture.new()
+	if _overlay_cam != null and is_instance_valid(_overlay_cam):
+		attach_palette_effect(_overlay_cam, _depth_capture)
 	sync_esp_overlay(main_cam, _mask_fx)
 
 static func sync_esp_overlay(main_cam: Camera3D, fx = null) -> void:
@@ -170,10 +179,13 @@ static func disable_esp_overlay() -> void:
 
 static func free_esp_overlay() -> void:
 	_clear_mask_on_fx(_mask_fx)
+	if _overlay_cam != null and is_instance_valid(_overlay_cam) and _depth_capture != null and is_instance_valid(_depth_capture):
+		detach_palette_effect(_overlay_cam, _depth_capture)
 	if _overlay_vp != null and is_instance_valid(_overlay_vp):
 		_overlay_vp.queue_free()
 	_overlay_vp = null
 	_overlay_cam = null
 	_overlay_host = null
 	_mask_fx = null
+	_depth_capture = null
 	_main_cam = null
