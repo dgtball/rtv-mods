@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Outline = preload("res://mods/ThermalVTK/VTKOutline.gd")
+const Render = preload("res://mods/ThermalVTK/VTKRender.gd")
 const Sh = preload("res://mods/ThermalVTK/VTKShaders.gd")
 const S = preload("res://mods/ThermalVTK/VTKStates.gd")
 
@@ -22,6 +23,9 @@ func _dup_mat(root_node: Node, src_mesh: MeshInstance3D):
 	return d.material_override if d != null else null
 
 func _dup_for(root_node: Node, src_mesh: MeshInstance3D) -> MeshInstance3D:
+	return _dup_for_layer(root_node, src_mesh, Render.ESP_LAYER_MASK)
+
+func _dup_for_layer(root_node: Node, src_mesh: MeshInstance3D, layer: int) -> MeshInstance3D:
 	if root_node == null or not is_instance_valid(root_node):
 		return null
 	for c in root_node.get_children():
@@ -29,21 +33,35 @@ func _dup_for(root_node: Node, src_mesh: MeshInstance3D) -> MeshInstance3D:
 			continue
 		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META):
 			var dm := c as MeshInstance3D
-			if dm.mesh == src_mesh.mesh:
+			if dm.mesh == src_mesh.mesh and dm.layers == layer:
 				return dm
-		var deep := _dup_for(c, src_mesh)
+		var deep := _dup_for_layer(c, src_mesh, layer)
 		if deep != null:
 			return deep
 	return null
 
 func _dup_count(root_node: Node) -> int:
+	return _dup_count_layer(root_node, Render.ESP_LAYER_MASK)
+
+func _dup_count_layer(root_node: Node, layer: int) -> int:
+	if root_node == null or not is_instance_valid(root_node):
+		return 0
+	var n := 0
+	for c in root_node.get_children():
+		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META):
+			if (c as MeshInstance3D).layers == layer:
+				n += 1
+		n += _dup_count_layer(c, layer)
+	return n
+
+func _dup_total_count(root_node: Node) -> int:
 	if root_node == null or not is_instance_valid(root_node):
 		return 0
 	var n := 0
 	for c in root_node.get_children():
 		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META):
 			n += 1
-		n += _dup_count(c)
+		n += _dup_total_count(c)
 	return n
 func _run() -> void:
 	t_collect_default_layer()
@@ -516,20 +534,20 @@ func t_esp_duplicate_contract() -> void:
 	var o = Outline.new()
 	o.apply(900, root, {"xray": false, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 0.6, "grow": 0.01, "band": 0.0, "cool": 0.0})
 	ck(mesh.material_overlay == null, "source mesh overlay stays untouched")
-	var dup_count := 0
-	for c in root.get_children():
-		if c == mesh:
-			continue
-		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META):
-			dup_count += 1
-			ck((c as MeshInstance3D).layers == (1 << 19), "ESP duplicate uses ESP layer")
-			ck((c as MeshInstance3D).mesh == mesh.mesh, "ESP duplicate shares source mesh")
-			ck((c as MeshInstance3D).material_override != null, "ESP duplicate carries material override")
-	ck(dup_count == 1, "one ESP duplicate created for one source mesh")
+	var color_dup := _dup_for_layer(root, mesh, Render.ESP_LAYER_MASK)
+	var depth_dup := _dup_for_layer(root, mesh, Render.ESP_DEPTH_LAYER_MASK)
+	ck(color_dup != null, "color ESP duplicate created")
+	ck(depth_dup != null, "depth ESP duplicate created")
+	if color_dup != null:
+		ck(color_dup.layers == Render.ESP_LAYER_MASK, "color ESP duplicate uses ESP layer")
+		ck(color_dup.mesh == mesh.mesh, "ESP duplicate shares source mesh")
+		ck(color_dup.material_override != null, "ESP duplicate carries material override")
+	if depth_dup != null:
+		ck(depth_dup.layers == Render.ESP_DEPTH_LAYER_MASK, "depth ESP duplicate uses depth layer")
+		ck(depth_dup.mesh == mesh.mesh, "depth ESP duplicate shares source mesh")
+		ck(depth_dup.material_override != null, "depth ESP duplicate carries material override")
+	ck(_dup_count_layer(root, Render.ESP_LAYER_MASK) == 1, "one color ESP duplicate created for one source mesh")
+	ck(_dup_count_layer(root, Render.ESP_DEPTH_LAYER_MASK) == 1, "one depth ESP duplicate created for one source mesh")
 	o.clear(900)
-	var after := 0
-	for c in root.get_children():
-		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META):
-			after += 1
-	ck(after == 0, "clear removes ESP duplicates")
+	ck(_dup_total_count(root) == 0, "clear removes ESP duplicates")
 	root.free()

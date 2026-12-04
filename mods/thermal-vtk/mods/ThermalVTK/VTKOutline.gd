@@ -11,9 +11,17 @@ const Dbg = preload("res://mods/ThermalVTK/VTKDebug.gd")
 const Render = preload("res://mods/ThermalVTK/VTKRender.gd")
 
 const NO_CONTOUR_META := "vtk_no_contour"
+const DEPTH_SHADER = preload("res://mods/ThermalVTK/VTKEspDepth.gdshader")
 
 var _items: Dictionary = {}
 var _clear_pool: Array = []
+var _depth_mat: ShaderMaterial = null
+
+func _depth_material() -> ShaderMaterial:
+	if _depth_mat == null:
+		_depth_mat = ShaderMaterial.new()
+		_depth_mat.shader = DEPTH_SHADER
+	return _depth_mat
 
 func has(id: int) -> bool:
 	return _items.has(id)
@@ -160,8 +168,8 @@ func _set_material(entry: Dictionary, mat: Material) -> void:
 	entry["p_rim"] = null
 	_sync_dups(entry)
 
-func _dup_for_source(entry: Dictionary, src: GeometryInstance3D):
-	var dups: Dictionary = entry.get("dups", {})
+func _dup_for_source(entry: Dictionary, src: GeometryInstance3D, dups_key: String, name_prefix: String, layer_mask: int):
+	var dups: Dictionary = entry.get(dups_key, {})
 	var key := src.get_instance_id()
 	var dup = dups.get(key, null)
 	if dup != null and is_instance_valid(dup):
@@ -170,14 +178,14 @@ func _dup_for_source(entry: Dictionary, src: GeometryInstance3D):
 		return null
 	var sm := src as MeshInstance3D
 	var dm := MeshInstance3D.new()
-	dm.name = "VTKESP_" + str(key)
+	dm.name = name_prefix + str(key)
 	dm.set_meta(NO_CONTOUR_META, true)
 	dm.mesh = sm.mesh
 	dm.skin = sm.skin
 	dm.skeleton = sm.skeleton
 	dm.transform = sm.transform
 	dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	dm.layers = Render.ESP_LAYER_MASK
+	dm.layers = layer_mask
 	dm.visible = sm.visible
 	var parent := sm.get_parent()
 	if parent != null and is_instance_valid(parent):
@@ -185,14 +193,16 @@ func _dup_for_source(entry: Dictionary, src: GeometryInstance3D):
 	else:
 		return null
 	dups[key] = dm
-	entry["dups"] = dups
+	entry[dups_key] = dups
 	return dm
 
 func _sync_dups(entry: Dictionary) -> void:
 	var meshes: Array = _valid_meshes(entry.get("meshes", []))
 	var dups: Dictionary = entry.get("dups", {})
+	var depth_dups: Dictionary = entry.get("depth_dups", {})
 	var keep: Dictionary = {}
 	var mat: Material = entry.get("mat")
+	var dmat: Material = _depth_material()
 	for m in meshes:
 		var gi := m as GeometryInstance3D
 		if gi == null or not is_instance_valid(gi):
@@ -200,18 +210,29 @@ func _sync_dups(entry: Dictionary) -> void:
 		# Source overlay must stay untouched in separated mode.
 		if gi.material_overlay != null and gi.material_overlay == mat:
 			gi.material_overlay = null
-		var dup = _dup_for_source(entry, gi)
-		if dup == null or not is_instance_valid(dup):
-			continue
-		var dm := dup as MeshInstance3D
-		dm.mesh = (gi as MeshInstance3D).mesh
-		dm.skin = (gi as MeshInstance3D).skin
-		dm.skeleton = (gi as MeshInstance3D).skeleton
-		dm.transform = (gi as MeshInstance3D).transform
-		dm.visible = (gi as MeshInstance3D).visible
-		dm.layers = Render.ESP_LAYER_MASK
-		dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		dm.material_override = mat
+		var src_mesh := gi as MeshInstance3D
+		var dup = _dup_for_source(entry, gi, "dups", "VTKESP_", Render.ESP_LAYER_MASK)
+		if dup != null and is_instance_valid(dup):
+			var dm := dup as MeshInstance3D
+			dm.mesh = src_mesh.mesh
+			dm.skin = src_mesh.skin
+			dm.skeleton = src_mesh.skeleton
+			dm.transform = src_mesh.transform
+			dm.visible = src_mesh.visible
+			dm.layers = Render.ESP_LAYER_MASK
+			dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			dm.material_override = mat
+		var ddup = _dup_for_source(entry, gi, "depth_dups", "VTKESPD_", Render.ESP_DEPTH_LAYER_MASK)
+		if ddup != null and is_instance_valid(ddup):
+			var ddm := ddup as MeshInstance3D
+			ddm.mesh = src_mesh.mesh
+			ddm.skin = src_mesh.skin
+			ddm.skeleton = src_mesh.skeleton
+			ddm.transform = src_mesh.transform
+			ddm.visible = src_mesh.visible
+			ddm.layers = Render.ESP_DEPTH_LAYER_MASK
+			ddm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ddm.material_override = dmat
 		keep[gi.get_instance_id()] = true
 	# remove stale duplicates
 	for key in dups.keys():
@@ -225,7 +246,19 @@ func _sync_dups(entry: Dictionary) -> void:
 				dn.get_parent().remove_child(dn)
 			dn.free()
 		dups.erase(key)
+	for key in depth_dups.keys():
+		if keep.has(key):
+			continue
+		var d2 = depth_dups[key]
+		if d2 != null and is_instance_valid(d2):
+			var dn2 := d2 as Node
+			dn2.material_override = null
+			if dn2.get_parent() != null:
+				dn2.get_parent().remove_child(dn2)
+			dn2.free()
+		depth_dups.erase(key)
 	entry["dups"] = dups
+	entry["depth_dups"] = depth_dups
 
 func apply(id: int, node: Node, opts: Dictionary) -> void:
 	var meshes: Array = []
@@ -238,6 +271,7 @@ func apply(id: int, node: Node, opts: Dictionary) -> void:
 		"node": node,
 		"meshes": meshes,
 		"dups": prev.get("dups", {}),
+		"depth_dups": prev.get("depth_dups", {}),
 		"mat": mat,
 		"ring": _ring_of(mat),
 		"mat_gen": int(prev.get("mat_gen", 0)) + 1,
@@ -373,14 +407,15 @@ func clear(id: int) -> void:
 	var entry: Dictionary = _items.get(id)
 	if entry == null:
 		return
-	var dups: Dictionary = entry.get("dups", {})
-	for key in dups.keys():
-		var d = dups[key]
-		if d != null and is_instance_valid(d):
-			var dn := d as Node
-			if dn.get_parent() != null:
-				dn.get_parent().remove_child(dn)
-			dn.free()
+	for k in ["dups", "depth_dups"]:
+		var dups: Dictionary = entry.get(k, {})
+		for key in dups.keys():
+			var d = dups[key]
+			if d != null and is_instance_valid(d):
+				var dn := d as Node
+				if dn.get_parent() != null:
+					dn.get_parent().remove_child(dn)
+				dn.free()
 	_items.erase(id)
 
 func clear_all() -> void:

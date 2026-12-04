@@ -4,6 +4,7 @@ const ESP = preload("res://mods/ThermalVTK/VTKESP.gd")
 const Settings = preload("res://mods/ThermalVTK/VTKSettings.gd")
 const S = preload("res://mods/ThermalVTK/VTKStates.gd")
 const Outline = preload("res://mods/ThermalVTK/VTKOutline.gd")
+const Render = preload("res://mods/ThermalVTK/VTKRender.gd")
 const Sh = preload("res://mods/ThermalVTK/VTKShaders.gd")
 const Tracker = preload("res://mods/ThermalVTK/VTKTracker.gd")
 const OPTIC = preload("res://mods/ThermalVTK/VTKOPTIC.gd")
@@ -292,7 +293,8 @@ func t_label_suffix_independent() -> void:
 	var rdup_ok := false
 	for c in rbot.get_children():
 		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META) and (c as MeshInstance3D).mesh == rmesh.mesh:
-			rdup_ok = (c as MeshInstance3D).material_override == rmat
+			if (c as MeshInstance3D).layers == Render.ESP_LAYER_MASK:
+				rdup_ok = (c as MeshInstance3D).material_override == rmat
 	ck(rdup_ok, "reveal past Distance paints the bot mesh via ESP duplicate")
 	# Expire the window: Time stays real (no fake clock), so tag the same way a
 	# timeout ages it — expires behind now. pick_trig erases it and the frame
@@ -638,7 +640,8 @@ func t_xray_layer_without_contour() -> void:
 	var dup_ok := false
 	for c in bot.get_children():
 		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META) and (c as MeshInstance3D).mesh == mesh.mesh:
-			dup_ok = (c as MeshInstance3D).material_override == mat
+			if (c as MeshInstance3D).layers == Render.ESP_LAYER_MASK:
+				dup_ok = (c as MeshInstance3D).material_override == mat
 	ck(dup_ok, "the revealed mesh carries it via ESP duplicate")
 	Tracker.tag_trig(esp._entries[id], "fire", 100.0, now - 1.0, 60.0)
 	esp._draw(Vector3.ZERO)

@@ -58,19 +58,28 @@ void main() {
 		return;
 	}
 
-	vec4 original = color;
 	float v = dot(color.rgb, vec3(0.299, 0.587, 0.114));
 	v = clamp(shoulder(v * params.input_gain, params.input_knee), 0.0, 1.0);
 	v = pow(v, 1.0 / 2.2);
 	vec3 pal = ramp(v) * params.palette_out;
 	vec4 out_color = vec4(pal, color.a);
 
-	// Variant 2: restore original where ESP mask exists (no depth/color match).
+	// Variant 1b: ESP color from mask viewport, depth-as-color from depth viewport.
 	if (params.has_mask > 0.5) {
 		vec2 tex_uv = (vec2(uv) + 0.5) / vec2(size);
 		vec4 m = texture(mask_tex, tex_uv);
 		if (m.a > 0.01) {
-			out_color = original;
+			bool visible = true;
+			if (params.has_depth > 0.5) {
+				float ed = texture(mask_depth, tex_uv).r;
+				float sd = texture(scene_depth, tex_uv).r;
+				// Godot 4 Forward+ uses reverse-Z: closer = larger depth.
+				visible = ed >= sd - 0.0008;
+			}
+			if (visible) {
+				float a = clamp(m.a, 0.0, 1.0);
+				out_color = vec4(mix(out_color.rgb, m.rgb, a), color.a);
+			}
 		}
 	}
 
