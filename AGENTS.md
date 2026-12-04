@@ -27,6 +27,7 @@
 | `stop-spitting` | `StopSpitting` | `StopSpitting.vmz` | [AGENTS.md](mods/stop-spitting/AGENTS.md) |
 | `battery-extractor` | `BatteryExtractor` | `BatteryExtractor.vmz` | [AGENTS.md](mods/battery-extractor/AGENTS.md) |
 | `more-cat-food` | `MoreCatFood` | `MoreCatFood.vmz` | [AGENTS.md](mods/MoreCatFood/AGENTS.md) |
+| `any-weapon-slots` | `AnyWeaponSlots` | `AnyWeaponSlots.vmz` | [AGENTS.md](mods/any-weapon-slots/AGENTS.md) |
 
 Внутри папки мода лежит только:
 
