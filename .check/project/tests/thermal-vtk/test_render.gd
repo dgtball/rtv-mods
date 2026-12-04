@@ -40,12 +40,13 @@ func t_apply_mask_excludes_esp() -> void:
 	var cam := Camera3D.new()
 	cam.cull_mask = 0xFFFFF
 	Render.apply_main_camera_mask(cam)
-	ck((cam.cull_mask & int(Render.ESP_LAYER_MASK)) == 0, "main camera mask excludes ESP layer by default")
+	ck((cam.cull_mask & int(Render.ESP_LAYER_MASK)) == 0, "main camera mask excludes ESP layer for variant 1 compositor")
 	Render.set_esp_overlay_visible(true)
-	ck((cam.cull_mask & int(Render.ESP_LAYER_MASK)) == int(Render.ESP_LAYER_MASK), "ESP visible includes ESP layer for depth-tested main-scene render")
+	ck((cam.cull_mask & int(Render.ESP_LAYER_MASK)) == 0, "ESP visible keeps ESP layer excluded from main camera in variant 1")
 	Render.set_esp_overlay_visible(false)
-	ck((cam.cull_mask & int(Render.ESP_LAYER_MASK)) == 0, "ESP hidden excludes ESP layer")
+	ck((cam.cull_mask & int(Render.ESP_LAYER_MASK)) == 0, "ESP hidden keeps ESP layer excluded from main camera")
 	Render.restore_main_camera_mask(cam)
+	ck(cam.cull_mask == 0xFFFFF, "restore returns prior cull mask")
 	cam.free()
 
 func t_restore_mask_restores_prior() -> void:

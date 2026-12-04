@@ -7,6 +7,8 @@ const TEMPLATE_SHADER := """#version 450
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(rgba16f, set = 0, binding = 0) uniform image2D color_image;
 layout(set = 0, binding = 1) uniform sampler2D mask_tex;
+layout(set = 0, binding = 2) uniform sampler2D mask_depth;
+layout(set = 0, binding = 3) uniform sampler2D scene_depth;
 
 layout(push_constant, std430) uniform Params {
 	vec2 raster_size;
@@ -20,7 +22,7 @@ layout(push_constant, std430) uniform Params {
 	float palette_out;
 	float enabled;
 	float has_mask;
-	float pad0;
+	float has_depth;
 } params;
 
 float shoulder(float x, float knee) {
@@ -55,25 +57,39 @@ void main() {
 	if (params.enabled < 0.5) {
 		return;
 	}
-	if (params.has_mask > 0.5) {
-		vec2 tex_uv = (vec2(uv) + 0.5) / vec2(size);
-		vec4 m = texture(mask_tex, tex_uv);
-		if (m.a > 0.01) {
-			vec3 diff = abs(color.rgb - m.rgb);
-			float color_match = max(diff.r, max(diff.g, diff.b));
-			vec3 mnorm = normalize(m.rgb + vec3(0.0001));
-			vec3 cnorm = normalize(color.rgb + vec3(0.0001));
-			float dir_match = dot(mnorm, cnorm);
-			if (color_match < 0.55 || dir_match > 0.93) {
-				return;
-			}
-		}
-	}
+
 	float v = dot(color.rgb, vec3(0.299, 0.587, 0.114));
 	v = clamp(shoulder(v * params.input_gain, params.input_knee), 0.0, 1.0);
 	v = pow(v, 1.0 / 2.2);
 	vec3 pal = ramp(v) * params.palette_out;
-	imageStore(color_image, uv, vec4(pal, color.a));
+	vec4 out_color = vec4(pal, color.a);
+
+	if (params.has_mask > 0.5) {
+		vec2 tex_uv = (vec2(uv) + 0.5) / vec2(size);
+		vec4 m = texture(mask_tex, tex_uv);
+		if (m.a > 0.01) {
+			bool visible = false;
+			if (params.has_depth > 0.5) {
+				float ed = texture(mask_depth, tex_uv).r;
+				float sd = texture(scene_depth, tex_uv).r;
+				// Godot 4 Forward+ uses reverse-Z: closer = larger depth.
+				visible = ed >= sd - 0.0005;
+			} else {
+				vec3 diff = abs(color.rgb - m.rgb);
+				float color_match = max(diff.r, max(diff.g, diff.b));
+				vec3 mnorm = normalize(m.rgb + vec3(0.0001));
+				vec3 cnorm = normalize(color.rgb + vec3(0.0001));
+				float dir_match = dot(mnorm, cnorm);
+				visible = (color_match < 0.55 || dir_match > 0.93);
+			}
+			if (visible) {
+				float a = clamp(m.a, 0.0, 1.0);
+				out_color = vec4(mix(out_color.rgb, m.rgb, a), color.a);
+			}
+		}
+	}
+
+	imageStore(color_image, uv, out_color);
 }
 """
 
@@ -89,6 +105,7 @@ var _input_gain := 1.7
 var _input_knee := 1.0
 var _palette_out := 0.7
 var _mask_texture_rid: RID = RID()
+var _mask_depth_rid: RID = RID()
 var _stops: Array[Color] = [
 	Color(0.00, 0.00, 0.03),
 	Color(0.24, 0.10, 0.38),
@@ -140,14 +157,22 @@ func set_palette(stops: Array, out: float, gain: float, knee: float, enabled: bo
 	_enabled = enabled
 	_mutex.unlock()
 
+func set_mask_textures(color_rid: RID, depth_rid: RID) -> void:
+	_mutex.lock()
+	_mask_texture_rid = color_rid
+	_mask_depth_rid = depth_rid
+	_mutex.unlock()
+
 func set_mask_texture(texture_rid: RID) -> void:
 	_mutex.lock()
 	_mask_texture_rid = texture_rid
+	_mask_depth_rid = RID()
 	_mutex.unlock()
 
 func clear_mask_texture() -> void:
 	_mutex.lock()
 	_mask_texture_rid = RID()
+	_mask_depth_rid = RID()
 	_mutex.unlock()
 
 func _ensure_shader() -> bool:
@@ -199,6 +224,7 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	var pout := _palette_out
 	var enabled := _enabled
 	var mask_rid := _mask_texture_rid
+	var mask_depth_rid := _mask_depth_rid
 	_mutex.unlock()
 	var has_mask := mask_rid.is_valid() and _sampler.is_valid()
 	var x_groups := (size.x - 1) / 8 + 1
@@ -214,38 +240,47 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	pc.push_back(pout)
 	pc.push_back(1.0 if enabled else 0.0)
 	pc.push_back(1.0 if has_mask else 0.0)
-	pc.push_back(0.0)
+	pc.push_back(0.0) # has_depth set per-view
 	var view_count := rb.get_view_count()
 	for view in view_count:
 		var input_image := rb.get_color_layer(view)
 		if not input_image.is_valid():
 			continue
+		var scene_depth := rb.get_depth_layer(view)
+		var has_depth := has_mask and mask_depth_rid.is_valid() and scene_depth.is_valid()
+		var pc_view := pc.duplicate()
+		pc_view.set(pc_view.size() - 1, 1.0 if has_depth else 0.0)
 		var uniform := RDUniform.new()
 		uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 		uniform.binding = 0
 		uniform.add_id(input_image)
 		var uniforms := [uniform]
-		if has_mask:
-			var mask_uniform := RDUniform.new()
-			mask_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
-			mask_uniform.binding = 1
-			mask_uniform.add_id(_sampler)
-			mask_uniform.add_id(mask_rid)
-			uniforms.append(mask_uniform)
-		else:
-			var tex_rid := _dummy_tex if _dummy_tex.is_valid() else RID()
-			if not tex_rid.is_valid():
-				continue
-			var dummy_uniform := RDUniform.new()
-			dummy_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
-			dummy_uniform.binding = 1
-			dummy_uniform.add_id(_sampler)
-			dummy_uniform.add_id(tex_rid)
-			uniforms.append(dummy_uniform)
+
+		var mask_uniform := RDUniform.new()
+		mask_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+		mask_uniform.binding = 1
+		mask_uniform.add_id(_sampler)
+		mask_uniform.add_id(mask_rid if has_mask else _dummy_tex)
+		uniforms.append(mask_uniform)
+
+		var mask_depth_uniform := RDUniform.new()
+		mask_depth_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+		mask_depth_uniform.binding = 2
+		mask_depth_uniform.add_id(_sampler)
+		mask_depth_uniform.add_id(mask_depth_rid if has_depth else _dummy_tex)
+		uniforms.append(mask_depth_uniform)
+
+		var scene_depth_uniform := RDUniform.new()
+		scene_depth_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+		scene_depth_uniform.binding = 3
+		scene_depth_uniform.add_id(_sampler)
+		scene_depth_uniform.add_id(scene_depth if has_depth else _dummy_tex)
+		uniforms.append(scene_depth_uniform)
+
 		var uniform_set := UniformSetCacheRD.get_cache(_shader, 0, uniforms)
 		var compute_list := _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(compute_list, _pipeline)
 		_rd.compute_list_bind_uniform_set(compute_list, uniform_set, 0)
-		_rd.compute_list_set_push_constant(compute_list, pc.to_byte_array(), pc.size() * 4)
+		_rd.compute_list_set_push_constant(compute_list, pc_view.to_byte_array(), pc_view.size() * 4)
 		_rd.compute_list_dispatch(compute_list, x_groups, y_groups, 1)
 		_rd.compute_list_end()

@@ -4,7 +4,6 @@ const ESP_LAYER_BIT: int = 20
 const ESP_LAYER_MASK: int = 1 << (ESP_LAYER_BIT - 1)
 const _MASK_META := &"vtk_prev_cull_mask"
 
-static var _overlay_layer: CanvasLayer = null
 static var _overlay_vp: SubViewport = null
 static var _overlay_cam: Camera3D = null
 static var _overlay_host: Node = null
@@ -28,8 +27,7 @@ static func apply_main_camera_mask(cam) -> void:
 	if c == null:
 		return
 	_main_cam = c
-	# Default: exclude ESP from main camera until ESP is explicitly shown.
-	# When shown, set_esp_overlay_visible(true) includes ESP layer for depth-tested rendering.
+	# Variant 1: ESP is rendered only in the mask viewport and composited by depth.
 	if not c.has_meta(_MASK_META):
 		c.set_meta(_MASK_META, int(c.cull_mask))
 	c.cull_mask = int(c.get_meta(_MASK_META)) & ~ESP_LAYER_MASK
@@ -80,12 +78,25 @@ static func _mask_texture_rid() -> RID:
 		return RID()
 	return RenderingServer.texture_get_rd_texture(tex.get_rid())
 
+static func _mask_depth_rid() -> RID:
+	if _overlay_vp == null or not is_instance_valid(_overlay_vp):
+		return RID()
+	var vp = _overlay_vp
+	if vp.has_method("get_depth_texture"):
+		var t = vp.call("get_depth_texture")
+		if t != null and t is Texture2D:
+			return RenderingServer.texture_get_rd_texture((t as Texture2D).get_rid())
+	if RenderingServer.has_method("viewport_get_depth_texture"):
+		return RenderingServer.call("viewport_get_depth_texture", vp.get_viewport_rid())
+	return RID()
+
 static func _apply_mask_to_fx(fx) -> void:
 	if fx == null or not is_instance_valid(fx):
 		return
-	if not fx.has_method("set_mask_texture"):
-		return
-	fx.call("set_mask_texture", _mask_texture_rid())
+	if fx.has_method("set_mask_textures"):
+		fx.call("set_mask_textures", _mask_texture_rid(), _mask_depth_rid())
+	elif fx.has_method("set_mask_texture"):
+		fx.call("set_mask_texture", _mask_texture_rid())
 
 static func _clear_mask_on_fx(fx) -> void:
 	if fx == null or not is_instance_valid(fx):
@@ -147,12 +158,6 @@ static func sync_esp_overlay(main_cam: Camera3D, fx = null) -> void:
 	_apply_mask_to_fx(_mask_fx)
 
 static func set_esp_overlay_visible(on: bool) -> void:
-	var c := _valid_camera(_main_cam)
-	if c != null:
-		if not c.has_meta(_MASK_META):
-			c.set_meta(_MASK_META, int(c.cull_mask))
-		var base_mask := int(c.get_meta(_MASK_META))
-		c.cull_mask = base_mask if on else (base_mask & ~ESP_LAYER_MASK)
 	if _overlay_vp != null and is_instance_valid(_overlay_vp):
 		_overlay_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if on:
@@ -167,7 +172,6 @@ static func free_esp_overlay() -> void:
 	_clear_mask_on_fx(_mask_fx)
 	if _overlay_vp != null and is_instance_valid(_overlay_vp):
 		_overlay_vp.queue_free()
-	_overlay_layer = null
 	_overlay_vp = null
 	_overlay_cam = null
 	_overlay_host = null
