@@ -7,7 +7,8 @@
         @{ Slug = "knife-or-pistol";  Folder = "KnifeOrPistol"; Artifact = "KnifeOrPistol.vmz";   VersionFile = $false },
         @{ Slug = "stop-spitting";    Folder = "StopSpitting";  Artifact = "StopSpitting.vmz";    VersionFile = $false },
         @{ Slug = "battery-extractor"; Folder = "BatteryExtractor"; Artifact = "BatteryExtractor.vmz"; VersionFile = $false },
-        @{ Slug = "more-cat-food";    Folder = "MoreCatFood";   Artifact = "MoreCatFood.vmz";     VersionFile = $false; Dir = "MoreCatFood" }
+        @{ Slug = "more-cat-food";    Folder = "MoreCatFood";   Artifact = "MoreCatFood.vmz";     VersionFile = $false; Dir = "MoreCatFood" },
+        @{ Slug = "any-weapon-slots"; Folder = "AnyWeaponSlots"; Artifact = "AnyWeaponSlots.vmz"; VersionFile = $false }
     )
     PackExtensions       = @(".gd", ".tres", ".tscn", ".gdshader", ".webp", ".png", ".ogg")
     PackIgnoreExtensions = @(".uid", ".import", ".bak", ".tmp", ".md", ".vmz")

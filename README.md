@@ -1,6 +1,6 @@
 # Road to Vostok mods
 
-Eight independent mods for **Road to Vostok**, each in its own folder under `mods/`. They ship as
+Nine independent mods for **Road to Vostok**, each in its own folder under `mods/`. They ship as
 separate `.vmz` archives and can be installed on their own — there is no shared runtime code.
 
 | Mod | What it does | Version | README |
@@ -13,6 +13,7 @@ separate `.vmz` archives and can be installed on their own — there is no share
 | **Stop Spitting** (`stop-spitting`) | Removes the two spitting sounds from the nomads' idle voice set | 1.0.0 | [mods/stop-spitting/README.md](mods/stop-spitting/README.md) |
 | **Battery Extractor** (`battery-extractor`) | Takes the battery back out of flashlights, NVG and the cassette player with its remaining charge | 1.0.2 | [mods/battery-extractor/README.md](mods/battery-extractor/README.md) |
 | **More Cat Food** (`more-cat-food`) | Extra cat food at the feeder and a 60-second OIIA cat dance | 1.0.9 | [mods/MoreCatFood/README.md](mods/MoreCatFood/README.md) |
+| **Any Weapon Slots** (`any-weapon-slots`) | Pistols and small SMGs in the knife slot, 5x2–6x2 guns in the secondary slot, the biggest guns primary-only | 1.0.0 | [mods/any-weapon-slots/README.md](mods/any-weapon-slots/README.md) |
 
 ## Layout
 
@@ -36,7 +37,7 @@ mods.psd1          shared mod manifest (build + check)
 Requires PowerShell 5.1 (Windows) and Python 3 for the checks.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File pack.ps1 -All          # all eight archives
+powershell -ExecutionPolicy Bypass -File pack.ps1 -All          # all nine archives
 powershell -ExecutionPolicy Bypass -File pack.ps1 -Mod thermal-vtk
 ```
 
@@ -53,6 +54,7 @@ Archives land in `dist/` and use the names below, so they drop straight into the
 | Stop Spitting | `dist/StopSpitting.vmz` |
 | Battery Extractor | `dist/BatteryExtractor.vmz` |
 | More Cat Food | `dist/MoreCatFood.vmz` |
+| Any Weapon Slots | `dist/AnyWeaponSlots.vmz` |
 
 The build writes `version.txt` next to each mod's scripts for mods that ship it (Vostok Toolkit,
 ThermalVTK and Gimme the Loot) and keeps the `**Version:**` line of that mod's README in sync.
