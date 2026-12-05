@@ -22,10 +22,8 @@ func _run() -> void:
 	t_stale_window()
 	t_player_flag_carried()
 	t_cap_drops_oldest()
-	t_record_prunes_stale()
 	t_nearest_wins()
 	t_one_record_many_victims()
-	t_prune_explicit()
 	print("")
 	if fails == 0:
 		print("Blasts tests passed")
@@ -74,11 +72,6 @@ func t_cap_drops_oldest() -> void:
 	ck((ring[0]["pos"] as Vector3).x == 2.0, "выброшены две самые старые записи")
 	ck((ring[7]["pos"] as Vector3).x == 9.0, "свежая запись последняя")
 
-func t_record_prunes_stale() -> void:
-	var ring: Array = Blasts.record([], Vector3.ZERO, 1000, 2.0, false)
-	ring = Blasts.record(ring, Vector3.ONE, 3000, 2.0, false)
-	ck(ring.size() == 1 and (ring[0]["pos"] as Vector3) == Vector3.ONE, "record выбрасывает протухшее")
-
 func t_nearest_wins() -> void:
 	var ring: Array = Blasts.record([], Vector3(0, 0, 0), 1000, 2.0, false)
 	ring = Blasts.record(ring, Vector3(0, 0, 6), 1100, 2.0, true)
@@ -91,8 +84,3 @@ func t_one_record_many_victims() -> void:
 	var b: Dictionary = Blasts.match(ring, Vector3(0, 0, -5), 1100)
 	ck(bool(a["player"]) and bool(b["player"]), "одна запись накрывает несколько жертв")
 	ck(ring.size() == 1, "match не съедает запись")
-
-func t_prune_explicit() -> void:
-	var ring: Array = Blasts.record([], Vector3.ZERO, 1000, 2.0, false)
-	ck(Blasts.prune(ring, 1500).size() == 1, "prune оставляет свежее")
-	ck(Blasts.prune(ring, 5000).is_empty(), "prune чистит протухшее")

@@ -142,9 +142,6 @@ static func required_for(item) -> int:
 			req = da
 	return req
 
-static func needed_amount(item) -> int:
-	return required_for(item)
-
 ## Сколько предметов из ячейки идёт в зачёт. У стакающихся `amount` — это
 ## количество (патроны, еда); у остальных он хранит заряд или патроны в обойме,
 ## поэтому ячейка считается одним предметом — ровно так её забирает ванильный

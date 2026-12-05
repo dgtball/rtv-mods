@@ -56,19 +56,6 @@ func set_equip(enabled: bool) -> void:
 		return
 	_hooks.set_equip_enabled(enabled)
 
-func set_hud(counter: bool, feed: bool, streak: bool) -> void:
-	_counter_enabled = counter
-	_feed_enabled = feed
-	_streak_enabled = streak
-	_apply_hud()
-
-func set_hud_layout(anchor: String, offset_x: int, offset_y: int, font_size: int) -> void:
-	_hud_anchor = anchor
-	_hud_offset_x = offset_x
-	_hud_offset_y = offset_y
-	_hud_font_size = font_size
-	_apply_hud()
-
 func set_travel_unlocked(only: bool) -> void:
 	var t := travel()
 	if t != null:

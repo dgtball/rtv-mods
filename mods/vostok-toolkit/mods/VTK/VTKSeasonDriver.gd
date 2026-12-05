@@ -35,9 +35,6 @@ var _fade_from_index := -1
 var _fade_mats: Array = []
 var _fade_airs: Array = []
 
-func _init() -> void:
-	_last_index = -1
-
 func _get_sim() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null or tree.root == null:
@@ -53,7 +50,7 @@ func set_season(index: int, is_dynamic_run: bool = true, visuals: bool = true) -
 	var sim := _get_sim()
 	if sim == null:
 		return
-	_set_prop(sim, "season", 2 if index == 3 else 1)
+	_set_prop(sim, "season", SEASONS.vanilla_season(index))
 	var first := _last_index < 0
 	if not _visuals:
 		_cancel_fade()

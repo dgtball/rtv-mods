@@ -38,10 +38,3 @@ static func match(ring: Array, victim_pos: Vector3, now: int) -> Dictionary:
 			best = {"player": bool(rec.get("player", false))}
 	return best
 
-static func prune(ring: Array, now: int) -> Array:
-	var out: Array = []
-	for rec in ring:
-		if now - int(rec.get("t", 0)) > WINDOW_MSEC:
-			continue
-		out.append(rec)
-	return out

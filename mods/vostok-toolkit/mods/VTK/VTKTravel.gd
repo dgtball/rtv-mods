@@ -60,12 +60,6 @@ func travel_to_shelter(shelter_name: String) -> void:
 	_teleport_internal(shelter_name, null)
 
 
-func try_travel(target: String) -> bool:
-	# Удобная точка входа с результатом: успех только после подтверждённой
-	# смены сцены, см. _teleport_internal.
-	return await _teleport_internal(target, null, "")
-
-
 func is_shelter_unlocked(shelter_name: String) -> bool:
 	var loader := _loader()
 	if loader != null and loader.has_method("CheckShelterState"):
