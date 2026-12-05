@@ -54,6 +54,8 @@ func _ensure_esp() -> void:
 	var ESP = preload("res://mods/ThermalVTK/VTKESP.gd")
 	_esp = ESP.new()
 	add_child(_esp)
+	if _esp != null and is_instance_valid(_esp):
+		_esp._nvg = _nvg
 
 # ---------- hotkey ----------
 

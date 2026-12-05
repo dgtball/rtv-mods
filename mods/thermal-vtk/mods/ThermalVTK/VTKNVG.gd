@@ -783,3 +783,15 @@ func set_palette_mode(mode: int) -> void:
 
 func _exit_tree() -> void:
 	_clear_mine_state()
+
+
+func attach_palette_to_camera(cam: Camera3D) -> void:
+	if cam == null or not is_instance_valid(cam):
+		return
+	if _render_fx == null:
+		return
+	Render.attach_palette_effect(cam, _render_fx)
+	Render.apply_main_camera_mask(cam)
+
+func get_render_fx():
+	return _render_fx
