@@ -302,7 +302,6 @@ func _register_hooks() -> void:
 	_hook_ids.append(_lib.hook("ai-playidle-post", _on_ai_playidle, 100))
 	_hook_ids.append(_lib.hook("ai-playfootstep-post", _on_ai_playfootstep, 100))
 	_hook_ids.append(_lib.hook("ai-playreload-post", _on_ai_playreload, 100))
-	_hook_ids.append(_lib.hook("pip-_physics_process-post", _on_pip_physics, 100))
 	var bad: Array[int] = []
 	for h in _hook_ids:
 		if h is int and h < 0:
@@ -377,16 +376,6 @@ func _on_ai_playfootstep() -> void:
 
 func _on_ai_playreload() -> void:
 	_trig_event("reload", p_reload_s, p_reload_d)
-
-func _on_pip_physics(_delta = null) -> void:
-	var cam := _caller()
-	if cam == null or not is_instance_valid(cam) or not (cam is Camera3D):
-		return
-	_pip_cam = cam as Camera3D
-	# PIP scope camera renders its own world; attach palette/mask so world is
-	# palettized and ESP dup layers don't leak. ESP mask sync stays on main cam.
-	if _nvg != null and is_instance_valid(_nvg) and _nvg.has_method("attach_palette_to_camera"):
-		_nvg.attach_palette_to_camera(_pip_cam)
 
 # Telemetry around the trigger reveal: the tag itself and the registered id
 # go to the diagnostic log, so a crash during load leaves the last statement.
