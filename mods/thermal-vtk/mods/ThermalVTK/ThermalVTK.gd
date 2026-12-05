@@ -84,12 +84,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if VTKDebug.enabled and (k.keycode == KEY_F7 or k.physical_keycode == KEY_F7):
 		VTKDebug.depth_debug = not VTKDebug.depth_debug
 		var fx = load("res://mods/ThermalVTK/VTKPaletteEffect.gd")
-		if fx != null and "debug_depth_enabled" in fx:
+		var has_static := fx != null and "debug_depth_enabled" in fx
+		if has_static:
 			fx.debug_depth_enabled = VTKDebug.depth_debug
-		if _nvg != null and is_instance_valid(_nvg):
-			var rfx = _nvg.get("_render_fx")
-			if rfx != null and is_instance_valid(rfx) and rfx.has_method("set_debug_depth"):
-				rfx.call("set_debug_depth", VTKDebug.depth_debug)
+		var has_nvg := _nvg != null and is_instance_valid(_nvg)
+		var rfx = _nvg.get("_render_fx") if has_nvg else null
+		var has_rfx := rfx != null and is_instance_valid(rfx)
+		var has_method := has_rfx and rfx.has_method("set_debug_depth")
+		if has_method:
+			rfx.call("set_debug_depth", VTKDebug.depth_debug)
+		VTKDebug.log("DBG", "F7 depth_debug=%s static=%s has_nvg=%s has_rfx=%s has_method=%s rfx=%s" % [str(VTKDebug.depth_debug), str(has_static), str(has_nvg), str(has_rfx), str(has_method), str(rfx)])
 		_notify("ESP depth debug: " + ("ON" if VTKDebug.depth_debug else "OFF"), Color(1.0, 0.8, 0.2))
 		get_viewport().set_input_as_handled()
 		return

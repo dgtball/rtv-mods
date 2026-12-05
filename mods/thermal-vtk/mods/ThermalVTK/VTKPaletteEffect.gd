@@ -176,6 +176,7 @@ func set_debug_depth(on: bool) -> void:
 	_mutex.lock()
 	_debug_depth = on
 	_mutex.unlock()
+	print("[VTKPaletteEffect] set_debug_depth=", on)
 
 func set_mask_textures(color_rid: RID, depth_rid: RID) -> void:
 	_mutex.lock()
