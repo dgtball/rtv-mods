@@ -251,6 +251,8 @@ func _apply_uniforms() -> void:
 	# Palette effect is independent of the NVG overlay material.
 	if _render_fx != null and _render_fx.has_method("set_palette"):
 		_render_fx.set_palette(Palettes.stops(set_palette), Palettes.output() * clampf(set_palette_brightness, 0.1, 2.0), _input_gain, 1.0, set_thermal and _nvg_active())
+		if _render_fx.has_method("set_debug_depth"):
+			_render_fx.call("set_debug_depth", Dbg.enabled and Dbg.depth_debug)
 	if not _installed or _nvg_mat_node == null or not is_instance_valid(_nvg_mat_node):
 		if _nvg_mat_node != null and not is_instance_valid(_nvg_mat_node):
 			_nvg_mat_node = null

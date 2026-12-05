@@ -11,6 +11,7 @@ const Paths = preload("res://mods/ThermalVTK/TVKPaths.gd")
 const MAX_BYTES := 4 * 1024 * 1024
 
 static var enabled := false
+static var depth_debug := false
 static var _file: FileAccess = null
 
 static func set_enabled(v: bool) -> void:

@@ -23,6 +23,7 @@ layout(push_constant, std430) uniform Params {
 	float enabled;
 	float has_mask;
 	float has_depth;
+	float debug_depth;
 } params;
 
 float shoulder(float x, float knee) {
@@ -54,15 +55,19 @@ void main() {
 		return;
 	}
 	vec4 color = imageLoad(color_image, uv);
-	if (params.enabled < 0.5) {
+	bool do_palette = params.enabled > 0.5;
+	if (!do_palette && params.debug_depth < 0.5) {
 		return;
 	}
 
-	float v = dot(color.rgb, vec3(0.299, 0.587, 0.114));
-	v = clamp(shoulder(v * params.input_gain, params.input_knee), 0.0, 1.0);
-	v = pow(v, 1.0 / 2.2);
-	vec3 pal = ramp(v) * params.palette_out;
-	vec4 out_color = vec4(pal, color.a);
+	vec4 out_color = color;
+	if (do_palette) {
+		float v = dot(color.rgb, vec3(0.299, 0.587, 0.114));
+		v = clamp(shoulder(v * params.input_gain, params.input_knee), 0.0, 1.0);
+		v = pow(v, 1.0 / 2.2);
+		vec3 pal = ramp(v) * params.palette_out;
+		out_color = vec4(pal, color.a);
+	}
 
 	// Variant 1b: ESP color from mask viewport, depth-as-color from depth viewport.
 	if (params.has_mask > 0.5) {
@@ -70,13 +75,26 @@ void main() {
 		vec4 m = texture(mask_tex, tex_uv);
 		if (m.a > 0.01) {
 			bool visible = true;
-			if (params.has_depth > 0.5) {
-				float ed = texture(mask_depth, tex_uv).r;
-				float sd = texture(scene_depth, tex_uv).r;
+			bool has_d = params.has_depth > 0.5;
+			float ed = 0.0;
+			float sd = 0.0;
+			if (has_d) {
+				ed = texture(mask_depth, tex_uv).r;
+				sd = texture(scene_depth, tex_uv).r;
 				// Godot 4 Forward+ uses reverse-Z: closer = larger depth.
 				visible = ed >= sd - 0.0008;
 			}
-			if (visible) {
+			if (params.debug_depth > 0.5) {
+				if (!has_d) {
+					out_color = vec4(0.0, 0.0, 1.0, 1.0); // blue = no depth
+				} else if (visible) {
+					out_color = vec4(0.0, 1.0, 0.0, 1.0); // green = visible
+				} else {
+					out_color = vec4(1.0, 0.0, 0.0, 1.0); // red = occluded by depth
+				}
+				// encode depths in brightness bands for inspection
+				// out_color.rgb = vec3(ed, sd, abs(ed-sd) * 10.0);
+			} else if (visible) {
 				float a = clamp(m.a, 0.0, 1.0);
 				out_color = vec4(mix(out_color.rgb, m.rgb, a), color.a);
 			}
@@ -98,6 +116,7 @@ var _enabled := true
 var _input_gain := 1.7
 var _input_knee := 1.0
 var _palette_out := 0.7
+var _debug_depth := false
 var _mask_texture_rid: RID = RID()
 var _mask_depth_rid: RID = RID()
 var _stops: Array[Color] = [
@@ -149,6 +168,11 @@ func set_palette(stops: Array, out: float, gain: float, knee: float, enabled: bo
 	_input_gain = gain
 	_input_knee = knee
 	_enabled = enabled
+	_mutex.unlock()
+
+func set_debug_depth(on: bool) -> void:
+	_mutex.lock()
+	_debug_depth = on
 	_mutex.unlock()
 
 func set_mask_textures(color_rid: RID, depth_rid: RID) -> void:
@@ -219,6 +243,7 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	var enabled := _enabled
 	var mask_rid := _mask_texture_rid
 	var mask_depth_rid := _mask_depth_rid
+	var debug_depth := _debug_depth
 	_mutex.unlock()
 	var has_mask := mask_rid.is_valid() and _sampler.is_valid()
 	var x_groups := (size.x - 1) / 8 + 1
@@ -235,6 +260,7 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	pc.push_back(1.0 if enabled else 0.0)
 	pc.push_back(1.0 if has_mask else 0.0)
 	pc.push_back(0.0) # has_depth set per-view
+	pc.push_back(1.0 if debug_depth else 0.0)
 	var view_count := rb.get_view_count()
 	for view in view_count:
 		var input_image := rb.get_color_layer(view)
@@ -243,7 +269,8 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 		var scene_depth := rb.get_depth_layer(view)
 		var has_depth := has_mask and mask_depth_rid.is_valid() and scene_depth.is_valid()
 		var pc_view := pc.duplicate()
-		pc_view.set(pc_view.size() - 1, 1.0 if has_depth else 0.0)
+		pc_view.set(pc_view.size() - 2, 1.0 if has_depth else 0.0)
+		pc_view.set(pc_view.size() - 1, 1.0 if debug_depth else 0.0)
 		var uniform := RDUniform.new()
 		uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 		uniform.binding = 0

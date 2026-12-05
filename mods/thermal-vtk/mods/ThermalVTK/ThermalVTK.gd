@@ -81,6 +81,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_live_panel()
 			get_viewport().set_input_as_handled()
 		return
+	if VTKDebug.enabled and (k.keycode == KEY_F7 or k.physical_keycode == KEY_F7):
+		VTKDebug.depth_debug = not VTKDebug.depth_debug
+		_notify("ESP depth debug: " + ("ON" if VTKDebug.depth_debug else "OFF"), Color(1.0, 0.8, 0.2))
+		get_viewport().set_input_as_handled()
+		return
 	if _key_state_cycle != 0 and (k.keycode == _key_state_cycle or k.physical_keycode == _key_state_cycle):
 		# Debug-only instrument: with the log off the key stays free for the
 		# game, just like F8/F9, and no state is written.
