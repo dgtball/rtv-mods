@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.7.8] - 2026-12-05
+
+### Changed
+
+- Depositing part of a task's items now ends delivery mode, so the task returns
+  to Start Delivery instead of staying in Stop Delivery.
+- Depositing the last required items now completes the task immediately, without
+  a second Complete click.
+
 ## [5.7.7] - 2026-11-29
 
 ### Changed

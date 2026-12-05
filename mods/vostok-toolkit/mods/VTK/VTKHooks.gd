@@ -1542,35 +1542,48 @@ func _on_deposit_pressed(card) -> void:
 	var take: Array = committed.get("take", [])
 	if take.is_empty():
 		return
+	var next_ledger: Dictionary = committed.get("ledger", {})
+	var covered := VTKDeposits.is_covered(VTKDeposits.coverage(next_ledger, key, slots))
 	_consume(take)
-	_render_task_card(iface, card)
 	_refresh_notes_for(iface, task_data)
-	if card.has_method("CanComplete"):
-		card.CanComplete()
+	if covered:
+		# Последние предметы: Deposit сразу запускает Complete, второй клик не нужен.
+		_finish_card(iface, card, task_data)
+		return
+	# Часть предметов: Deposit работает как Stop Delivery и выходит из доставки.
+	if iface.has_method("ResetInput"):
+		iface.call("ResetInput")
+	_render_task_card(iface, card)
 
-func _on_task_complete_pressed() -> void:
-	var card = _lib._caller if _lib else null
-	if card == null or not is_instance_valid(card) or not _card_covered(card):
-		return
-	var iface = card.get("interface")
-	if iface == null or not is_instance_valid(iface):
-		return
-	var task_data = card.get("taskData")
-	if task_data == null:
-		return
-	# Ванильный путь завершения задачи: StartInput ставит inputTarget=card,
-	# Complete сам делает CompleteTask/UpdateTraderInfo/DestroyInputItems/
-	# GetOutputItems/ResetInput. Вклад уже списал предметы, поэтому удалять
-	# нечего и повторного CompleteTask нет.
+func _finish_card(iface, card, task_data) -> void:
+	# Ванильный путь завершения: StartInput ставит inputTarget=card, Complete сам
+	# делает CompleteTask/UpdateTraderInfo/DestroyInputItems/GetOutputItems/ResetInput.
 	if iface.has_method("StartInput"):
 		iface.call("StartInput", card)
 	if card.has_method("Completed"):
 		card.Completed()
 	if iface.has_method("Complete"):
 		iface.call("Complete", task_data)
+	_render_task_card(iface, card)
+
+func _complete_card(card) -> bool:
+	if card == null or not is_instance_valid(card) or not _card_covered(card):
+		return false
+	var iface = card.get("interface")
+	if iface == null or not is_instance_valid(iface):
+		return false
+	var task_data = card.get("taskData")
+	if task_data == null:
+		return false
+	_finish_card(iface, card, task_data)
+	return true
+
+func _on_task_complete_pressed() -> void:
+	var card = _lib._caller if _lib else null
+	if not _complete_card(card):
+		return
 	if _lib != null:
 		_lib.skip_super()
-	_render_task_card(iface, card)
 
 func _on_death_ready() -> void:
 	var death = _lib._caller if _lib else null

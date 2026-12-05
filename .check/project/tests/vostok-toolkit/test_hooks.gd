@@ -211,14 +211,34 @@ class FakeDepGrid extends Control:
 class FakeDepIface extends Node:
 	var inputTarget = null
 	var inventoryGrid = null
+	var reset_calls := 0
+	var start_calls := 0
+	var complete_calls := 0
+	var completed_task = null
+
+	func ResetInput() -> void:
+		reset_calls += 1
+		inputTarget = null
+
+	func StartInput(target) -> void:
+		start_calls += 1
+		inputTarget = target
+
+	func Complete(data) -> void:
+		complete_calls += 1
+		completed_task = data
 
 class FakeDepCard extends Node:
 	var interface = null
 	var taskData = null
 	var inputGrid = null
+	var completed_calls := 0
 
 	func CanComplete() -> void:
 		pass
+
+	func Completed() -> void:
+		completed_calls += 1
 
 class DepositHooks extends "res://mods/VTK/VTKHooks.gd":
 	var persisted: Array = []
@@ -235,8 +255,8 @@ class DepositHooks extends "res://mods/VTK/VTKHooks.gd":
 	func _render_task_card(_iface, _card, _traders = null) -> void:
 		pass
 
-# Задача требует 3 сигареты, в инвентаре выбрана 1.
-func _deposit_fixture() -> Dictionary:
+# Задача требует 3 сигареты, в инвентаре выбрано `offered`.
+func _deposit_fixture(offered := 1) -> Dictionary:
 	var card := FakeDepCard.new()
 	var iface := FakeDepIface.new()
 	card.interface = iface
@@ -257,7 +277,7 @@ func _deposit_fixture() -> Dictionary:
 	inv_cell.selected = true
 	inv_cell.slotData = FakeDepSD.new()
 	inv_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes"}
-	inv_cell.slotData.amount = 1
+	inv_cell.slotData.amount = offered
 	inv_grid.add_child(inv_cell)
 	return {"card": card, "iface": iface, "inv_grid": inv_grid, "inv_cell": inv_cell}
 
@@ -284,6 +304,39 @@ func t_deposit_aborts_when_persist_fails() -> void:
 	ck(h.persisted.size() == 1, "сбой персиста: леджер всё равно записан (попытка)")
 	ck(f["inv_grid"].picked.is_empty(), "сбой персиста: предмет НЕ списан")
 	ck(int(f["inv_cell"].slotData.amount) == 1, "сбой персиста: ячейка не тронута")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Частичный вклад: Deposit выходит из доставки, как кнопка Stop Delivery.
+func t_deposit_partial_resets_delivery() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture()
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["iface"].reset_calls == 1, "частичный вклад: доставка остановлена")
+	ck(f["iface"].start_calls == 0, "частичный вклад: Complete не запускается")
+	ck(f["iface"].complete_calls == 0, "частичный вклад: задача не завершена")
+	ck(f["card"].completed_calls == 0, "частичный вклад: карточка не помечена Delivered")
+	ck(f["iface"].inputTarget == null, "частичный вклад: inputTarget сброшен")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Последний вклад: Deposit сразу завершает задачу, второй клик Complete не нужен.
+func t_deposit_final_completes_task() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture(3)
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["iface"].complete_calls == 1, "последний вклад: Complete вызван сразу")
+	ck(f["iface"].completed_task == f["card"].taskData,
+		"последний вклад: завершена та же задача")
+	ck(f["card"].completed_calls == 1, "последний вклад: карточка помечена Delivered")
 
 	h.free()
 	f["card"].free()
@@ -362,6 +415,8 @@ func _run() -> void:
 	t_deposit_button_font_matches_sibling()
 	t_deposit_ledger_before_consume()
 	t_deposit_aborts_when_persist_fails()
+	t_deposit_partial_resets_delivery()
+	t_deposit_final_completes_task()
 	t_weapon_name_from_weapondata()
 	t_ironman_restart_restores_difficulty()
 	t_death_ready_unlocks_restart_for_permadeath()
