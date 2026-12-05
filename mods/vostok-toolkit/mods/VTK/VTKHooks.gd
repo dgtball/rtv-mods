@@ -219,10 +219,10 @@ func _do_register() -> void:
 	_hook_ids.append(_lib.hook("death-_on_load_pressed", _on_death_load_pressed))
 	_hook_ids.append(_lib.hook("loader-loadcharacter-post", _on_loadcharacter_post))
 	_hook_ids.append(_lib.hook("context-update-post", _on_context_update_post))
-	# replace-??????????? ????? ??????? -1, ???? ???? replace ??? ?????;
-	# pre-hook ??????? ??? slot-case (?????? ??? ????? ?????? Null ??? contextGrid==null).
-	_hook_ids.append(_lib.hook("interface-contexttake-pre", _on_context_take_pre_dbg))
-	_hook_ids.append(_lib.hook("interface-contextsplit-pre", _on_context_split_pre_dbg))
+	# replace-хук возвращает -1, если слот replace уже занят другим модом;
+	# pre-хук надёжен для slot-case (ванильное тело печатает Null при contextGrid==null).
+	_hook_ids.append(_lib.hook("interface-contexttake-pre", _on_context_take_pre))
+	_hook_ids.append(_lib.hook("interface-contextsplit-pre", _on_context_split_pre))
 	_hook_ids.append(_lib.hook("interface-contexttake", _on_context_take_replace))
 	_hook_ids.append(_lib.hook("interface-contextsplit", _on_context_split_replace))
 	_hook_ids.append(_lib.hook("pickup-interact-pre", _on_pickup_interact_pre))
@@ -486,10 +486,10 @@ func _sibling_button_font_size(buttons) -> int:
 # молча выходят: кнопки в меню есть, эффекта нет. Если предмет лежит в слоте,
 # сами возвращаем долю стака в инвентарь (AutoStack/Create) и пропускаем
 # ванильное тело; для предметов в гриде не вмешиваемся (contextGrid != null).
-func _on_context_take_pre_dbg() -> void:
+func _on_context_take_pre() -> void:
 	_context_slot_share(true)
 
-func _on_context_split_pre_dbg() -> void:
+func _on_context_split_pre() -> void:
 	_context_slot_share(false)
 
 func _on_context_take_replace() -> void:
@@ -516,8 +516,8 @@ func _context_slot_share(is_take: bool) -> void:
 		return
 	var amount := int(VTKData.prop(sd, "amount", 0))
 	if amount <= 0:
-		# ???? ? amount=0 ? ????? ??????????? ? ???????? ?????????; ??? ?????
-		# ????? defaultAmount, ??? ???????????? ? ???? ???????.
+		# Если amount=0 у нестакающегося предмета, берём defaultAmount, как
+		# показывает игра в гриде инвентаря.
 		amount = int(VTKData.prop(res, "defaultAmount", 1)) if bool(VTKData.prop(res, "stackable", false)) else 1
 		if amount <= 0:
 			amount = 1
@@ -1168,8 +1168,30 @@ func _on_notes_rendered(_result = null) -> void:
 	var notes = []
 	if ldr != null and ldr.has_method("LoadTaskNotes"):
 		notes = ldr.call("LoadTaskNotes")
+		_sync_task_notes(iface, notes)
 	var traders = _traders()
 	_prune_note_cards(_live_children(list), notes, Notes.completed_lists(traders), ldr, _ledger_from(traders))
+
+# Add to Notes/Remove перестраивают только notesList, а карточка в taskList
+# остаётся с прежним флагом noted. Без синхронизации Selected() после Start
+# Delivery возвращал кнопку Add to Notes. Цикл вынесен из _on_notes_rendered,
+# чтобы его можно было проверить headless, не читая user://Traders.tres.
+func _sync_task_notes(iface, notes) -> void:
+	if iface == null or not is_instance_valid(iface):
+		return
+	var tasks = iface.get("taskList")
+	if tasks == null or not (tasks is Node):
+		return
+	for card in _live_children(tasks):
+		var task_data = card.get("taskData")
+		if task_data == null:
+			continue
+		var noted := Notes.find_note(notes, task_data) != null
+		if bool(card.get("noted")) == noted:
+			continue
+		card.set("noted", noted)
+		if card.has_method("UpdateNoteButtons"):
+			card.call("UpdateNoteButtons")
 
 # Сданные заметки: данные уже почищены при сдаче задачи, но ваниль построила
 # карточки до post-хука, поэтому строку надо убрать здесь же - иначе она
@@ -1506,11 +1528,9 @@ func _selected_stacks(iface) -> Array:
 			continue
 		# Нестакающиеся предметы игра хранит с amount = 0: Task.Initialize
 		# проставляет amount только при defaultAmount != 0, поэтому почти все
-		# сдаваемые предметы лежат в инвентаре нулём. Для вклада такая ячейка —
-		# ровно один предмет, иначе apply() пропустит её как пустую.
-		var amt := int(VTKData.prop(sd, "amount", 0))
-		if amt < 1:
-			amt = 1
+		# сдаваемые предметы лежат в инвентаре нулём. У обойм amount — это
+		# патроны, а не количество, поэтому зачёт всегда один предмет на ячейку.
+		var amt := VTKDeposits.deposit_amount(item, int(VTKData.prop(sd, "amount", 0)))
 		out.append({
 			"file": str(item.get("file")),
 			"name": str(item.get("name")),
@@ -1529,6 +1549,16 @@ func _consume(take: Array) -> void:
 			continue
 		var sd = node.get("slotData")
 		if sd == null:
+			continue
+		var item = sd.get("itemData")
+		# Нестакающийся предмет — одна ячейка = один предмет, даже если amount
+		# хранит патроны обоймы или заряд. Уменьшать amount нельзя: обойма
+		# осталась бы в инвентаре с 19 патронами вместо того, чтобы уйти.
+		if item == null or VTKData.prop(item, "stackable", false) != true:
+			var grid = node.get_parent()
+			if grid != null and grid.has_method("Pick"):
+				grid.Pick(node)
+			node.queue_free()
 			continue
 		var left := int(VTKData.prop(sd, "amount", 0)) - amt
 		if left <= 0:
@@ -1568,35 +1598,48 @@ func _on_deposit_pressed(card) -> void:
 	var take: Array = committed.get("take", [])
 	if take.is_empty():
 		return
+	var next_ledger: Dictionary = committed.get("ledger", {})
+	var covered := VTKDeposits.is_covered(VTKDeposits.coverage(next_ledger, key, slots))
 	_consume(take)
-	_render_task_card(iface, card)
 	_refresh_notes_for(iface, task_data)
-	if card.has_method("CanComplete"):
-		card.CanComplete()
+	if covered:
+		# Последние предметы: Deposit сразу запускает Complete, второй клик не нужен.
+		_finish_card(iface, card, task_data)
+		return
+	# Часть предметов: Deposit работает как Stop Delivery и выходит из доставки.
+	if iface.has_method("ResetInput"):
+		iface.call("ResetInput")
+	_render_task_card(iface, card)
 
-func _on_task_complete_pressed() -> void:
-	var card = _lib._caller if _lib else null
-	if card == null or not is_instance_valid(card) or not _card_covered(card):
-		return
-	var iface = card.get("interface")
-	if iface == null or not is_instance_valid(iface):
-		return
-	var task_data = card.get("taskData")
-	if task_data == null:
-		return
-	# Ванильный путь завершения задачи: StartInput ставит inputTarget=card,
-	# Complete сам делает CompleteTask/UpdateTraderInfo/DestroyInputItems/
-	# GetOutputItems/ResetInput. Вклад уже списал предметы, поэтому удалять
-	# нечего и повторного CompleteTask нет.
+func _finish_card(iface, card, task_data) -> void:
+	# Ванильный путь завершения: StartInput ставит inputTarget=card, Complete сам
+	# делает CompleteTask/UpdateTraderInfo/DestroyInputItems/GetOutputItems/ResetInput.
 	if iface.has_method("StartInput"):
 		iface.call("StartInput", card)
 	if card.has_method("Completed"):
 		card.Completed()
 	if iface.has_method("Complete"):
 		iface.call("Complete", task_data)
+	_render_task_card(iface, card)
+
+func _complete_card(card) -> bool:
+	if card == null or not is_instance_valid(card) or not _card_covered(card):
+		return false
+	var iface = card.get("interface")
+	if iface == null or not is_instance_valid(iface):
+		return false
+	var task_data = card.get("taskData")
+	if task_data == null:
+		return false
+	_finish_card(iface, card, task_data)
+	return true
+
+func _on_task_complete_pressed() -> void:
+	var card = _lib._caller if _lib else null
+	if not _complete_card(card):
+		return
 	if _lib != null:
 		_lib.skip_super()
-	_render_task_card(iface, card)
 
 func _on_death_ready() -> void:
 	var death = _lib._caller if _lib else null

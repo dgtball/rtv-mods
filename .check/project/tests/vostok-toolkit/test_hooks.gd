@@ -202,6 +202,12 @@ class FakeDepCell extends Control:
 	var slotData = null
 	var selected := false
 
+	func UpdateDetails() -> void:
+		pass
+
+	func State(_name: String) -> void:
+		pass
+
 class FakeDepGrid extends Control:
 	var picked: Array = []
 
@@ -211,14 +217,45 @@ class FakeDepGrid extends Control:
 class FakeDepIface extends Node:
 	var inputTarget = null
 	var inventoryGrid = null
+	var reset_calls := 0
+	var start_calls := 0
+	var complete_calls := 0
+	var completed_task = null
+
+	func ResetInput() -> void:
+		reset_calls += 1
+		inputTarget = null
+
+	func StartInput(target) -> void:
+		start_calls += 1
+		inputTarget = target
+
+	func Complete(data) -> void:
+		complete_calls += 1
+		completed_task = data
 
 class FakeDepCard extends Node:
 	var interface = null
 	var taskData = null
 	var inputGrid = null
+	var completed_calls := 0
 
 	func CanComplete() -> void:
 		pass
+
+	func Completed() -> void:
+		completed_calls += 1
+
+class FakeTaskNoteCard extends Control:
+	var taskData = null
+	var noted := false
+	var updates := 0
+
+	func UpdateNoteButtons() -> void:
+		updates += 1
+
+class FakeTaskNoteIface extends Node:
+	var taskList = null
 
 class DepositHooks extends "res://mods/VTK/VTKHooks.gd":
 	var persisted: Array = []
@@ -235,8 +272,8 @@ class DepositHooks extends "res://mods/VTK/VTKHooks.gd":
 	func _render_task_card(_iface, _card, _traders = null) -> void:
 		pass
 
-# Задача требует 3 сигареты, в инвентаре выбрана 1.
-func _deposit_fixture() -> Dictionary:
+# Задача требует 3 сигареты, в инвентаре выбрано `offered`.
+func _deposit_fixture(offered := 1) -> Dictionary:
 	var card := FakeDepCard.new()
 	var iface := FakeDepIface.new()
 	card.interface = iface
@@ -247,7 +284,7 @@ func _deposit_fixture() -> Dictionary:
 	card.inputGrid = in_grid
 	var in_cell := FakeDepCell.new()
 	in_cell.slotData = FakeDepSD.new()
-	in_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes"}
+	in_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes", "stackable": true}
 	in_cell.slotData.amount = 3
 	in_grid.add_child(in_cell)
 	var inv_grid := FakeDepGrid.new()
@@ -256,8 +293,8 @@ func _deposit_fixture() -> Dictionary:
 	var inv_cell := FakeDepCell.new()
 	inv_cell.selected = true
 	inv_cell.slotData = FakeDepSD.new()
-	inv_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes"}
-	inv_cell.slotData.amount = 1
+	inv_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes", "stackable": true}
+	inv_cell.slotData.amount = offered
 	inv_grid.add_child(inv_cell)
 	return {"card": card, "iface": iface, "inv_grid": inv_grid, "inv_cell": inv_cell}
 
@@ -288,6 +325,113 @@ func t_deposit_aborts_when_persist_fails() -> void:
 	h.free()
 	f["card"].free()
 	f["iface"].free()
+
+# Частичный вклад: Deposit выходит из доставки, как кнопка Stop Delivery.
+func t_deposit_partial_resets_delivery() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture()
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["iface"].reset_calls == 1, "частичный вклад: доставка остановлена")
+	ck(f["iface"].start_calls == 0, "частичный вклад: Complete не запускается")
+	ck(f["iface"].complete_calls == 0, "частичный вклад: задача не завершена")
+	ck(f["card"].completed_calls == 0, "частичный вклад: карточка не помечена Delivered")
+	ck(f["iface"].inputTarget == null, "частичный вклад: inputTarget сброшен")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Последний вклад: Deposit сразу завершает задачу, второй клик Complete не нужен.
+func t_deposit_final_completes_task() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture(3)
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["iface"].complete_calls == 1, "последний вклад: Complete вызван сразу")
+	ck(f["iface"].completed_task == f["card"].taskData,
+		"последний вклад: завершена та же задача")
+	ck(f["card"].completed_calls == 1, "последний вклад: карточка помечена Delivered")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Обойма с патронами: amount у неё — это патроны, а не количество обойм.
+# Вклад обязан убрать обойму целиком, а не вычесть один патрон, и записать
+# ровно одну обойму, а не стек из 20.
+func t_deposit_magazine_with_ammo() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture(20)
+	f["card"].taskData = {
+		"resource_path": "res://Tasks/OldFriend.tres",
+		"name": "Old Friend",
+		"trader": "Generalist",
+	}
+	var drum := {"file": "KP_31_Drum", "name": "KP-31 Drum", "stackable": false}
+	var task_sd = f["card"].inputGrid.get_child(0).slotData
+	task_sd.itemData = drum
+	task_sd.amount = 0  # Task.Initialize не ставит amount обоймам
+	f["inv_cell"].slotData.itemData = drum
+	f["inv_cell"].slotData.amount = 20
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["inv_grid"].picked.size() == 1, "обойма с патронами: ячейка списана целиком")
+	ck(int(f["inv_cell"].slotData.amount) == 20, "обойма: патроны не вычтены по одному")
+	var task_ledger: Dictionary = h.persisted.back().get("res://Tasks/OldFriend.tres", {})
+	ck(int(task_ledger.get(0, 0)) == 1, "обойма: вклад равен одной обойме")
+	ck(f["iface"].complete_calls == 1, "обойма: последний предмет завершает задачу")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Стакающийся предмет по-прежнему списывается по количеству: берём нужные 3
+# сигареты из стопки 10, остаток остаётся в инвентаре.
+func t_deposit_stackable_keeps_rest() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture(10)
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["inv_grid"].picked.is_empty(), "стак: ячейка не удалена")
+	ck(int(f["inv_cell"].slotData.amount) == 7, "стак: из стопки взято ровно 3")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Add to Notes и Remove перестраивают только список Notes. Карточка задачи
+# остаётся с прежним флагом noted, поэтому после Start Delivery ванильный
+# Selected() -> UpdateNoteButtons() снова показывал активную кнопку Add to Notes.
+# Синхронизируем noted с реальным списком заметок на post-хуке InitializeNotes.
+func t_notes_sync_marks_task_added() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var iface := FakeTaskNoteIface.new()
+	var list := Control.new()
+	iface.taskList = list
+	var card := FakeTaskNoteCard.new()
+	card.taskData = {"name": "Old Friend", "trader": "Generalist"}
+	list.add_child(card)
+
+	h._sync_task_notes(iface, [{"name": "Old Friend", "trader": "Generalist"}])
+	ck(card.noted, "Add to Notes: карточка задачи помечена Added")
+	ck(card.updates == 1, "Add to Notes: кнопки обновлены")
+
+	h._sync_task_notes(iface, [])
+	ck(not card.noted, "Remove: карточка снова без заметки")
+	ck(card.updates == 2, "Remove: кнопки обновлены")
+
+	h._sync_task_notes(iface, [])
+	ck(card.updates == 2, "Повторная синхронизация не дёргает кнопки")
+
+	h.free()
+	list.free()
+	iface.free()
 
 # Миниатюрная замена Loader: рестарт обязан не только стереть сейвы, но и
 # вызвать NewGame(), который заново создаёт World/Character/Traders/Cabin/Tent.
@@ -362,6 +506,11 @@ func _run() -> void:
 	t_deposit_button_font_matches_sibling()
 	t_deposit_ledger_before_consume()
 	t_deposit_aborts_when_persist_fails()
+	t_deposit_partial_resets_delivery()
+	t_deposit_final_completes_task()
+	t_deposit_magazine_with_ammo()
+	t_deposit_stackable_keeps_rest()
+	t_notes_sync_marks_task_added()
 	t_weapon_name_from_weapondata()
 	t_ironman_restart_restores_difficulty()
 	t_death_ready_unlocks_restart_for_permadeath()
@@ -1826,7 +1975,7 @@ func t_hook_handles_are_counted() -> void:
 	root.add_child(lib)
 	h._lib = lib
 	h._do_register()
-	ck(lib.names.size() == 28, "регистрируются все 26 хуков")
+	ck(lib.names.size() == 28, "регистрируются все 28 хуков")
 	ck(h._hook_ids.size() == lib.names.size(), "каждый hook() кладёт хэндл в _hook_ids")
 	var seen := {}
 	for id in h._hook_ids:

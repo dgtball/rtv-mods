@@ -84,6 +84,7 @@
 - Сданная заметка снимается сразу: `_on_task_completed` зовёт `_drop_open_note_card`, и карточка с теми же `name`+`trader` (`Notes.find_note`) уходит из `notesList` через `queue_free`. Ваниль перестраивает список только по кнопке вкладки Notes, а панель инструментов и `tasksUI` торговца могут быть видны одновременно. `_on_notes_rendered` остаётся страховкой для задач, сданных в обход `Trader.CompleteTask`; его арность — 1 (`_result = null`), потому что `InitializeNotes` loader считает не-void из-за `return` внутри лямбды `sort_custom`.
 - `amount` у нестакающихся предметов — не количество: у обоймы это патроны, у прочего заряд или 0 (`Task.Initialize` проставляет `amount` только при `defaultAmount != 0` и не для `Magazine`). Поэтому зачёт считает `VTKDeposits.deposit_amount`: `amount` берётся только у `stackable`-предметов, всё остальное — один предмет на ячейку. `_selected_stacks` кладёт это число в `offered`, а `_consume` для нестакающегося предмета удаляет ячейку целиком (как ванильный `DestroyInputItems`), не вычитая `amount`. Иначе обойма с 20 патронами сдавалась бы как 20 обойм, а после вклада оставалась бы в инвентаре с 19 патронами.
 - GC леджера (`_gc_ledger_once` из `_on_tasks_rendered`, чистая часть — `VTKDeposits.prune_missing`) выкидывает ключи-`resource_path`, чей ресурс больше не существует (след апдейта игры). Проверка — по `ResourceLoader.exists`, а не по `traders.taskNotes`: задача может быть сдана с карточки Tasks, не попав в Notes, и прунинг по списку стёр бы валидный вклад. Ключи-фолбэки (`name::trader`) не проверяются. Запись — только если что-то удалилось. Проход один за сессию (`_gc_done`); пустой леджер флаг не ставит, потому что вклад мог появиться позже.
+- Add to Notes/Remove меняют только `notesList`, а `noted` у карточки в `taskList` остаётся прежним. Ванильные `Task._on_add_pressed`/`_on_remove_pressed` modloader не оборачивает, поэтому хука на них нет: состояние выравнивает `_sync_task_notes` из post-хука `InitializeNotes` (его зовут оба обработчика). Иначе `Selected()` после Start Delivery возвращал кнопку Add to Notes.
 
 ## Динамические сезоны
 
@@ -154,7 +155,7 @@ res://Scripts/Trader.gd = CompleteTask
 res://Scripts/Context.gd = Update
 res://Scripts/Pickup.gd = Interact
 res://Scripts/Interface.gd = ContextTake, ContextSplit, InitializeNotes, InitializeTasks, StartInput, FastTransfer, ContextTransfer, Grab, Release
-res://Scripts/Task.gd = _on_complete_pressed, _on_add_pressed, _on_remove_pressed
+res://Scripts/Task.gd = _on_complete_pressed
 res://Scripts/Death.gd = _ready, _on_load_pressed
 res://Scripts/Loader.gd = NewGame, LoadCharacter
 res://Scripts/Compiler.gd = Spawn
