@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.7.12] - 2026-12-05
+
+### Fixed
+
+- Take and Split now work for stacks in equipment slots.
+
 ## [5.7.11] - 2026-12-05
 
 ### Fixed
@@ -7,22 +13,6 @@
 - Take and Split now work for partial match stacks in equipment slots.
 
 
-## [5.7.9] - 2026-12-05
-
-### Fixed
-
-- Depositing a magazine that still has rounds in it now takes the whole magazine
-  instead of removing a single round, and no longer treats it as a stack of
-  magazines.
-
-## [5.7.8] - 2026-12-05
-
-### Changed
-
-- Depositing part of a task's items now ends delivery mode, so the task returns
-  to Start Delivery instead of staying in Stop Delivery.
-- Depositing the last required items now completes the task immediately, without
-  a second Complete click.
 
 ## [5.7.7] - 2026-11-29
 
