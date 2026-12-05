@@ -145,6 +145,16 @@ static func required_for(item) -> int:
 static func needed_amount(item) -> int:
 	return required_for(item)
 
+## Сколько предметов из ячейки идёт в зачёт. У стакающихся `amount` — это
+## количество (патроны, еда); у остальных он хранит заряд или патроны в обойме,
+## поэтому ячейка считается одним предметом — ровно так её забирает ванильный
+## Complete. Иначе обойма на 20 патронов сдавалась бы как 20 обойм, а списание
+## уменьшало бы патроны на один.
+static func deposit_amount(item, amount: int) -> int:
+	if item != null and item.get("stackable") == true:
+		return max(1, amount)
+	return 1
+
 static func badge_text(deposited: int, required: int) -> String:
 	return str(deposited) + " / " + str(required)
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.7.9] - 2026-12-05
+
+### Fixed
+
+- Depositing a magazine that still has rounds in it now takes the whole magazine
+  instead of removing a single round, and no longer treats it as a stack of
+  magazines.
+
 ## [5.7.8] - 2026-12-05
 
 ### Changed

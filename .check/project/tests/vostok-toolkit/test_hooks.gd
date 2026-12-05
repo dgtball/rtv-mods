@@ -202,6 +202,12 @@ class FakeDepCell extends Control:
 	var slotData = null
 	var selected := false
 
+	func UpdateDetails() -> void:
+		pass
+
+	func State(_name: String) -> void:
+		pass
+
 class FakeDepGrid extends Control:
 	var picked: Array = []
 
@@ -267,7 +273,7 @@ func _deposit_fixture(offered := 1) -> Dictionary:
 	card.inputGrid = in_grid
 	var in_cell := FakeDepCell.new()
 	in_cell.slotData = FakeDepSD.new()
-	in_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes"}
+	in_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes", "stackable": true}
 	in_cell.slotData.amount = 3
 	in_grid.add_child(in_cell)
 	var inv_grid := FakeDepGrid.new()
@@ -276,7 +282,7 @@ func _deposit_fixture(offered := 1) -> Dictionary:
 	var inv_cell := FakeDepCell.new()
 	inv_cell.selected = true
 	inv_cell.slotData = FakeDepSD.new()
-	inv_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes"}
+	inv_cell.slotData.itemData = {"file": "Cigarettes", "name": "Cigarettes", "stackable": true}
 	inv_cell.slotData.amount = offered
 	inv_grid.add_child(inv_cell)
 	return {"card": card, "iface": iface, "inv_grid": inv_grid, "inv_cell": inv_cell}
@@ -337,6 +343,51 @@ func t_deposit_final_completes_task() -> void:
 	ck(f["iface"].completed_task == f["card"].taskData,
 		"последний вклад: завершена та же задача")
 	ck(f["card"].completed_calls == 1, "последний вклад: карточка помечена Delivered")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Обойма с патронами: amount у неё — это патроны, а не количество обойм.
+# Вклад обязан убрать обойму целиком, а не вычесть один патрон, и записать
+# ровно одну обойму, а не стек из 20.
+func t_deposit_magazine_with_ammo() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture(20)
+	f["card"].taskData = {
+		"resource_path": "res://Tasks/OldFriend.tres",
+		"name": "Old Friend",
+		"trader": "Generalist",
+	}
+	var drum := {"file": "KP_31_Drum", "name": "KP-31 Drum", "stackable": false}
+	var task_sd = f["card"].inputGrid.get_child(0).slotData
+	task_sd.itemData = drum
+	task_sd.amount = 0  # Task.Initialize не ставит amount обоймам
+	f["inv_cell"].slotData.itemData = drum
+	f["inv_cell"].slotData.amount = 20
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["inv_grid"].picked.size() == 1, "обойма с патронами: ячейка списана целиком")
+	ck(int(f["inv_cell"].slotData.amount) == 20, "обойма: патроны не вычтены по одному")
+	var task_ledger: Dictionary = h.persisted.back().get("res://Tasks/OldFriend.tres", {})
+	ck(int(task_ledger.get(0, 0)) == 1, "обойма: вклад равен одной обойме")
+	ck(f["iface"].complete_calls == 1, "обойма: последний предмет завершает задачу")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Стакающийся предмет по-прежнему списывается по количеству: берём нужные 3
+# сигареты из стопки 10, остаток остаётся в инвентаре.
+func t_deposit_stackable_keeps_rest() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture(10)
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["inv_grid"].picked.is_empty(), "стак: ячейка не удалена")
+	ck(int(f["inv_cell"].slotData.amount) == 7, "стак: из стопки взято ровно 3")
 
 	h.free()
 	f["card"].free()
@@ -417,6 +468,8 @@ func _run() -> void:
 	t_deposit_aborts_when_persist_fails()
 	t_deposit_partial_resets_delivery()
 	t_deposit_final_completes_task()
+	t_deposit_magazine_with_ammo()
+	t_deposit_stackable_keeps_rest()
 	t_weapon_name_from_weapondata()
 	t_ironman_restart_restores_difficulty()
 	t_death_ready_unlocks_restart_for_permadeath()

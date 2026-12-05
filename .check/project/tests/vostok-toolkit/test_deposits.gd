@@ -36,6 +36,7 @@ func _init() -> void:
 	t_clear_task()
 	t_prune_missing()
 	t_badge_text()
+	t_deposit_amount()
 	t_commit()
 	print("")
 	if fails == 0:
@@ -126,6 +127,15 @@ func t_badge_text() -> void:
 	ck(D.badge_text(0, 3) == "0 / 3", "badge_text: 0 / 3")
 	ck(D.is_covered({"all_satisfied": true}), "is_covered: true")
 	ck(not D.is_covered({"all_satisfied": false}), "is_covered: false")
+
+# amount — количество только у стакающихся предметов. У обоймы он хранит
+# патроны, поэтому ячейка всегда один предмет: иначе 20 патронов = 20 обойм.
+func t_deposit_amount() -> void:
+	ck(D.deposit_amount({"stackable": true}, 30) == 30, "deposit_amount: стак = amount")
+	ck(D.deposit_amount({"stackable": true}, 0) == 1, "deposit_amount: стак 0 -> 1")
+	ck(D.deposit_amount({"stackable": false}, 20) == 1, "deposit_amount: обойма -> 1")
+	ck(D.deposit_amount({"file": "KP_31"}, 0) == 1, "deposit_amount: без stackable -> 1")
+	ck(D.deposit_amount(null, 7) == 1, "deposit_amount: без item -> 1")
 
 # commit: леджер сохраняется ДО того, как take отдан на списание. Сбой персиста
 # обязан вернуть пустой take, иначе предметы спишутся без записи вклада.

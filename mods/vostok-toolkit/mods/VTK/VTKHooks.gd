@@ -1480,11 +1480,9 @@ func _selected_stacks(iface) -> Array:
 			continue
 		# Нестакающиеся предметы игра хранит с amount = 0: Task.Initialize
 		# проставляет amount только при defaultAmount != 0, поэтому почти все
-		# сдаваемые предметы лежат в инвентаре нулём. Для вклада такая ячейка —
-		# ровно один предмет, иначе apply() пропустит её как пустую.
-		var amt := int(VTKData.prop(sd, "amount", 0))
-		if amt < 1:
-			amt = 1
+		# сдаваемые предметы лежат в инвентаре нулём. У обойм amount — это
+		# патроны, а не количество, поэтому зачёт всегда один предмет на ячейку.
+		var amt := VTKDeposits.deposit_amount(item, int(VTKData.prop(sd, "amount", 0)))
 		out.append({
 			"file": str(item.get("file")),
 			"name": str(item.get("name")),
@@ -1503,6 +1501,16 @@ func _consume(take: Array) -> void:
 			continue
 		var sd = node.get("slotData")
 		if sd == null:
+			continue
+		var item = sd.get("itemData")
+		# Нестакающийся предмет — одна ячейка = один предмет, даже если amount
+		# хранит патроны обоймы или заряд. Уменьшать amount нельзя: обойма
+		# осталась бы в инвентаре с 19 патронами вместо того, чтобы уйти.
+		if item == null or VTKData.prop(item, "stackable", false) != true:
+			var grid = node.get_parent()
+			if grid != null and grid.has_method("Pick"):
+				grid.Pick(node)
+			node.queue_free()
 			continue
 		var left := int(VTKData.prop(sd, "amount", 0)) - amt
 		if left <= 0:
