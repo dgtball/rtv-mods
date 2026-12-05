@@ -111,6 +111,8 @@ var _pipeline: RID
 var _sampler: RID
 var _dummy_tex: RID
 var _mutex := Mutex.new()
+static var debug_depth_enabled := false
+
 var _shader_dirty := true
 var _enabled := true
 var _input_gain := 1.7
@@ -243,7 +245,7 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	var enabled := _enabled
 	var mask_rid := _mask_texture_rid
 	var mask_depth_rid := _mask_depth_rid
-	var debug_depth := _debug_depth
+	var debug_depth := _debug_depth or debug_depth_enabled
 	_mutex.unlock()
 	var has_mask := mask_rid.is_valid() and _sampler.is_valid()
 	var x_groups := (size.x - 1) / 8 + 1

@@ -83,6 +83,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if VTKDebug.enabled and (k.keycode == KEY_F7 or k.physical_keycode == KEY_F7):
 		VTKDebug.depth_debug = not VTKDebug.depth_debug
+		var fx = load("res://mods/ThermalVTK/VTKPaletteEffect.gd")
+		if fx != null and "debug_depth_enabled" in fx:
+			fx.debug_depth_enabled = VTKDebug.depth_debug
 		_notify("ESP depth debug: " + ("ON" if VTKDebug.depth_debug else "OFF"), Color(1.0, 0.8, 0.2))
 		get_viewport().set_input_as_handled()
 		return
