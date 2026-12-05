@@ -69,31 +69,22 @@ void main() {
 		out_color = vec4(pal, color.a);
 	}
 
-	// Variant 1b: ESP color from mask viewport, depth-as-color from depth viewport.
+	// Hybrid: ESP is in main scene (engine depth occludes walls). Mask provides ESP color.
+	// Restore original only where mask exists AND original pixel matches ESP color.
 	if (params.has_mask > 0.5) {
 		vec2 tex_uv = (vec2(uv) + 0.5) / vec2(size);
 		vec4 m = texture(mask_tex, tex_uv);
 		if (m.a > 0.01) {
-			bool visible = true;
-			bool has_d = params.has_depth > 0.5;
-			float ed = 0.0;
-			float sd = 0.0;
-			if (has_d) {
-				ed = texture(mask_depth, tex_uv).r;
-				sd = texture(scene_depth, tex_uv).r;
-				// Depth spaces mismatch observed in-game (scene standard-Z, ESP reverse-Z).
-				visible = (1.0 - ed) <= sd + 0.003;
-			}
+			vec3 diff = abs(color.rgb - m.rgb);
+			float color_match = max(diff.r, max(diff.g, diff.b));
+			vec3 mnorm = normalize(m.rgb + vec3(0.0001));
+			vec3 cnorm = normalize(color.rgb + vec3(0.0001));
+			float dir_match = dot(mnorm, cnorm);
+			bool match = (color_match < 0.35 || dir_match > 0.97);
 			if (params.debug_depth > 0.5) {
-				if (!has_d) {
-					out_color = vec4(0.0, 0.0, 1.0, 1.0); // blue = no depth
-				} else {
-					// raw: R=esp_depth(ed), G=scene_depth(sd), B=abs diff scaled
-					out_color = vec4(ed, sd, abs(ed - sd) * 5.0, 1.0);
-				}
-			} else if (visible) {
-				float a = clamp(m.a, 0.0, 1.0);
-				out_color = vec4(mix(out_color.rgb, m.rgb, a), color.a);
+				out_color = match ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+			} else if (match) {
+				out_color = color;
 			}
 		}
 	}

@@ -1,6 +1,6 @@
 # ThermalVTK
 
-**Version:** 2.11.31
+**Version:** 2.11.32
 
 Standalone NVG / thermal-vision mod for Road to Vostok. It is the thermal
 feature of Vostok Toolkit, packaged on its own.

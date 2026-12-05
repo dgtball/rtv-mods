@@ -31,7 +31,7 @@ static func apply_main_camera_mask(cam) -> void:
 	if c == null:
 		return
 	_main_cam = c
-	# ESP is rendered only in mask/depth viewports and composited by depth.
+	# ESP renders in main scene for engine depth; mask viewport provides color match.
 	if not c.has_meta(_MASK_META):
 		c.set_meta(_MASK_META, int(c.cull_mask))
 	var base_mask := int(c.get_meta(_MASK_META))
@@ -187,7 +187,14 @@ static func set_esp_overlay_visible(on: bool) -> void:
 		_depth_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	var c := _valid_camera(_main_cam)
 	if c != null:
-		apply_main_camera_mask(c)
+		if not c.has_meta(_MASK_META):
+			c.set_meta(_MASK_META, int(c.cull_mask))
+		var base_mask := int(c.get_meta(_MASK_META))
+		# Render ESP color dups in main scene for engine depth; keep depth-only dups hidden.
+		if on:
+			c.cull_mask = (base_mask | ESP_LAYER_MASK) & ~ESP_DEPTH_LAYER_MASK
+		else:
+			c.cull_mask = base_mask & ~ESP_LAYER_MASK & ~ESP_DEPTH_LAYER_MASK
 	if on:
 		_apply_mask_to_fx(_mask_fx)
 	else:
