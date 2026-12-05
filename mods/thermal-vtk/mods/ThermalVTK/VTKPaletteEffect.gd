@@ -247,11 +247,6 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	var mask_depth_rid := _mask_depth_rid
 	var debug_depth := _debug_depth or debug_depth_enabled
 	_mutex.unlock()
-	if debug_depth and not _debug_printed:
-		_debug_printed = true
-		print("[VTKPaletteEffect] debug active has_mask=%s mask_rid_valid=%s mask_depth_rid_valid=%s" % [str(has_mask), str(mask_rid.is_valid()), str(mask_depth_rid.is_valid())])
-	elif not debug_depth:
-		_debug_printed = false
 	var has_mask := mask_rid.is_valid() and _sampler.is_valid()
 	var x_groups := (size.x - 1) / 8 + 1
 	var y_groups := (size.y - 1) / 8 + 1
