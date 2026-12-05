@@ -81,15 +81,16 @@ void main() {
 			if (has_d) {
 				ed = texture(mask_depth, tex_uv).r;
 				sd = texture(scene_depth, tex_uv).r;
-				// Godot 4 Forward+ uses reverse-Z: closer = larger depth.
-				visible = ed >= sd - 0.0008;
+				// Depth spaces mismatch observed in-game (scene standard-Z, ESP reverse-Z).
+				visible = (1.0 - ed) <= sd + 0.003;
 			}
 			if (params.debug_depth > 0.5) {
 				if (!has_d) {
 					out_color = vec4(0.0, 0.0, 1.0, 1.0); // blue = no depth
+				} else if (visible) {
+					out_color = vec4(1.0, 0.0, 1.0, 1.0); // magenta = visible
 				} else {
-					// raw: R=esp_depth, G=scene_depth, B=0
-					out_color = vec4(ed, sd, 0.0, 1.0);
+					out_color = vec4(1.0, 0.0, 0.0, 1.0); // red = occluded
 				}
 			} else if (visible) {
 				float a = clamp(m.a, 0.0, 1.0);
