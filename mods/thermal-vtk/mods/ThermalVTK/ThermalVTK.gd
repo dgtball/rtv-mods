@@ -90,7 +90,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var has_nvg := _nvg != null and is_instance_valid(_nvg)
 		var rfx = _nvg.get("_render_fx") if has_nvg else null
 		var has_rfx := rfx != null and is_instance_valid(rfx)
-		var has_method := has_rfx and rfx.has_method("set_debug_depth")
+		var has_method := false
+		if has_rfx:
+			has_method = rfx.has_method("set_debug_depth")
 		if has_method:
 			rfx.call("set_debug_depth", VTKDebug.depth_debug)
 		VTKDebug.log("DBG", "F7 depth_debug=%s static=%s has_nvg=%s has_rfx=%s has_method=%s rfx=%s" % [str(VTKDebug.depth_debug), str(has_static), str(has_nvg), str(has_rfx), str(has_method), str(rfx)])
