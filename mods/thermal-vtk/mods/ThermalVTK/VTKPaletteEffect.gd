@@ -88,12 +88,10 @@ void main() {
 				if (!has_d) {
 					out_color = vec4(0.0, 0.0, 1.0, 1.0); // blue = no depth
 				} else if (visible) {
-					out_color = vec4(0.0, 1.0, 0.0, 1.0); // green = visible
+					out_color = vec4(1.0, 0.0, 1.0, 1.0); // magenta = visible (debug)
 				} else {
 					out_color = vec4(1.0, 0.0, 0.0, 1.0); // red = occluded by depth
 				}
-				// encode depths in brightness bands for inspection
-				// out_color.rgb = vec3(ed, sd, abs(ed-sd) * 10.0);
 			} else if (visible) {
 				float a = clamp(m.a, 0.0, 1.0);
 				out_color = vec4(mix(out_color.rgb, m.rgb, a), color.a);
@@ -112,6 +110,7 @@ var _sampler: RID
 var _dummy_tex: RID
 var _mutex := Mutex.new()
 static var debug_depth_enabled := false
+static var _debug_printed := false
 
 var _shader_dirty := true
 var _enabled := true
@@ -248,6 +247,11 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	var mask_depth_rid := _mask_depth_rid
 	var debug_depth := _debug_depth or debug_depth_enabled
 	_mutex.unlock()
+	if debug_depth and not _debug_printed:
+		_debug_printed = true
+		print("[VTKPaletteEffect] debug active has_mask=%s mask_rid_valid=%s mask_depth_rid_valid=%s" % [str(has_mask), str(mask_rid.is_valid()), str(mask_depth_rid.is_valid())])
+	elif not debug_depth:
+		_debug_printed = false
 	var has_mask := mask_rid.is_valid() and _sampler.is_valid()
 	var x_groups := (size.x - 1) / 8 + 1
 	var y_groups := (size.y - 1) / 8 + 1
