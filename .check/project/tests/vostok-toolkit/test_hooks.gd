@@ -494,6 +494,7 @@ func _run() -> void:
 	t_equip_pickup_wrong_type_no_move()
 	t_context_split_slot()
 	t_context_take_slot()
+	t_context_take_partial_slot()
 	t_context_grid_defers_to_vanilla()
 	t_equip_container_double_click()
 	t_equip_container_context()
@@ -1642,6 +1643,30 @@ func t_context_take_slot() -> void:
 	c["iface"].free()
 
 # Предмет в гриде (contextGrid != null): мод не вмешивается, тело ванили идёт.
+# ????????? TAKE ?? ?????: ???? ? ????? ?????? defaultAmount, ???????? ???????.
+func t_context_take_partial_slot() -> void:
+	var h = TestHooks.new()
+	root.add_child(h)
+	var c := _mk_iface2()
+	var lib := FakeLib2.new()
+	h._lib = lib
+	lib._caller = c["iface"]
+	var matches := {"file": "Matches", "name": "Matches", "slots": ["Matches"], "stackable": true, "maxAmount": 300, "defaultAmount": 20}
+	var slot := FakeSlot.new(); slot.name = "Matches"; slot.hint = "Matches"
+	c["equip"].add_child(slot)
+	var item := FakeItem.new()
+	var isd := FakeSD.new(); isd.itemData = matches; isd.amount = 10; item.slotData = isd
+	slot.add_child(item)
+	c["iface"].set("contextItem", item)
+	c["iface"].set("contextSlot", slot)
+	c["iface"].set("contextGrid", null)
+	h._on_context_take_replace()
+	ck(c["iface"].created.size() == 1 and int(c["iface"].created[0].get("amount")) == 10, "????????? TAKE: ? ????????? ???? ???? ???????")
+	ck(lib.skipped, "????????? TAKE: ?????? ????????")
+	ck(item.is_queued_for_deletion(), "????????? TAKE: ?????? ???? ??????")
+	h.queue_free()
+	c["iface"].free()
+
 func t_context_grid_defers_to_vanilla() -> void:
 	var h = TestHooks.new()
 	root.add_child(h)

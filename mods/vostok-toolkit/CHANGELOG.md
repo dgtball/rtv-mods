@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.7.11] - 2026-12-05
+
+### Fixed
+
+- Take and Split now work for partial match stacks in equipment slots.
+
+
 ## [5.7.9] - 2026-12-05
 
 ### Fixed

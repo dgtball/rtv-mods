@@ -505,19 +505,31 @@ func _context_slot_share(is_take: bool) -> void:
 	if res == null:
 		return
 	var amount := int(sd.get("amount"))
-	var share := EquipFlow.take_share(int(res.get("defaultAmount"))) if is_take else EquipFlow.split_share(amount)
-	if share <= 0 or share > amount:
+	if amount <= 0:
 		return
-	sd.set("amount", amount - share)
-	if item.has_method("UpdateDetails"):
-		item.UpdateDetails()
+	var share := EquipFlow.take_share(int(res.get("defaultAmount"))) if is_take else EquipFlow.split_share(amount)
+	if share <= 0:
+		return
+	if share > amount:
+		share = amount
+	var left := amount - share
+	var ig = iface.get("inventoryGrid")
 	var new_sd = SlotData.new()
 	new_sd.itemData = res
 	new_sd.amount = share
-	var ig = iface.get("inventoryGrid")
 	if ig != null and is_instance_valid(ig):
 		if not iface.AutoStack(new_sd, ig):
 			iface.Create(new_sd, ig, true)
+	if left <= 0:
+		sd.set("amount", 0)
+		var hint = slot.get("hint")
+		if hint != null and hint is CanvasItem:
+			hint.show()
+		item.queue_free()
+	else:
+		sd.set("amount", left)
+		if item.has_method("UpdateDetails"):
+			item.UpdateDetails()
 	if iface.has_method("HideContext"):
 		iface.HideContext()
 	if iface.has_method("Reset"):
