@@ -348,7 +348,7 @@ func scope_opts(depth_bypass: bool, xray: bool = false) -> Dictionary:
 
 # In an optic without PIP the body and ring must both bypass the vanilla
 # Mask barrier while still discarding fragments behind opaque walls; leaving
-# the scope restores the ordinary pair on the same mesh.
+# In compositor path depth_bypass is ignored; scope does not swap to scoped shaders.
 func t_scope_bypass_swaps_and_restores_pair() -> void:
 	var host := Node3D.new()
 	var mesh := MeshInstance3D.new()
@@ -357,13 +357,13 @@ func t_scope_bypass_swaps_and_restores_pair() -> void:
 	var o = Outline.new()
 	o.apply(401, host, scope_opts(true))
 	var body: ShaderMaterial = o._items[401]["mat"]
-	ck(body.shader == Sh.body_scoped(), "scope without PIP uses the depth-checked scoped body")
-	ck((body.next_pass as ShaderMaterial).shader == Sh.ring_scoped(), "scope without PIP uses the scoped ring")
+	ck(body.shader == Sh.body_los(), "scope without PIP keeps normal body in compositor path")
+	ck((body.next_pass as ShaderMaterial).shader == Sh.ring_los(), "scope without PIP keeps normal ring in compositor path")
 	o.refresh(401, scope_opts(false))
 	var back: ShaderMaterial = o._items[401]["mat"]
-	ck(back.shader == Sh.body_los(), "leaving the scope restores the LOS body")
-	ck((back.next_pass as ShaderMaterial).shader == Sh.ring_los(), "leaving the scope restores the LOS ring")
-	ck(_dup_mat(host, mesh) == back, "the restored material is back on the duplicate")
+	ck(back.shader == Sh.body_los(), "leaving the scope keeps LOS body")
+	ck((back.next_pass as ShaderMaterial).shader == Sh.ring_los(), "leaving the scope keeps LOS ring")
+	ck(_dup_mat(host, mesh) == back, "the material is on the duplicate")
 	o.clear(401)
 	host.free()
 
@@ -391,7 +391,7 @@ func t_xray_flag_independent_from_depth_bypass() -> void:
 	o.apply(403, host, scope_opts(false, true))
 	ck(o._items[403]["mat"].shader == Sh.body_xray(), "the x-ray trigger alone still uses xray")
 	o.refresh(403, scope_opts(true, false))
-	ck(o._items[403]["mat"].shader == Sh.body_scoped(), "depth bypass alone uses the scoped shader")
+	ck(o._items[403]["mat"].shader == Sh.body_los(), "depth bypass is ignored in compositor path (no scoped shader)")
 	o.refresh(403, scope_opts(false, false))
 	ck(o._items[403]["mat"].shader == Sh.body_los(), "both flags off restores LOS")
 	o.clear(403)

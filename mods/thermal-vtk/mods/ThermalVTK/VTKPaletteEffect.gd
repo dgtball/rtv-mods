@@ -113,8 +113,8 @@ func _init() -> void:
 	_rd = RenderingServer.get_rendering_device()
 	if _rd != null:
 		var ss := RDSamplerState.new()
-		ss.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
-		ss.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
+		ss.mag_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
+		ss.min_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
 		_sampler = _rd.sampler_create(ss)
 		var fmt := RDTextureFormat.new()
 		fmt.width = 1

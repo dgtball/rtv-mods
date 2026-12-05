@@ -264,8 +264,8 @@ func apply(id: int, node: Node, opts: Dictionary) -> void:
 	var meshes: Array = []
 	_collect(node, meshes)
 	var xray: bool = bool(opts.get("xray", false))
-	var bypass: bool = bool(opts.get("depth_bypass", false))
-	var mat: Material = _material_for(xray, bypass)
+	# Compositor path: ignore depth_bypass; scoped shader breaks in mask viewport.
+	var mat: Material = _material_for(xray, false)
 	var prev: Dictionary = _items.get(id, {})
 	_items[id] = {
 		"node": node,
@@ -276,7 +276,7 @@ func apply(id: int, node: Node, opts: Dictionary) -> void:
 		"ring": _ring_of(mat),
 		"mat_gen": int(prev.get("mat_gen", 0)) + 1,
 		"xray": xray,
-		"depth_bypass": bypass,
+		"depth_bypass": false,
 		"child_count": _child_count(node),
 		"last_recollect": "",
 		"p_color": null,
@@ -314,11 +314,11 @@ func refresh(id: int, opts: Dictionary) -> void:
 	if entry == null:
 		return
 	var xray: bool = bool(opts.get("xray", false))
-	var bypass: bool = bool(opts.get("depth_bypass", false))
-	if bool(entry.get("xray", false)) != xray or bool(entry.get("depth_bypass", false)) != bypass:
+	# Compositor path: ignore depth_bypass; only xray switches material.
+	if bool(entry.get("xray", false)) != xray:
 		entry["xray"] = xray
-		entry["depth_bypass"] = bypass
-		_set_material(entry, _material_for(xray, bypass))
+		entry["depth_bypass"] = false
+		_set_material(entry, _material_for(xray, false))
 		entry = _items.get(id, entry)
 	var display: Color = opts.get("color", Color(1.0, 0.0, 0.0, 1.0))
 	var brightness: float = float(opts.get("brightness", 1.0))
