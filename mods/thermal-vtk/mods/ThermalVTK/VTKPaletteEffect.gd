@@ -87,10 +87,9 @@ void main() {
 			if (params.debug_depth > 0.5) {
 				if (!has_d) {
 					out_color = vec4(0.0, 0.0, 1.0, 1.0); // blue = no depth
-				} else if (visible) {
-					out_color = vec4(1.0, 0.0, 1.0, 1.0); // magenta = visible
 				} else {
-					out_color = vec4(1.0, 0.0, 0.0, 1.0); // red = occluded
+					// raw: R=esp_depth(ed), G=scene_depth(sd), B=abs diff scaled
+					out_color = vec4(ed, sd, abs(ed - sd) * 5.0, 1.0);
 				}
 			} else if (visible) {
 				float a = clamp(m.a, 0.0, 1.0);
