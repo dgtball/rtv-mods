@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.5] - 2026-12-06
+
+### Fixed
+- Fixed carry capacity from affixes being lost in some cases and causing overweight warnings.
+- Fixed carry capacity and insulation bonuses showing the wrong values in the affix panel.
+
 ## [1.3.4] - 2026-12-06
 
 ### Fixed

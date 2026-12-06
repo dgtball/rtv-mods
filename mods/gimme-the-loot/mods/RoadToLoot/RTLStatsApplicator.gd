@@ -30,6 +30,8 @@ const META_PLATE_WEAR_PRE := "rtl_plate_wear_pre"
 const META_CARRIER_UNBREAKABLE := "rtl_unbreakable_carrier_base"
 const META_BASE_CARRY := "rtl_base_carry"
 const META_CARRY_APPLIED := "rtl_carry_applied"
+const META_CAP_TOTAL := "rtl_capacity_total"
+const META_INS_TOTAL := "rtl_insulation_total"
 
 const RECOIL_FIELDS := ["horizontalRecoil", "verticalRecoil", "kick"]
 
@@ -286,17 +288,23 @@ func on_updatestats_pre(_updateLabels = null) -> void:
 	var iface = _caller()
 	if iface == null:
 		return
-	var applied = iface.get_meta(META_CARRY_APPLIED) if iface.has_meta(META_CARRY_APPLIED) else null
-	if applied == null:
-		return
-	# Migrate away from the 1.3.2 pre-bake: it could not survive the
-	# await-physics_frame inside vanilla UpdateStats. Bonus is applied in post.
 	var current := float(iface.baseCarryWeight)
-	if absf(current - float(applied)) < 0.00001:
-		var base := float(iface.get_meta(META_BASE_CARRY)) if iface.has_meta(META_BASE_CARRY) else current
+	var applied = iface.get_meta(META_CARRY_APPLIED) if iface.has_meta(META_CARRY_APPLIED) else null
+	# Bake into baseCarryWeight so vanilla's own overweight check uses the real
+	# capacity (prevents groan/spam when the bake survives the await). Post also
+	# adds the bonus when the bake was lost during vanilla's await-physics_frame.
+	var base := current
+	if applied != null and absf(current - float(applied)) < 0.00001:
+		base = float(iface.get_meta(META_BASE_CARRY)) if iface.has_meta(META_BASE_CARRY) else current
+	var bonus := Stats.capacity_bonus(totals_from_equipment(iface.get("equipment")))
+	if bonus > 0.0:
+		iface.baseCarryWeight = base + bonus
+		iface.set_meta(META_BASE_CARRY, base)
+		iface.set_meta(META_CARRY_APPLIED, base + bonus)
+	elif applied != null:
 		iface.baseCarryWeight = base
-	iface.remove_meta(META_BASE_CARRY)
-	iface.remove_meta(META_CARRY_APPLIED)
+		iface.remove_meta(META_BASE_CARRY)
+		iface.remove_meta(META_CARRY_APPLIED)
 
 func on_updatestats_post(updateLabels) -> void:
 	var iface = _caller()
@@ -314,11 +322,18 @@ func on_updatestats_post(updateLabels) -> void:
 
 func _apply_capacity(iface, updateLabels) -> void:
 	var bonus := Stats.capacity_bonus(_totals)
-	var capacity := float(iface.currentInventoryCapacity) + bonus
+	var capacity := float(iface.currentInventoryCapacity)
+	var applied = iface.get_meta(META_CARRY_APPLIED) if iface.has_meta(META_CARRY_APPLIED) else null
+	var baked_survived := bonus > 0.0 and applied != null and absf(float(iface.baseCarryWeight) - float(applied)) < 0.00001
+	if bonus > 0.0 and not baked_survived:
+		capacity += bonus
+		iface.currentInventoryCapacity = capacity
+	if bonus > 0.0:
+		iface.set_meta(META_CAP_TOTAL, capacity)
+	elif iface.has_meta(META_CAP_TOTAL):
+		iface.remove_meta(META_CAP_TOTAL)
 	if capacity <= 0.0:
 		return
-	if bonus > 0.0:
-		iface.currentInventoryCapacity = capacity
 	var weight := float(iface.currentInventoryWeight)
 	var data = _game_data(iface)
 	var character = iface.get("character")
@@ -341,9 +356,12 @@ func _apply_capacity(iface, updateLabels) -> void:
 func _apply_insulation(iface) -> void:
 	var bonus := float(_totals.get("insulation", 0.0))
 	if bonus <= 0.0:
+		if iface.has_meta(META_INS_TOTAL):
+			iface.remove_meta(META_INS_TOTAL)
 		return
 	var total := float(iface.currentEquipmentInsulation) + bonus
 	iface.currentEquipmentInsulation = total
+	iface.set_meta(META_INS_TOTAL, total)
 	var multiplier := clampf(1.0 - total / 100.0, 0.0, 1.0)
 	iface.insulationMultiplier = multiplier
 	var character = iface.get("character")

@@ -193,12 +193,18 @@ func _capacity_text(value: float, iface) -> String:
 
 func _iface_insulation(iface) -> float:
 	if iface != null and is_instance_valid(iface) and (iface is Object) and "currentEquipmentInsulation" in iface:
-		return float(iface.get("currentEquipmentInsulation"))
+		var v := float(iface.get("currentEquipmentInsulation"))
+		if iface.has_meta("rtl_insulation_total"):
+			v = maxf(v, float(iface.get_meta("rtl_insulation_total")))
+		return v
 	return 0.0
 
 func _iface_capacity(iface) -> float:
 	if iface != null and is_instance_valid(iface) and (iface is Object) and "currentInventoryCapacity" in iface:
-		return float(iface.get("currentInventoryCapacity"))
+		var v := float(iface.get("currentInventoryCapacity"))
+		if iface.has_meta("rtl_capacity_total"):
+			v = maxf(v, float(iface.get_meta("rtl_capacity_total")))
+		return v
 	return 0.0
 
 func _before_after(before: String, after: String) -> String:

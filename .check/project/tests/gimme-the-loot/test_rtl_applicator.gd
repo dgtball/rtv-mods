@@ -748,7 +748,7 @@ func _init() -> void:
 	empty_eq.free()
 	ub_eq.free()
 
-	# --- capacity affix: applied in post on top of vanilla-computed capacity ---
+	# --- capacity affix: hybrid (pre-bake + post fallback) ---
 	var carry := _carry_rig()
 	var c_iface = carry[0]
 	var c_appl = carry[1]
@@ -756,19 +756,21 @@ func _init() -> void:
 	_vanilla_capacity(c_iface)
 	c_appl.on_updatestats_post(true)
 	ck(absf(c_iface.currentInventoryCapacity - 35.0) < 0.001,
-		"capacity affix is applied after vanilla computes: " + str(c_iface.currentInventoryCapacity))
-	ck(absf(c_iface.baseCarryWeight - 10.0) < 0.001,
-		"post does not mutate base carry: " + str(c_iface.baseCarryWeight))
-	# Reentrant vanilla pass with no hooks recomputes the vanilla number; the next
-	# hooked cycle restores the bonus (pre-bake could not survive the await).
+		"capacity affix is applied: " + str(c_iface.currentInventoryCapacity))
+	ck(absf(c_iface.baseCarryWeight - 27.0) < 0.001,
+		"pre bakes bonus into base carry: " + str(c_iface.baseCarryWeight))
+	# Bare vanilla pass with no hooks keeps the baked value.
+	_vanilla_capacity(c_iface)
+	ck(absf(c_iface.currentInventoryCapacity - 35.0) < 0.001,
+		"bare vanilla pass keeps baked capacity: " + str(c_iface.currentInventoryCapacity))
+	# If the bake was lost during await, post still restores the bonus.
+	c_iface.baseCarryWeight = 10.0
 	_vanilla_capacity(c_iface)
 	ck(absf(c_iface.currentInventoryCapacity - 18.0) < 0.001,
-		"bare vanilla pass recomputes without bonus: " + str(c_iface.currentInventoryCapacity))
-	c_appl.on_updatestats_pre()
-	_vanilla_capacity(c_iface)
+		"lost bake yields vanilla capacity: " + str(c_iface.currentInventoryCapacity))
 	c_appl.on_updatestats_post(true)
 	ck(absf(c_iface.currentInventoryCapacity - 35.0) < 0.001,
-		"hooked cycle restores the capacity affix: " + str(c_iface.currentInventoryCapacity))
+		"post restores capacity when bake was lost: " + str(c_iface.currentInventoryCapacity))
 	ck(absf(float(c_iface.inventoryCapacity.text) - 35.0) < 0.05,
 		"header shows the affix capacity: " + c_iface.inventoryCapacity.text)
 
@@ -779,7 +781,7 @@ func _init() -> void:
 	_vanilla_capacity(c_iface)
 	c_appl.on_updatestats_post(true)
 	ck(absf(c_iface.baseCarryWeight - 10.0) < 0.001,
-		"base carry stays vanilla when affixes are gone: " + str(c_iface.baseCarryWeight))
+		"base carry returns to vanilla when affixes are gone: " + str(c_iface.baseCarryWeight))
 	ck(absf(c_iface.currentInventoryCapacity - 18.0) < 0.001,
 		"capacity returns to vanilla when affixes are gone: " + str(c_iface.currentInventoryCapacity))
 	c_iface.free()
