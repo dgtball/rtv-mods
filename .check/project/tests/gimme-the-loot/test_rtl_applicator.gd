@@ -62,6 +62,36 @@ class FakeGameData extends RefCounted:
 class FakeCharacter extends Node:
 	var gameData = null
 
+# Stand-ins for Interface.UpdateStats so the capacity hook can be exercised
+# without the game: the vanilla pass is a plain function, the hook sequence is
+# driven by the test.
+class CarryCharacter extends Node:
+	var overweight_calls: Array = []
+	func Overweight(active: bool) -> void:
+		overweight_calls.append(active)
+
+class CarryGameData extends RefCounted:
+	var overweight := false
+
+class CarryIface extends Node:
+	var baseCarryWeight := 10.0
+	var currentInventoryCapacity := 0.0
+	var currentInventoryWeight := 8.0
+	var inventoryWeightPercentage := 0.0
+	var inventoryCapacity: Label
+	var equipmentCapacity: Label
+	var inventoryWeight: Label
+	var equipment = null
+	var character = null
+	var gameData = null
+	func _init() -> void:
+		inventoryCapacity = Label.new()
+		equipmentCapacity = Label.new()
+		inventoryWeight = Label.new()
+		add_child(inventoryCapacity)
+		add_child(equipmentCapacity)
+		add_child(inventoryWeight)
+
 # аффикс есть, счётчика патронов нет: pre обязан не сохранить снимок, post — не упасть
 class FakeSlotNoCounter extends Resource:
 	var loot_affixes: Array = [{"stat": "ammo_save", "value": 0.9, "unit": "pct"}]
@@ -97,6 +127,38 @@ func _stats_of(groups: Array, name: String) -> Array:
 			for s in g["stats"]:
 				out.append(str(s["stat"]))
 	return out
+
+func _carry_rig() -> Array:
+	var iface := CarryIface.new()
+	var char := CarryCharacter.new()
+	var data := CarryGameData.new()
+	iface.character = char
+	iface.gameData = data
+	iface.equipment = Node.new()
+	iface.add_child(iface.equipment)
+	iface.equipment.add_child(_make_slot({
+		"itemData": {"type": "Clothing", "slots": ["Torso"], "capacity": 5.0, "insulation": 0.0},
+		"loot_affixes": [{"stat": "capacity", "value": 9.0, "unit": "kg"}],
+	}))
+	iface.equipment.add_child(_make_slot({
+		"itemData": {"type": "Clothing", "slots": ["Legs"], "capacity": 3.0, "insulation": 0.0},
+		"loot_affixes": [{"stat": "capacity", "value": 8.0, "unit": "kg"}],
+	}))
+	var appl := Appl.new()
+	var lib := FakeLib.new()
+	lib._caller = iface
+	appl._lib = lib
+	return [iface, appl, lib, char]
+
+# Mirrors the capacity part of Interface.UpdateStats: itemData.capacity plus
+# baseCarryWeight. The test drives pre/post around it itself, which is what
+# lets it insert a reentrant pass in the same window the async wrapper opens.
+func _vanilla_capacity(iface) -> void:
+	var capacity := 0.0
+	for slot in iface.equipment.get_children():
+		if slot.get_child_count() != 0:
+			capacity += float(slot.get_child(0).slotData.itemData.get("capacity", 0.0))
+	iface.currentInventoryCapacity = capacity + float(iface.baseCarryWeight)
 
 func _init() -> void:
 	# пустое или неподходящее снаряжение
@@ -685,6 +747,41 @@ func _init() -> void:
 	ub_appl.free()
 	empty_eq.free()
 	ub_eq.free()
+
+	# --- capacity affix: baked into base so a reentrant pass cannot undo it ---
+	var carry := _carry_rig()
+	var c_iface = carry[0]
+	var c_appl = carry[1]
+	c_appl.on_updatestats_pre()
+	_vanilla_capacity(c_iface)
+	ck(absf(c_iface.currentInventoryCapacity - 35.0) < 0.001,
+		"capacity affix is visible before vanilla computes: " + str(c_iface.currentInventoryCapacity))
+	c_appl.on_updatestats_post(true)
+	# Reentrant UpdateStats: the modloader runs the vanilla body with no hooks.
+	_vanilla_capacity(c_iface)
+	ck(absf(c_iface.currentInventoryCapacity - 35.0) < 0.001,
+		"reentrant pass keeps the capacity affix: " + str(c_iface.currentInventoryCapacity))
+	ck(absf(c_iface.baseCarryWeight - 27.0) < 0.001,
+		"post keeps the affix in base carry: " + str(c_iface.baseCarryWeight))
+	c_appl.on_updatestats_pre()
+	_vanilla_capacity(c_iface)
+	c_appl.on_updatestats_post(true)
+	ck(absf(float(c_iface.inventoryCapacity.text) - 35.0) < 0.05,
+		"header shows the affix capacity: " + c_iface.inventoryCapacity.text)
+
+	# Removing the affixes restores the vanilla base exactly once.
+	for eq_slot in c_iface.equipment.get_children():
+		eq_slot.get_child(0).slotData.loot_affixes = []
+	c_appl.on_updatestats_pre()
+	_vanilla_capacity(c_iface)
+	c_appl.on_updatestats_post(true)
+	ck(absf(c_iface.baseCarryWeight - 10.0) < 0.001,
+		"base carry returns to vanilla when affixes are gone: " + str(c_iface.baseCarryWeight))
+	ck(absf(c_iface.currentInventoryCapacity - 18.0) < 0.001,
+		"capacity falls back to the vanilla sum: " + str(c_iface.currentInventoryCapacity))
+	c_iface.free()
+	c_appl.free()
+	carry[3].free()
 
 	rig.free()
 	appl.free()
