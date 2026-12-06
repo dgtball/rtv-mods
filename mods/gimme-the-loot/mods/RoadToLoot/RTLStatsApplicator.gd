@@ -73,6 +73,7 @@ func setup(lib) -> void:
 	_vitality_owned = (_lib.hook("character-clamp", Callable(self, "_hook_character_clamp"), -999) != -1)
 	_lib.hook("character-_physics_process-pre", Callable(self, "on_physics_process_pre"), 1000)
 	_lib.hook("character-_physics_process-post", Callable(self, "on_physics_process_post"), 1000)
+	_lib.hook("character-overweight-pre", Callable(self, "on_overweight_pre"), 1000)
 	if not _vitality_owned:
 		_lib.hook("character-health-post", Callable(self, "on_health_post"), 1000)
 	_lib.hook("interface-updatestats-pre", Callable(self, "on_updatestats_pre"), 1000)
@@ -281,6 +282,21 @@ func _apply_health_regen(data, delta) -> void:
 
 func on_health_post(delta) -> void:
 	_apply_health_regen(_game_data(_caller()), delta)
+
+func on_overweight_pre(active) -> bool:
+	if not active:
+		return false
+	var iface = _iface()
+	if iface == null or not (iface is Object):
+		return false
+	var cap := float(iface.get("currentInventoryCapacity")) if "currentInventoryCapacity" in iface else 0.0
+	if iface.has_meta(META_CAP_TOTAL):
+		cap = maxf(cap, float(iface.get_meta(META_CAP_TOTAL)))
+	var weight := float(iface.get("currentInventoryWeight")) if "currentInventoryWeight" in iface else 0.0
+	if cap > 0.0 and weight <= cap:
+		_lib.skip_super()
+		return false
+	return false
 
 # --- capacity, insulation, sprint ----------------------------------------
 
