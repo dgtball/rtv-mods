@@ -295,9 +295,7 @@ func on_overweight_pre(active) -> bool:
 		meta_cap = float(iface.get_meta(META_CAP_TOTAL))
 		cap = maxf(cap, meta_cap)
 	var weight := float(iface.get("currentInventoryWeight")) if "currentInventoryWeight" in iface else 0.0
-	var skip := cap > 0.0 and weight <= cap
-	print("[GTL-OW] pre active=", active, " weight=", weight, " cap=", cap, " meta_cap=", meta_cap, " baseCarry=", iface.get("baseCarryWeight"), " skip=", skip)
-	if skip:
+	if cap > 0.0 and weight <= cap:
 		_lib.skip_super()
 		return false
 	return false
@@ -317,7 +315,6 @@ func on_updatestats_pre(_updateLabels = null) -> void:
 	if applied != null and absf(current - float(applied)) < 0.00001:
 		base = float(iface.get_meta(META_BASE_CARRY)) if iface.has_meta(META_BASE_CARRY) else current
 	var bonus := Stats.capacity_bonus(totals_from_equipment(iface.get("equipment")))
-	print("[GTL-CAP] pre cur=", current, " base=", base, " bonus=", bonus, " baked_meta=", applied)
 	if bonus > 0.0:
 		iface.baseCarryWeight = base + bonus
 		iface.set_meta(META_BASE_CARRY, base)
@@ -353,7 +350,6 @@ func _apply_capacity(iface, updateLabels) -> void:
 		iface.set_meta(META_CAP_TOTAL, capacity)
 	elif iface.has_meta(META_CAP_TOTAL):
 		iface.remove_meta(META_CAP_TOTAL)
-	print("[GTL-CAP] post cap=", capacity, " weight=", iface.get("currentInventoryWeight"), " bonus=", bonus, " baked=", baked_survived, " baseCarry=", iface.get("baseCarryWeight"))
 	if capacity <= 0.0:
 		return
 	var weight := float(iface.currentInventoryWeight)

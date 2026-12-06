@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.9] - 2026-12-06
+
+### Changed
+- Minor stability improvements.
+
 ## [1.3.8] - 2026-12-06
 
 ### Fixed
