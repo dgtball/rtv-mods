@@ -292,8 +292,23 @@ func on_world_loot_spawned() -> void:
 	if caller == null or not caller.has_method("get_children"):
 		return
 	var ctx := {"rarity_roll": _caller_rarity_roll()}
-	for sd in World.fresh_slots(caller.get_children()):
-		_roll_into(sd, ctx, false)
+	for c in caller.get_children():
+		if not is_instance_valid(c) or not ("slotData" in c):
+			continue
+		var sd = c.slotData
+		if sd == null or not ("itemData" in sd) or sd.itemData == null:
+			continue
+		if Store.is_stamped(sd):
+			continue
+		# Detach from the scene's shared SlotData before stamping: vanilla/scene
+		# resources may be reused across instances, so mutating in place would leak
+		# affixes into later spawns of the same pickup.
+		var fresh := SlotData.new()
+		_copy_slot_fields(sd, fresh)
+		_roll_into(fresh, ctx, false)
+		c.slotData = fresh
+		if _world_carry != null:
+			_world_carry._scrub_template_rtl(sd)
 
 # Interface.Drop() adds the ground pickup to Map first and only then calls
 # slotData.Update(), which copies vanilla fields and drops the roll. The pre hook
@@ -389,6 +404,18 @@ func _slot_condition(slotData) -> float:
 	if raw == null:
 		return -1.0
 	return float(raw)
+
+static func _copy_slot_fields(src, dst) -> void:
+	if src == null or dst == null:
+		return
+	dst.itemData = src.get("itemData") if src is Object else null
+	if "nested" in src and src.nested is Array:
+		dst.nested = src.nested.duplicate()
+	if "storage" in src and src.storage is Array:
+		dst.storage = src.storage.duplicate()
+	for f in ["condition", "amount", "position", "mode", "zoom", "chamber", "casing", "state"]:
+		if f in src:
+			dst.set(f, src.get(f))
 
 func roll_for(itemData, ctx: Dictionary, rng: RandomNumberGenerator, condition: float = -1.0) -> Dictionary:
 	var cat: String = Category.of_item(itemData)
