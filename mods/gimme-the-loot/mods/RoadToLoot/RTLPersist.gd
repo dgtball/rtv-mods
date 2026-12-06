@@ -57,19 +57,8 @@ func _pending_add_container(slotData) -> void:
 	var uid := RTLSidecar.get_uid(slotData)
 	var found_in_prev := false
 	if uid == "":
-		var prev: Dictionary = _io._sidecar_read()
-		var pbu = prev.get("by_uid", {})
-		if pbu is Dictionary:
-			for puk in pbu.keys():
-				var pe = pbu[puk]
-				if pe is Dictionary and str(pe.get("file", "")) == file and int(pe.get("t", 0)) == t:
-					RTLSidecar.set_uid(slotData, str(puk))
-					uid = str(puk)
-					found_in_prev = true
-					break
-	if uid == "":
 		uid = RTLSidecar.ensure_uid(slotData)
-	if found_in_prev:
+	if uid == "":
 		return
 	_pending_container[id] = {
 		"sd": slotData,
@@ -142,9 +131,6 @@ func _sidecar_write() -> void:
 	var prev_by_uid: Dictionary = {}
 	if prev_raw.has("by_uid") and prev_raw["by_uid"] is Dictionary:
 		prev_by_uid = prev_raw["by_uid"]
-	var prev_by_ft: Dictionary = {}
-	if prev_raw.has("by_ft") and prev_raw["by_ft"] is Dictionary:
-		prev_by_ft = prev_raw["by_ft"]
 	# merge pending container loot
 	var pending_added := 0
 	if _pending_container.size() > 0:
@@ -170,14 +156,7 @@ func _sidecar_write() -> void:
 			if uid_e == "":
 				uid_e = RTLSidecar.get_uid(sd_e)
 			if uid_e == "":
-				for puk in prev_by_uid.keys():
-					var pe = prev_by_uid[puk]
-					if pe is Dictionary and str(pe.get("file", "")) == file2 and int(pe.get("t", 0)) == t2:
-						uid_e = str(puk)
-						if uid_e != "":
-							RTLSidecar.set_uid(sd_e, uid_e)
-							e["uid"] = uid_e
-							break
+				uid_e = RTLSidecar.ensure_uid(sd_e)
 			if uid_e == "":
 				_pending_container.erase(pid)
 				continue
@@ -194,11 +173,6 @@ func _sidecar_write() -> void:
 			else:
 				_collect_grid("cont", cont, items)
 			by_uid[uid_e] = {"t": t2, "a": Store.affixes(sd_e).duplicate(true), "file": file2}
-			var ftk2 := file2 + "|" + str(t2)
-			if not (prev_by_ft.has(ftk2) and prev_by_ft[ftk2] is Array):
-				prev_by_ft[ftk2] = []
-			if prev_by_ft[ftk2] is Array:
-				prev_by_ft[ftk2].append({"uid": uid_e, "a": Store.affixes(sd_e).duplicate(true)})
 			pending_added += 1
 			_pending_container.erase(pid)
 			continue
@@ -238,6 +212,9 @@ func _sidecar_write() -> void:
 	for sd in all_slots:
 		if sd == null:
 			continue
+		if Store.is_non_rollable(sd):
+			Store.scrub_non_rollable(sd)
+			continue
 		var f_live := ""
 		if "itemData" in sd and sd.itemData != null:
 			f_live = str(sd.itemData.file)
@@ -273,10 +250,7 @@ func _sidecar_write() -> void:
 			return
 		_dbg("[RTL-DBG] _sidecar_write: SKIP WRITE (watching but unchanged)")
 		return
-	var by_ft_out: Dictionary = prev_by_ft.duplicate(true)
-	if not (by_ft_out is Dictionary):
-		by_ft_out = {}
-	var payload := {"v": SIDECAR_VERSION, "items": merged, "by_uid": merged_by_uid, "by_ft": by_ft_out}
+	var payload := {"v": SIDECAR_VERSION, "items": merged, "by_uid": merged_by_uid}
 	if not _io._write_sidecar_file(payload):
 		return
 	_dbg("[RTL-DBG] _sidecar_write: wrote items=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (prev_items=" + str(prev_items.size()) + " prev_by_uid=" + str(prev_by_uid.size()) + " new=" + str(items.size()) + ")")
@@ -295,19 +269,29 @@ func _patch_character_save() -> void:
 	var equipment = character.get("equipment")
 	var catalog = character.get("catalog")
 	var copied := 0
+	var cleaned := 0
 	if inventory is Array:
+		for sd in inventory:
+			if Store.scrub_non_rollable(sd):
+				cleaned += 1
 		copied += Store.mirror_list(_live_grid_slots(iface.get("inventoryGrid")), inventory)
 	if equipment is Array:
+		for sd in equipment:
+			if Store.scrub_non_rollable(sd):
+				cleaned += 1
 		copied += Store.mirror_list(_live_equip_slots(iface.get("equipment")), equipment)
 	if catalog is Array:
+		for sd in catalog:
+			if Store.scrub_non_rollable(sd):
+				cleaned += 1
 		copied += Store.mirror_list(_live_grid_slots(iface.get("catalogGrid")), catalog)
-	if copied <= 0:
+	if copied <= 0 and cleaned <= 0:
 		return
 	var err := ResourceSaver.save(character, CHARACTER_PATH)
 	if err != OK:
 		Log.warn("save: could not write the roll into Character.tres (code " + str(err) + ")")
 		return
-	Log.line("save: mirrored " + str(copied) + " roll(s) into Character.tres")
+	Log.line("save: mirrored " + str(copied) + " roll(s), cleaned " + str(cleaned) + " stale non-rollable(s) in Character.tres")
 
 # Vanilla's loop: every child of the grid becomes one saved SlotData, in child
 # order, with no filtering. null keeps the indexes aligned.

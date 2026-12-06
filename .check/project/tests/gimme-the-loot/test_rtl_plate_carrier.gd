@@ -108,7 +108,7 @@ func _init() -> void:
 
 	var boot := Boot.new()
 	var p_plate := _item("AP", "Armor", [])
-	var p_uid := "uid-plate-1"
+	var p_uid := p_plate.file + "|1|1"
 	Sidecar.set_uid(p_plate, p_uid)
 	Store.stamp(p_plate, 2, [{"stat": "wear", "value": 0.15, "unit": "pct"}])
 	var p_rig_sd := SlotData.new()
@@ -120,7 +120,7 @@ func _init() -> void:
 		"by_uid": {p_uid: {"t": 2, "a": [{"stat": "wear", "value": 0.15, "unit": "pct"}], "file": p_plate.file}},
 		"by_ft": {}
 	}
-	var live_plate := _item("AP2", "Armor", [])
+	var live_plate := _item("AP", "Armor", [])
 	Sidecar.set_uid(live_plate, p_uid)
 	var live_rig := SlotData.new()
 	live_rig.itemData = _item("Rig2b", "Rig", ["Rig"])

@@ -242,6 +242,8 @@ func _input(event: InputEvent) -> void:
 func reroll_item(item) -> bool:
 	if item == null or item.slotData == null:
 		return false
+	if item.slotData.itemData == null or not Category.rollable(item.slotData.itemData):
+		return false
 	var ctx := {"rarity_roll": 100}
 	if _debug.force_tier() == 0:
 		ctx["rarity_roll"] = randi_range(1, 100)
@@ -250,6 +252,7 @@ func reroll_item(item) -> bool:
 		r = {"tier": Roll.pick_tier(Roll.tier_weights(ctx, _cfg.freq_mult, 1), randf()),
 			 "affixes": Roll.build_affixes(Category.of_item(item.slotData.itemData), 1, item.slotData.itemData, blocked_stats(), RandomNumberGenerator.new(), _slot_condition(item.slotData))}
 	Store.stamp(item.slotData, r["tier"], r["affixes"])
+	RTLSidecar.ensure_uid(item.slotData)
 	_roll_nested_plates_runtime(item.slotData, ctx, true)
 	if _persist != null: _persist._pending_add_container(item.slotData)
 	_display.paint(item)
@@ -342,21 +345,42 @@ func on_container_storage(containerGrid) -> void:
 	if not (stored is Array):
 		return
 	var nodes: Array = containerGrid.get_children()
-	var count: int = nodes.size()
-	if stored.size() < count:
-		count = stored.size()
-	for i in count:
-		var node = nodes[i]
+	var used_src: Dictionary = {}
+	for node in nodes:
 		if node == null or not ("slotData" in node) or node.slotData == null:
 			continue
 		var src = node.slotData
+		if src == null:
+			continue
+		Store.sanitize_slot(src)
 		var t: int = Store.tier(src)
 		if t <= 0:
 			continue
-		var dst = stored[i]
-		if dst == null:
+		var sid := int(src.get_instance_id())
+		# Find matching storage slot by identity, then by uid. Never copy by index:
+		# grid order is not guaranteed to match container.storage.
+		var dst = null
+		for s in stored:
+			if s != null and s is Object and int(s.get_instance_id()) == sid:
+				dst = s
+				break
+		if dst != null:
+			# Same object as storage entry; nothing to copy.
 			continue
 		var uid := RTLSidecar.get_uid(src)
+		if uid != "":
+			for s in stored:
+				if s != null and s is Object and RTLSidecar.get_uid(s) == uid:
+					dst = s
+					break
+		if dst == null:
+			continue
+		if used_src.has(sid):
+			continue
+		used_src[sid] = true
+		Store.sanitize_slot(dst)
+		if Store.is_non_rollable(dst):
+			continue
 		if uid != "":
 			RTLSidecar.set_uid(dst, uid)
 		Store.stamp(dst, t, Store.affixes(src))

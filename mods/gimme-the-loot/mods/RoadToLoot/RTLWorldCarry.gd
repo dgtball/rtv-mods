@@ -173,10 +173,22 @@ func _detach_drop(node) -> bool:
 # by reference), so never touch the original itemData. If the template points at
 # a rolled itemData, detach it to a clean private copy so sync() cannot re-stamp
 # the template from that live itemData on the next read.
+static func _looks_like_slot_data(obj) -> bool:
+	return obj != null and obj is Object and ("itemData" in obj) and ("condition" in obj or "nested" in obj or "storage" in obj)
+
 static func _scrub_template_rtl(slotData) -> void:
 	if slotData == null or not (slotData is Object):
 		return
 	var itemData = slotData.get("itemData") if "itemData" in slotData else null
+	# Corrupted state: itemData points at a SlotData. Recover the inner itemData
+	# when possible; never duplicate a SlotData into itemData.
+	if _looks_like_slot_data(itemData):
+		var inner = itemData.get("itemData") if (itemData is Object and ("itemData" in itemData)) else null
+		if inner != null and inner is Resource and not _looks_like_slot_data(inner):
+			slotData.itemData = inner
+			itemData = inner
+		else:
+			itemData = null
 	if itemData != null and itemData is Resource and itemData.has_method("duplicate") and (itemData.has_meta("rtl_loot_tier") or itemData.has_meta("rtl_loot_affixes")):
 		var clean = itemData.duplicate()
 		if clean != null and clean is Object:

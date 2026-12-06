@@ -73,26 +73,26 @@ func _init() -> void:
 	# --- sidecar cache: repeated reads reuse the first snapshot ---
 	var path := "user://roadtoloot_moddata.json"
 	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"v": 3, "items": {}, "by_uid": {"u1": {"t": 2, "a": [], "file": "x"}}, "by_ft": {}}))
+	f.store_string(JSON.stringify({"v": 4, "items": {}, "by_uid": {"x|1|1": {"t": 2, "a": [], "file": "x"}}}))
 	f.close()
 	var boot := Boot.new()
 	var first: Dictionary = boot._persist._sidecar_read()
-	ck(first.get("by_uid", {}).has("u1"), "first sidecar read sees u1")
+	ck(first.get("by_uid", {}).has("x|1|1"), "first sidecar read sees u1")
 	var f2 := FileAccess.open(path, FileAccess.WRITE)
-	f2.store_string(JSON.stringify({"v": 3, "items": {}, "by_uid": {"u2": {"t": 3, "a": [], "file": "y"}}, "by_ft": {}}))
+	f2.store_string(JSON.stringify({"v": 4, "items": {}, "by_uid": {"y|1|2": {"t": 3, "a": [], "file": "y"}}}))
 	f2.close()
 	var second: Dictionary = boot._persist._sidecar_read()
-	ck(second.get("by_uid", {}).has("u1") and not second.get("by_uid", {}).has("u2"),
+	ck(second.get("by_uid", {}).has("x|1|1") and not second.get("by_uid", {}).has("y|1|2"),
 		"cached sidecar read ignores a file change")
 	boot._persist._sidecar_invalidate()
 	var third: Dictionary = boot._persist._sidecar_read()
-	ck(third.get("by_uid", {}).has("u2"), "invalidate makes the next read see the file")
+	ck(third.get("by_uid", {}).has("y|1|2"), "invalidate makes the next read see the file")
 
 	# upsert пишет прямо в sidecar и обязан сбросить кэш, иначе новый лут
 	# не увидит свои аффиксы в этой же сессии
-	boot._persist._sidecar_upsert_uid("u3", "z", 2, ["frost"])
+	boot._persist._sidecar_upsert_uid("z|1|3", "z", 2, ["frost"])
 	var after_upsert: Dictionary = boot._persist._sidecar_read()
-	ck(after_upsert.get("by_uid", {}).has("u3"),
+	ck(after_upsert.get("by_uid", {}).has("z|1|3"),
 		"upsert invalidates the cache so the new roll is visible")
 
 	# Read-only contract: _sidecar_read() returns the cached ref, no duplicate.

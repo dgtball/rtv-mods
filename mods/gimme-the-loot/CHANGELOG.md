@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.3.13] - 2026-12-06
+
+### Fixed
+- Fixed items that cannot roll, such as first aid kits, juice and splints, sometimes showing a rarity border and affixes after loading a save.
+
+## [1.3.12] - 2026-12-06
+
+### Fixed
+- Fixed rolls being copied onto the wrong items when storing loot in containers.
+
+## [1.3.11] - 2026-12-06
+
+### Fixed
+- Fixed a crash when opening a container with rolled items.
+
+## [1.3.10] - 2026-12-06
+
+### Fixed
+- Fixed identical items in containers losing their individual rolls after saving and loading.
+
+## [1.3.9] - 2026-12-06
+
+### Fixed
+- Fixed a rare inventory/container corruption that could cause an error when storing some rolled items.
+
 ## [1.3.8] - 2026-12-06
 
 ### Fixed

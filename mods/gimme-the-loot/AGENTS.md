@@ -46,10 +46,11 @@ res://Scripts/NVG.gd = Consumption
 ## Хранение и совместимость
 
 - Аффиксы живут на конкретном экземпляре предмета и переживают подбор, save/load и переход между картами. Вложенные импланты и пластины могут получать `protection` и `Wear`.
-- Sidecar-файл — `user://roadtoloot_moddata.json`, временный — `.tmp`, `SIDECAR_VERSION = 3`. Идентичность предмета держится на мете `rtl_uid`; пластина — на `rtl_plate`. При смене формата поднимать версию и писать миграцию, иначе сохранения игроков перестанут восстанавливаться.
+- Sidecar-файл — `user://roadtoloot_moddata.json`, временный — `.tmp`, `SIDECAR_VERSION = 4`. Идентичность предмета держится только на мете `rtl_uid`, формат uid — `<file>|<ticks>|<rand>`; пластина — на `rtl_plate`. Позиционные ключи (`Nth item with this file`) и `by_ft` (`file|tier`) идентичностью не являются: v4 их не пишет, на чтении отбрасывает, а v2-файл читает один раз для миграции. При смене формата поднимать версию и писать миграцию, иначе сохранения игроков перестанут восстанавливаться.
+- Роллить можно только предметы, для которых `RTLCategory.rollable()` истинно; `RTLStore` отказывает `stamp`/`mirror`/`adopt` для `OTHER` и чистит у них чужую мету/uid при чтении. Это общий барьер, а не проверка в одном пути восстановления.
 - `LootSimulation` пересобирает пикапы на каждой загрузке карты, поэтому роллить можно только заново созданные предметы. Форс-таблица зовёт `SpawnItems()` по разу на предмет и оставляет прежних детей — отсюда фильтр `is_stamped` в `RTLWorld.fresh_slots`.
 - Лог пишется в `user://MCM/gimme-the-loot/gtl.log`; это MCM-папка мода, не путать с папкой сетов VTK.
 
 ## Тесты
 
-`.check/project/tests/gimme-the-loot/`: `test_rtl_applicator`, `test_rtl_category`, `test_rtl_config`, `test_rtl_persist`, `test_rtl_plate_carrier`, `test_rtl_plate_inheritance`, `test_rtl_pool`, `test_rtl_reroll`, `test_rtl_roll`, `test_rtl_rows`, `test_rtl_sidecar_identity`, `test_rtl_stats`, `test_rtl_text`, `test_rtl_wear_armor`, `test_rtl_world`, `test_sidecar`, `test_store`; рядом лежат опоры `rtl_probe_save.gd` и `rtl_probe_slot.gd`. `check.ps1` находит все `test_*.gd` в этой папке автоматически.
+`.check/project/tests/gimme-the-loot/`: `test_rtl_applicator`, `test_rtl_category`, `test_rtl_config`, `test_rtl_non_rollable`, `test_rtl_persist`, `test_rtl_plate_carrier`, `test_rtl_plate_inheritance`, `test_rtl_pool`, `test_rtl_reroll`, `test_rtl_roll`, `test_rtl_rows`, `test_rtl_sidecar_identity`, `test_rtl_stats`, `test_rtl_text`, `test_rtl_wear_armor`, `test_rtl_world`, `test_sidecar`, `test_store`; рядом лежат опоры `rtl_probe_save.gd` и `rtl_probe_slot.gd`. `check.ps1` находит все `test_*.gd` в этой папке автоматически.

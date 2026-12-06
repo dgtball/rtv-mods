@@ -28,6 +28,37 @@ func _iface_node():
 	return boot._iface_node() if boot != null else null
 
 
+func _uid_matches_item(uid: String, itemData) -> bool:
+	if uid == "":
+		return false
+	var file := RTLSidecar._item_file(itemData)
+	if file == "":
+		return true
+	return uid.get_slice("|", 0) == file
+
+
+func _entry_matches_file(entry: Dictionary, itemData) -> bool:
+	var file := RTLSidecar._item_file(itemData)
+	var entry_file := str(entry.get("file", ""))
+	if file == "" or entry_file == "":
+		return true
+	return entry_file == file
+
+
+func _ensure_uid_if_missing(slotData) -> void:
+	var itemData = RTLSidecar._item_data(slotData)
+	if itemData == null:
+		return
+	var uid := RTLSidecar.get_uid(slotData)
+	if uid != "" and _uid_matches_item(uid, itemData):
+		return
+	# A uid is bound to the item file in its prefix. A mismatched uid is copied
+	# poison from another instance; drop it and mint a fresh one for this item.
+	if uid != "":
+		RTLSidecar.set_uid(slotData, "")
+	RTLSidecar.ensure_uid(slotData)
+
+
 func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictionary = {}) -> int:
 	if slotData == null or not ("nested" in slotData):
 		return 0
@@ -40,6 +71,9 @@ func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictiona
 	for i in range(nested.size()):
 		var itemData = nested[i]
 		if itemData == null or not Category.is_armor_plate(itemData):
+			continue
+		if Store.is_non_rollable(itemData):
+			Store.scrub_non_rollable(itemData)
 			continue
 		var shared_res := Store.is_shared_res(itemData)
 		var pre_uid := ""
@@ -74,11 +108,15 @@ func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictiona
 				if pre_tier > 0 or not pre_aff.is_empty():
 					Store.stamp(itemData, pre_tier, pre_aff)
 		if Store.has_tier(itemData):
+			_ensure_uid_if_missing(itemData)
 			continue
 		var uid := RTLSidecar.get_uid(itemData)
+		if uid != "" and not _uid_matches_item(uid, itemData):
+			RTLSidecar.set_uid(itemData, "")
+			uid = ""
 		if uid != "" and by_uid.has(uid):
 			var entry = by_uid[uid]
-			if entry is Dictionary:
+			if entry is Dictionary and _entry_matches_file(entry, itemData):
 				Store.stamp(itemData, int(entry.get("t", 0)), entry.get("a", []))
 				RTLSidecar.set_uid(itemData, uid)
 				if claimed_uids != null:
@@ -106,7 +144,7 @@ func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictiona
 				break
 		if match_count == 1 and match_uid != "" and by_uid.has(match_uid):
 			var entry2 = by_uid[match_uid]
-			if entry2 is Dictionary:
+			if entry2 is Dictionary and _entry_matches_file(entry2, itemData) and _uid_matches_item(match_uid, itemData):
 				Store.stamp(itemData, int(entry2.get("t", 0)), entry2.get("a", []))
 				RTLSidecar.set_uid(itemData, match_uid)
 				if claimed_uids != null:
@@ -201,43 +239,25 @@ func _collect_slots(kind: String, equipment, out: Dictionary) -> void:
 		out[kind + "|" + str(itemData.file) + "|" + str(slot.name)] = {"t": t, "a": Store.affixes(item.slotData)}
 
 
-func _cont_try_by_uid(slotData, item_node, by_uid: Dictionary) -> bool:
+func _try_by_uid(slotData, item_node, by_uid: Dictionary) -> bool:
+	if Store.is_non_rollable(slotData):
+		Store.scrub_non_rollable(slotData)
+		return false
+	var itemData = RTLSidecar._item_data(slotData)
 	var uid = RTLSidecar.get_uid(slotData)
 	if uid == "" or not by_uid.has(uid):
 		return false
+	if not _uid_matches_item(uid, itemData):
+		# A uid belongs to one item file. Anything else is copied poison from
+		# another instance, not identity.
+		RTLSidecar.set_uid(slotData, "")
+		return false
 	var entry_uid = by_uid[uid]
-	if not (entry_uid is Dictionary):
+	if not (entry_uid is Dictionary) or not _entry_matches_file(entry_uid, itemData):
 		return false
 	RTLSidecar.set_uid(slotData, uid)
 	Store.stamp(slotData, int(entry_uid.get("t", 0)), entry_uid.get("a", []))
 	(_display().paint(item_node) if _display() != null else null)
-	return true
-
-
-func _cont_try_by_ft(slotData, item_node, itemData, by_uid: Dictionary, by_ft: Dictionary, used_ft: Dictionary) -> bool:
-	var t_cur := Store.tier(slotData)
-	if t_cur <= 0 or not (by_ft is Dictionary):
-		return false
-	var file_cand := str(itemData.file)
-	var ftk_cand := file_cand + "|" + str(t_cur)
-	if not by_ft.has(ftk_cand) or not (by_ft[ftk_cand] is Array):
-		return false
-	var arr_c = by_ft[ftk_cand]
-	var idx := int(used_ft.get(ftk_cand, 0))
-	if not (arr_c is Array) or idx >= arr_c.size():
-		return false
-	var cand = arr_c[idx]
-	if not (cand is Dictionary):
-		return false
-	var na = cand.get("a", [])
-	var nuid = str(cand.get("uid", ""))
-	if nuid != "":
-		RTLSidecar.set_uid(slotData, nuid)
-		if not by_uid.has(nuid):
-			by_uid[nuid] = {"t": t_cur, "a": na, "file": file_cand}
-	Store.stamp(slotData, t_cur, na)
-	(_display().paint(item_node) if _display() != null else null)
-	used_ft[ftk_cand] = idx + 1
 	return true
 
 
@@ -247,11 +267,7 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 	var by_uid: Dictionary = {}
 	if data.has("by_uid") and data["by_uid"] is Dictionary:
 		by_uid = data["by_uid"]
-	var by_ft: Dictionary = {}
-	if data.has("by_ft") and data["by_ft"] is Dictionary:
-		by_ft = data["by_ft"]
 	var seen: Dictionary = {}
-	var used_ft: Dictionary = {}
 	for item in grid.get_children():
 		if item == null or not ("slotData" in item) or item.slotData == null:
 			continue
@@ -259,32 +275,21 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 		var itemData = slotData.itemData
 		if itemData == null:
 			continue
-		_restore_nested_plates(slotData, by_uid)
-		if kind == "cont":
-			if _cont_try_by_uid(slotData, item, by_uid):
-				continue
-			if _cont_try_by_ft(slotData, item, itemData, by_uid, by_ft, used_ft):
-				continue
-			# fallback: search by_uid by file+tier
-			var t_cur := Store.tier(slotData)
-			var file_cand := str(itemData.file)
-			if t_cur > 0 and by_uid is Dictionary:
-				for puk in by_uid.keys():
-					var pe = by_uid[puk]
-					if pe is Dictionary and str(pe.get("file", "")) == file_cand and int(pe.get("t", 0)) == t_cur:
-						RTLSidecar.set_uid(slotData, str(puk))
-						Store.stamp(slotData, int(pe.get("t", 0)), pe.get("a", []))
-						(_display().paint(item) if _display() != null else null)
-						break
-			continue
+		# Positional legacy keys count every item, non-rollables included: that
+		# is how collectors of the v2 era numbered them.
 		var file: String = str(itemData.file)
 		var n: int = int(seen.get(file, 0))
 		seen[file] = n + 1
-		# The roll now travels inside the save itself. The positional sidecar key
-		# is a fallback for saves written by older builds, so it must never
-		# overwrite a roll that came from metadata: the key is "Nth item with this
-		# file" and a reshuffled grid would hand it to a different item.
+		if Store.is_non_rollable(slotData):
+			Store.scrub_non_rollable(slotData)
+			continue
+		_restore_nested_plates(slotData, by_uid)
+		# Metadata travels inside the save now. It always wins over any sidecar
+		# lookup; the sidecar only fills what an older build failed to write.
 		if Store.has_tier(slotData):
+			_ensure_uid_if_missing(slotData)
+			continue
+		if _try_by_uid(slotData, item, by_uid):
 			continue
 		var entry = data.get(kind + "|" + file + "|" + str(n))
 		if not (entry is Dictionary):
@@ -294,6 +299,7 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 		if not (entry is Dictionary):
 			continue
 		Store.stamp(slotData, int(entry.get("t", 0)), entry.get("a", []))
+		_ensure_uid_if_missing(slotData)
 		(_display().paint(item) if _display() != null else null)
 
 
@@ -303,14 +309,10 @@ func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
 	var by_uid: Dictionary = {}
 	if data.has("by_uid") and data["by_uid"] is Dictionary:
 		by_uid = data["by_uid"]
-	var by_ft: Dictionary = {}
-	if data.has("by_ft") and data["by_ft"] is Dictionary:
-		by_ft = data["by_ft"]
 	var items_dict_fallback: Dictionary = {}
 	if data.has("items") and data["items"] is Dictionary:
 		items_dict_fallback = data["items"]
 	var seen: Dictionary = {}
-	var used_ft: Dictionary = {}
 	var stack: Array = [root]
 	while stack.size() > 0:
 		var cur = stack.pop_back()
@@ -323,21 +325,25 @@ func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
 			if "slotData" in c and c.slotData != null and c.slotData.itemData != null:
 				var slotData_c = c.slotData
 				var itemData = slotData_c.itemData
-				_restore_nested_plates(slotData_c, by_uid)
-				if kind == "cont":
-					if _cont_try_by_uid(slotData_c, c, by_uid):
-						continue
-					if _cont_try_by_ft(slotData_c, c, itemData, by_uid, by_ft, used_ft):
-						continue
 				var file: String = str(itemData.file)
 				var n: int = int(seen.get(file, 0))
 				seen[file] = n + 1
+				if Store.is_non_rollable(slotData_c):
+					Store.scrub_non_rollable(slotData_c)
+					continue
+				_restore_nested_plates(slotData_c, by_uid)
+				if Store.has_tier(slotData_c):
+					_ensure_uid_if_missing(slotData_c)
+					continue
+				if _try_by_uid(slotData_c, c, by_uid):
+					continue
 				var entry = data.get(kind + "|" + file + "|" + str(n))
 				if not (entry is Dictionary):
 					entry = items_dict_fallback.get(kind + "|" + file + "|" + str(n))
 				if not (entry is Dictionary):
 					continue
 				Store.stamp(slotData_c, int(entry.get("t", 0)), entry.get("a", []))
+				_ensure_uid_if_missing(slotData_c)
 				(_display().paint(c) if _display() != null else null)
 
 
@@ -356,10 +362,16 @@ func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
 		var itemData = item.slotData.itemData
 		if itemData == null:
 			continue
+		if Store.is_non_rollable(item.slotData):
+			Store.scrub_non_rollable(item.slotData)
+			continue
 		_restore_nested_plates(item.slotData, by_uid)
 		# Same rule as _apply_grid: metadata wins, the sidecar only fills gaps
 		# left by saves written by older builds.
 		if Store.has_tier(item.slotData):
+			_ensure_uid_if_missing(item.slotData)
+			continue
+		if _try_by_uid(item.slotData, item, by_uid):
 			continue
 		var key := kind + "|" + str(itemData.file) + "|" + str(slot.name)
 		var entry = data.get(key)
@@ -373,6 +385,7 @@ func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
 		if not (entry is Dictionary):
 			continue
 		Store.stamp(item.slotData, int(entry.get("t", 0)), entry.get("a", []))
+		_ensure_uid_if_missing(item.slotData)
 		(_display().paint(item) if _display() != null else null)
 
 

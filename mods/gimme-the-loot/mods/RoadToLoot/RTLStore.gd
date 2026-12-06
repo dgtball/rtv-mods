@@ -2,12 +2,78 @@ extends RefCounted
 
 const Log = preload("res://mods/RoadToLoot/RTLLog.gd")
 const Sidecar = preload("res://mods/RoadToLoot/RTLSidecar.gd")
+const Category = preload("res://mods/RoadToLoot/RTLCategory.gd")
+
+static func _looks_like_slot_data(obj) -> bool:
+	return obj != null and obj is Object and ("itemData" in obj) and ("condition" in obj or "nested" in obj or "storage" in obj)
 
 static func _item_data(slotData):
 	if slotData == null or not (slotData is Object):
 		return null
 	var d = slotData.get("itemData")
-	return d if d != null and d is Object else null
+	if d == null or not (d is Object):
+		return null
+	# Corrupted save/runtime: a SlotData was stored as itemData. Recover inner
+	# ItemData when possible; never treat a SlotData as ItemData.
+	if _looks_like_slot_data(d):
+		var inner = d.get("itemData") if ("itemData" in d) else null
+		if inner != null and inner is Object and not _looks_like_slot_data(inner):
+			if "itemData" in slotData:
+				slotData.itemData = inner
+			return inner
+		return null
+	return d
+
+# ItemData for both a SlotData wrapper and a bare ItemData (nested plates).
+static func _item_data_of(obj):
+	var d = _item_data(obj)
+	if d != null:
+		return d
+	return Sidecar._item_data(obj)
+
+# A real game ItemData always carries file/type/slots. Bare test doubles and
+# partially built objects have none; they are not classified as non-rollable,
+# otherwise every generic stamp target would be refused.
+static func _looks_like_item_data(d) -> bool:
+	return d != null and d is Object and ("type" in d or "slots" in d or "file" in d)
+
+static func is_non_rollable(obj) -> bool:
+	var d = _item_data_of(obj)
+	if d == null or not _looks_like_item_data(d):
+		return false
+	# A classified item always carries its type. Without one the object is only
+	# partially built (or a test double), so it is "unknown" and left alone --
+	# scrubbing it could wipe a real roll before the item is fully initialized.
+	var t = d.get("type")
+	if t == null or str(t).strip_edges() == "":
+		return false
+	return not Category.rollable(d)
+
+static func rollable(obj) -> bool:
+	return not is_non_rollable(obj)
+
+static func _clear_identity(obj) -> void:
+	if obj == null or not (obj is Object):
+		return
+	if obj.has_meta("rtl_uid"):
+		obj.remove_meta("rtl_uid")
+	if obj.has_meta("rtl_plate"):
+		obj.remove_meta("rtl_plate")
+
+# Removes every RTL trace from a non-rollable item. Returns true when something
+# was actually there, so save paths can detect that the file needs a rewrite.
+static func scrub_non_rollable(slotData) -> bool:
+	if slotData == null or not (slotData is Object):
+		return false
+	if not is_non_rollable(slotData):
+		return false
+	var itemData = _item_data_of(slotData)
+	_clear_rtl_meta(slotData)
+	_clear_identity(slotData)
+	if itemData != null and itemData != slotData:
+		_clear_rtl_meta(itemData)
+		_clear_identity(itemData)
+	return true
 
 static func _raw_tier(obj) -> int:
 	if obj == null or not (obj is Object):
@@ -66,6 +132,8 @@ static func _has_rtl_data(obj) -> bool:
 
 static func sync(slotData) -> void:
 	if slotData == null or not (slotData is Object):
+		return
+	if scrub_non_rollable(slotData):
 		return
 	var itemData = _item_data(slotData)
 	if itemData == null or itemData == slotData:
@@ -173,6 +241,8 @@ static func _stamp_one(target, tier: int, arr: Array) -> void:
 	if is_shared_res(target):
 		_clear_rtl_meta(target)
 		return
+	if scrub_non_rollable(target):
+		return
 	if "loot_tier" in target:
 		target.loot_tier = tier
 	if "loot_affixes" in target:
@@ -180,8 +250,29 @@ static func _stamp_one(target, tier: int, arr: Array) -> void:
 	target.set_meta("rtl_loot_tier", tier)
 	target.set_meta("rtl_loot_affixes", arr.duplicate(true))
 
+static func sanitize_slot(slotData) -> void:
+	_sanitize_item_data_slot(slotData)
+	scrub_non_rollable(slotData)
+
+static func _sanitize_item_data_slot(slotData) -> Variant:
+	if slotData == null or not (slotData is Object) or not ("itemData" in slotData):
+		return null
+	var raw = slotData.get("itemData")
+	if not _looks_like_slot_data(raw):
+		return raw if raw is Object else null
+	# Corrupted state: a SlotData was stored as itemData. Recover inner ItemData.
+	var inner = raw.get("itemData") if ("itemData" in raw) else null
+	if inner != null and inner is Object and not _looks_like_slot_data(inner):
+		slotData.itemData = inner
+		return inner
+	return null
+
 static func _unshare_item_data(slotData) -> Variant:
+	var raw = _sanitize_item_data_slot(slotData)
 	var itemData = _item_data(slotData)
+	# If sanitize recovered but _item_data still null (shouldn't happen), use raw.
+	if itemData == null and raw != null and raw is Object and not _looks_like_slot_data(raw):
+		itemData = raw
 	if itemData == null or itemData == slotData or not is_shared_res(itemData):
 		return itemData
 	var dup = itemData.duplicate(true)
@@ -219,6 +310,8 @@ static func stamp(slotData, tier: int, affixes: Array) -> void:
 		_clear_rtl_meta(slotData)
 		Log.warn("stamp refused on shared resource: " + str(slotData.resource_path))
 		return
+	if scrub_non_rollable(slotData):
+		return
 	_stamp_one(slotData, tier, arr)
 	var itemData = _unshare_item_data(slotData)
 	if itemData != null and itemData != slotData:
@@ -235,6 +328,8 @@ static func clear(slotData) -> void:
 
 static func mirror(src, dst) -> bool:
 	if src == null or dst == null:
+		return false
+	if scrub_non_rollable(dst) or scrub_non_rollable(src):
 		return false
 	var t: int = tier(src)
 	var copied := false
@@ -291,6 +386,8 @@ static func mirror_nested(src, dst) -> int:
 # there only if the save itself carried it. Returns true when the item has a roll.
 static func adopt(dst, src) -> bool:
 	if dst == null:
+		return false
+	if scrub_non_rollable(dst):
 		return false
 	if tier(dst) <= 0:
 		if src == null or tier(src) <= 0:

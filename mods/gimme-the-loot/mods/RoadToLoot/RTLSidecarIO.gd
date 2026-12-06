@@ -4,7 +4,7 @@ const Log = preload("res://mods/RoadToLoot/RTLLog.gd")
 
 const SIDECAR_PATH := "user://roadtoloot_moddata.json"
 const SIDECAR_TMP := "user://roadtoloot_moddata.json.tmp"
-const SIDECAR_VERSION := 3
+const SIDECAR_VERSION := 4
 
 var _sidecar_cached: Dictionary = {}
 var _sidecar_cache_valid := false
@@ -59,33 +59,42 @@ func _sidecar_parse() -> Dictionary:
 		Log.warn("sidecar: unreadable, ignoring")
 		return {}
 	var v := int(parsed.get("v", 0))
-	if v != SIDECAR_VERSION and v != 2:
+	if v != SIDECAR_VERSION and v != 2 and v != 3:
 		return {}
+	var out: Dictionary = {}
 	# Positional keys ("Nth item with this file") are not an identity: after a
 	# reload a plain item can occupy that slot and inherit somebody else's roll.
-	# v3 carries the roll in Character.tres and by_uid, so those keys are ignored.
-	# v2 is still read once so an old save migrates before its next write.
-	if v == SIDECAR_VERSION:
-		parsed["items"] = {}
-	if parsed.has("items") and parsed["items"] is Dictionary:
-		var out := {}
+	# v3+ carries the roll in Character.tres and by_uid, so those keys are only
+	# read once from a v2 save, before its first v4 write.
+	out["items"] = {}
+	if v == 2 and parsed.get("items") is Dictionary:
 		out["items"] = parsed["items"]
-		if parsed.has("by_uid") and parsed["by_uid"] is Dictionary:
-			out["by_uid"] = parsed["by_uid"]
-		else:
-			out["by_uid"] = {}
-		if parsed.has("by_ft") and parsed["by_ft"] is Dictionary:
-			out["by_ft"] = parsed["by_ft"]
-		else:
-			out["by_ft"] = {}
+	# by_ft ("file|tier" -> list) is a file-and-tier guess, never an identity.
+	# It was the last way a roll could jump between same-named items, so v4
+	# drops it on read even for a v3 file.
+	out["by_uid"] = _clean_by_uid(parsed.get("by_uid", {}))
+	return out
+
+
+# A uid starts with the item file (see RTLSidecar.ensure_uid). An entry whose
+# key and "file" disagree is copied poison from another instance; drop it so it
+# cannot stamp anything on this load.
+func _clean_by_uid(raw) -> Dictionary:
+	var out: Dictionary = {}
+	if not (raw is Dictionary):
 		return out
-	if parsed.has("by_uid") and parsed["by_uid"] is Dictionary and parsed.has("items") and parsed["items"] is Dictionary:
-		var out2 := {}
-		out2["items"] = parsed["items"]
-		out2["by_uid"] = parsed["by_uid"]
-		out2["by_ft"] = parsed.get("by_ft", {})
-		return out2
-	return {}
+	for k in raw.keys():
+		var entry = raw[k]
+		if not (entry is Dictionary):
+			continue
+		var uid := str(k)
+		if uid == "":
+			continue
+		var file := str(entry.get("file", ""))
+		if file != "" and uid.get_slice("|", 0) != file:
+			continue
+		out[uid] = entry
+	return out
 
 
 func _sidecar_upsert_uid(uid: String, file: String, tier: int, affixes: Array) -> void:
@@ -98,9 +107,6 @@ func _sidecar_upsert_uid(uid: String, file: String, tier: int, affixes: Array) -
 	var items_prev = prev.get("items", {})
 	if not (items_prev is Dictionary):
 		items_prev = {}
-	var by_ft_prev = prev.get("by_ft", {})
-	if not (by_ft_prev is Dictionary):
-		by_ft_prev = {}
 	var new_bu: Dictionary = bu.duplicate(true)
 	new_bu[uid] = {"t": tier, "a": affixes.duplicate(true), "file": file}
-	_write_sidecar_file({"v": SIDECAR_VERSION, "items": items_prev, "by_uid": new_bu, "by_ft": by_ft_prev})
+	_write_sidecar_file({"v": SIDECAR_VERSION, "items": items_prev, "by_uid": new_bu})
