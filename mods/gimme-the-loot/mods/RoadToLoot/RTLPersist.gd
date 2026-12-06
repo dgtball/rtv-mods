@@ -112,7 +112,6 @@ func _retry_sidecar_save() -> void:
 
 func _sidecar_write() -> void:
 	var iface = _iface()
-	_dbg("[RTL-DBG] _sidecar_write: iface=" + str(iface) + " (null=" + str(iface == null) + ")")
 	if iface == null:
 		return
 
@@ -127,7 +126,6 @@ func _sidecar_write() -> void:
 	var container_node = iface.get_node_or_null("Container")
 	var by_uid: Dictionary = {}
 	var prev_raw: Dictionary = _io._sidecar_read()
-	_dbg("[RTL-DBG] _sidecar_write: prev sidecar size=" + str(prev_raw.size()))
 	var prev_by_uid: Dictionary = {}
 	if prev_raw.has("by_uid") and prev_raw["by_uid"] is Dictionary:
 		prev_by_uid = prev_raw["by_uid"]
@@ -182,7 +180,6 @@ func _sidecar_write() -> void:
 		_collect_all_under("cont", container_node, items, by_uid, true)
 	elif cont != null:
 		_collect_grid("cont", cont, items)
-	_dbg("[RTL-DBG] _sidecar_write: collected rolls=" + str(items.size()))
 	var prev_items: Dictionary = {}
 	if prev_raw.has("items") and prev_raw["items"] is Dictionary:
 		prev_items = prev_raw["items"]
@@ -240,20 +237,15 @@ func _sidecar_write() -> void:
 					me["t"] = t_live
 					me["file"] = f_live
 					merged_by_uid[u_live] = me
-	_dbg("[RTL-DBG] _sidecar_write: after merge size=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (_container_watch=" + str(_container_watch) + ")")
 	if merged.is_empty() and merged_by_uid.is_empty():
-		_dbg("[RTL-DBG] _sidecar_write: SKIP WRITE (no rolls)")
 		return
 	if merged.size() == prev_items.size() and merged_by_uid.size() == prev_by_uid.size() and pending_added == 0:
 		if _container_watch <= 0:
-			_dbg("[RTL-DBG] _sidecar_write: SKIP WRITE (no new rolls and not watching)")
 			return
-		_dbg("[RTL-DBG] _sidecar_write: SKIP WRITE (watching but unchanged)")
 		return
 	var payload := {"v": SIDECAR_VERSION, "items": merged, "by_uid": merged_by_uid}
 	if not _io._write_sidecar_file(payload):
 		return
-	_dbg("[RTL-DBG] _sidecar_write: wrote items=" + str(merged.size()) + " by_uid=" + str(merged_by_uid.size()) + " (prev_items=" + str(prev_items.size()) + " prev_by_uid=" + str(prev_by_uid.size()) + " new=" + str(items.size()) + ")")
 	_dbg("sidecar: wrote " + str(merged.size()) + " rolls (new=" + str(items.size()) + ")")
 
 func _patch_character_save() -> void:
@@ -310,12 +302,10 @@ func tick() -> void:
 	return
 
 func on_save_character() -> void:
-	_dbg("[RTL-DBG] HOOK on_save_character called")
 	# Runs on every character save, not only while a container is open: the
 	# metadata pass is what keeps the roll inside the save file itself.
 	_patch_character_save()
 	if _pending_container.is_empty() and _container_watch <= 0:
-		_dbg("[RTL-DBG] HOOK on_save_character: SKIP sidecar write (no pending)")
 		return
 	_sidecar_write()
 
@@ -326,7 +316,6 @@ func on_save_character() -> void:
 
 func on_load_character() -> void:
 	boot._stats_dirty() if boot != null else null
-	_dbg("[RTL-DBG] HOOK on_load_character called")
 	var data: Dictionary = _io._sidecar_read()
 	var data_count := 0
 	if data is Dictionary:
@@ -334,14 +323,11 @@ func on_load_character() -> void:
 			data_count += data["items"].size()
 		if data.has("by_uid") and data["by_uid"] is Dictionary:
 			data_count += data["by_uid"].size()
-	_dbg("[RTL-DBG] on_load_character: data.size=" + str(data_count))
 	if data.is_empty():
 		return
 	var iface = _iface()
-	_dbg("[RTL-DBG] on_load_character: iface=" + str(iface))
 	if iface == null:
 		return
-	_dbg("[RTL-DBG] on_load_character: about to apply grid/cat/slots/cont")
 	_apply_grid("inv", iface.get("inventoryGrid"), data)
 	_apply_grid("cat", iface.get("catalogGrid"), data)
 	var container_node2 = iface.get_node_or_null("Container")
