@@ -173,7 +173,7 @@ static func _roll_one(e: Dictionary, tier: int, rng: RandomNumberGenerator, cond
 	else:
 		value = rng.randf_range(lo, hi)
 		if unit == "pct":
-			value *= 0.01
+			value = snappedf(value * 0.01, 0.01)
 		elif unit == "hp" or unit == "kg":
 			value = float(int(round(value)))
 		elif unit == "rate":

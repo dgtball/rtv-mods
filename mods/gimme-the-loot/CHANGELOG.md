@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.7] - 2026-12-06
+
+### Fixed
+- Fixed false overweight warnings when carried weight was within bonus capacity.
+
+### Changed
+- Rolled percent affix values now use whole-percent steps for consistent totals.
+
 ## [1.3.6] - 2026-12-06
 
 ### Fixed
