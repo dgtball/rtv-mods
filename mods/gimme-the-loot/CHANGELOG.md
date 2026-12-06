@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.8] - 2026-12-06
+
+### Fixed
+- Fixed false overweight warnings when carried weight was within bonus capacity.
+
 ## [1.3.7] - 2026-12-06
 
 ### Fixed

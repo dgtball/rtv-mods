@@ -73,7 +73,7 @@ func setup(lib) -> void:
 	_vitality_owned = (_lib.hook("character-clamp", Callable(self, "_hook_character_clamp"), -999) != -1)
 	_lib.hook("character-_physics_process-pre", Callable(self, "on_physics_process_pre"), 1000)
 	_lib.hook("character-_physics_process-post", Callable(self, "on_physics_process_post"), 1000)
-	_lib.hook("character-overweight-pre", Callable(self, "on_overweight_pre"), 1000)
+	_lib.hook("character-overweight", Callable(self, "on_overweight_pre"), -999)
 	if not _vitality_owned:
 		_lib.hook("character-health-post", Callable(self, "on_health_post"), 1000)
 	_lib.hook("interface-updatestats-pre", Callable(self, "on_updatestats_pre"), 1000)
