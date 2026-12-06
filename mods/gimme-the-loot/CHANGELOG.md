@@ -2,6 +2,9 @@
 
 ## [1.3.1] - 2026-12-02
 
+### Fixed
+- Fixed the overweight warning playing repeatedly when carried weight was within bonus capacity.
+
 ### Changed
 - Updated the affix reference in README.
 
