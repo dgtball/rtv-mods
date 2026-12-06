@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.4] - 2026-12-06
+
+### Fixed
+- Fixed carry capacity from affixes not being applied in some cases.
+
 ## [1.3.3] - 2026-12-06
 
 ### Fixed

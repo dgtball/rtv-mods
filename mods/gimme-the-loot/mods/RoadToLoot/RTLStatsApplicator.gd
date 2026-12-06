@@ -286,25 +286,17 @@ func on_updatestats_pre(_updateLabels = null) -> void:
 	var iface = _caller()
 	if iface == null:
 		return
-	var current := float(iface.baseCarryWeight)
 	var applied = iface.get_meta(META_CARRY_APPLIED) if iface.has_meta(META_CARRY_APPLIED) else null
-	# The bonus stays baked into baseCarryWeight for every later vanilla pass,
-	# including a reentrant UpdateStats that starts while the outer one awaits a
-	# physics frame and therefore never reaches this hook. Restoring the base in
-	# post would let such a pass overwrite the capacity back to the vanilla sum.
-	var base := current
-	if applied != null and absf(current - float(applied)) < 0.00001:
-		base = float(iface.get_meta(META_BASE_CARRY)) if iface.has_meta(META_BASE_CARRY) else current
-	var bonus := Stats.capacity_bonus(totals_from_equipment(iface.get("equipment")))
-	if bonus > 0.0:
-		iface.baseCarryWeight = base + bonus
-		iface.set_meta(META_BASE_CARRY, base)
-		iface.set_meta(META_CARRY_APPLIED, base + bonus)
-	elif iface.has_meta(META_CARRY_APPLIED):
-		# Affixes are gone: put the vanilla base back once, then forget the pair.
+	if applied == null:
+		return
+	# Migrate away from the 1.3.2 pre-bake: it could not survive the
+	# await-physics_frame inside vanilla UpdateStats. Bonus is applied in post.
+	var current := float(iface.baseCarryWeight)
+	if absf(current - float(applied)) < 0.00001:
+		var base := float(iface.get_meta(META_BASE_CARRY)) if iface.has_meta(META_BASE_CARRY) else current
 		iface.baseCarryWeight = base
-		iface.set_meta(META_BASE_CARRY, base)
-		iface.remove_meta(META_CARRY_APPLIED)
+	iface.remove_meta(META_BASE_CARRY)
+	iface.remove_meta(META_CARRY_APPLIED)
 
 func on_updatestats_post(updateLabels) -> void:
 	var iface = _caller()
@@ -321,9 +313,12 @@ func on_updatestats_post(updateLabels) -> void:
 	_apply_walk()
 
 func _apply_capacity(iface, updateLabels) -> void:
-	var capacity := float(iface.currentInventoryCapacity)
+	var bonus := Stats.capacity_bonus(_totals)
+	var capacity := float(iface.currentInventoryCapacity) + bonus
 	if capacity <= 0.0:
 		return
+	if bonus > 0.0:
+		iface.currentInventoryCapacity = capacity
 	var weight := float(iface.currentInventoryWeight)
 	var data = _game_data(iface)
 	var character = iface.get("character")
