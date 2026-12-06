@@ -71,6 +71,7 @@ func setup(lib) -> void:
 	_lib.hook("character-_physics_process-post", Callable(self, "on_physics_process_post"), 1000)
 	if not _vitality_owned:
 		_lib.hook("character-health-post", Callable(self, "on_health_post"), 1000)
+	_lib.hook("interface-updatestats-pre", Callable(self, "on_updatestats_pre"), 1000)
 	_lib.hook("interface-updatestats-post", Callable(self, "on_updatestats_post"), 1000)
 	_lib.hook("interface-platecheck-pre", Callable(self, "on_platecheck_pre"), 1000)
 	_lib.hook("interface-platecheck-post", Callable(self, "on_platecheck_post"), 1000)
@@ -279,7 +280,23 @@ func on_health_post(delta) -> void:
 
 # --- capacity, insulation, sprint ----------------------------------------
 
-func on_updatestats_post(update_labels) -> void:
+func on_updatestats_pre(_updateLabels = null) -> void:
+	var iface = _caller()
+	if iface == null:
+		return
+	var totals := totals_from_equipment(iface.get("equipment"))
+	var bonus := Stats.capacity_bonus(totals)
+	if bonus <= 0.0:
+		return
+	# Vanilla computes overweight from baseCarryWeight; inflate it before the
+	# comparison so the affix capacity is respected and no false overweight
+	# sound/flag transition is triggered.
+	if not iface.has_meta("_rtl_base_carry"):
+		iface.set_meta("_rtl_base_carry", float(iface.baseCarryWeight))
+	iface.baseCarryWeight = float(iface.get_meta("_rtl_base_carry")) + bonus
+	iface.set_meta("_rtl_carry_bonus_applied", true)
+
+func on_updatestats_post(updateLabels) -> void:
 	var iface = _caller()
 	if iface == null:
 		return
@@ -288,24 +305,32 @@ func on_updatestats_post(update_labels) -> void:
 	_aim_dirty = true
 	_gadget_dirty = true
 	_totals = totals_from_equipment(iface.get("equipment"))
-	_apply_capacity(iface, update_labels)
+	var pre_applied := false
+	if iface.has_meta("_rtl_base_carry"):
+		iface.baseCarryWeight = float(iface.get_meta("_rtl_base_carry"))
+		iface.remove_meta("_rtl_base_carry")
+		pre_applied = iface.has_meta("_rtl_carry_bonus_applied")
+		iface.remove_meta("_rtl_carry_bonus_applied")
+	_apply_capacity(iface, updateLabels, pre_applied)
 	_apply_insulation(iface)
 	_apply_sprint()
 	_apply_walk()
 
-func _apply_capacity(iface, update_labels) -> void:
+func _apply_capacity(iface, updateLabels, pre_applied: bool = false) -> void:
 	var bonus := Stats.capacity_bonus(_totals)
-	if bonus <= 0.0:
+	if bonus <= 0.0 and not pre_applied:
 		return
-	var capacity := float(iface.currentInventoryCapacity) + bonus
-	iface.currentInventoryCapacity = capacity
+	var capacity := float(iface.currentInventoryCapacity)
+	if not pre_applied:
+		capacity += bonus
+		iface.currentInventoryCapacity = capacity
 	var weight := float(iface.currentInventoryWeight)
 	var data = _game_data(iface)
 	var character = iface.get("character")
 	if data != null and character != null and weight <= capacity:
 		if data.get("overweight") == true:
 			character.Overweight(false)
-	if not update_labels or capacity <= 0.0:
+	if not updateLabels or capacity <= 0.0:
 		return
 	var percentage := weight / capacity
 	iface.inventoryWeightPercentage = percentage
