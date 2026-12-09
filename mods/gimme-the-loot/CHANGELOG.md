@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.15] - 2026-12-09
+
+### Fixed
+- Fixed the GTL affixes panel not opening when Evolve is installed.
+
 ## [1.3.14] - 2026-12-06
 
 ### Fixed

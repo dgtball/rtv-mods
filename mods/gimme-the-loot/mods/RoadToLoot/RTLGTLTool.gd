@@ -4,10 +4,10 @@ const AffixPanel = preload("res://mods/RoadToLoot/RTLAffixPanel.gd")
 const StatsAppl = preload("res://mods/RoadToLoot/RTLStatsApplicator.gd")
 const Stats = preload("res://mods/RoadToLoot/RTLStats.gd")
 
-const TOOLS_BUTTONS_PATH := "Tools/Buttons/Margin/Buttons"
-const TOOLS_BUTTONS_PANEL_PATH := "Tools/Buttons"
 const TOOLS_PATH := "Tools"
-const TOOLS_TEMPLATE_PAGE := "Crafting"
+const TOOLS_BUTTONS_REL := "Buttons/Margin/Buttons"
+const TOOLS_BUTTONS_PANEL_REL := "Buttons"
+const TOOLS_TEMPLATE_REL := "Crafting"
 const GTL_BUTTON_NAME := "GTL"
 
 const PANEL_GEOMETRY := ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom",
@@ -78,12 +78,30 @@ func _gtl_caller_iface():
 		return null
 	return caller
 
+# UI mods (Evolve, for one) reparent `Interface/Tools` into their own tab
+# container, so `iface.get_node_or_null("Tools")` only works until the first
+# open. Prefer the interface's own `toolsUI` reference: it survives reparenting.
+func _tools_of(iface):
+	if iface == null or not (iface is Node) or not is_instance_valid(iface):
+		return null
+	var tools = iface.get("toolsUI") if "toolsUI" in iface else null
+	if tools == null or not (tools is Node) or not is_instance_valid(tools):
+		tools = iface.get_node_or_null(TOOLS_PATH)
+	if tools == null or not (tools is Node) or not is_instance_valid(tools):
+		tools = iface.find_child(TOOLS_PATH, true, false)
+	return tools
+
+func _buttons_of(iface):
+	var tools = _tools_of(iface)
+	if tools == null:
+		return null
+	return tools.get_node_or_null(TOOLS_BUTTONS_REL)
 
 func _inject_gtl(iface) -> void:
 	if iface == null or not (iface is Node):
 		return
 	_gtl_iface = iface
-	var buttons = iface.get_node_or_null(TOOLS_BUTTONS_PATH)
+	var buttons = _buttons_of(iface)
 	if buttons == null:
 		return
 	if _affix_panel == null:
@@ -133,7 +151,8 @@ func _ensure_gtl_panel(iface) -> void:
 		panel.hide()
 
 func _copy_panel_geometry(iface, panel: Control) -> void:
-	var template = iface.get_node_or_null(TOOLS_PATH + "/" + TOOLS_TEMPLATE_PAGE)
+	var tools = _tools_of(iface)
+	var template = tools.get_node_or_null(TOOLS_TEMPLATE_REL) if tools != null else null
 	if template == null or not (template is Control):
 		return
 	for prop in PANEL_GEOMETRY:
@@ -171,7 +190,7 @@ func _rebuild_gtl_content(iface) -> void:
 func _replace_gtl_panel(iface, panel: Control) -> bool:
 	if iface == null or not (iface is Node):
 		return false
-	var tools = iface.get_node_or_null(TOOLS_PATH)
+	var tools = _tools_of(iface)
 	if tools == null:
 		return false
 	_remove_gtl_panel_root()
@@ -208,7 +227,8 @@ func _make_room_tools_buttons(iface, buttons, rows_before: int) -> void:
 	var rows_after: int = _count_grid_rows(buttons)
 	if rows_after <= rows_before:
 		return
-	var panel = iface.get_node_or_null(TOOLS_BUTTONS_PANEL_PATH)
+	var tools = _tools_of(iface)
+	var panel = tools.get_node_or_null(TOOLS_BUTTONS_PANEL_REL) if tools != null else null
 	var margin = buttons.get_parent()
 	if panel == null or margin == null or not (panel is Control):
 		return
