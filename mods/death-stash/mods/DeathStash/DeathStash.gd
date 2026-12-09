@@ -17,6 +17,9 @@ var _state: Dictionary = Store.empty_state()
 var _spawned: Dictionary = {}
 var _hooks_registered := false
 var _last_capture_ms := -999999
+var _active_stash_id := ""
+var _active_container = null
+var _active_tab_id := "inventory"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -30,6 +33,8 @@ func _ready() -> void:
 	_ui = UIScript.new()
 	_ui.name = "DeathStashUI"
 	add_child(_ui)
+	if _ui.has_signal("tab_changed") and not _ui.is_connected("tab_changed", Callable(self, "_on_tab_changed")):
+		_ui.connect("tab_changed", Callable(self, "_on_tab_changed"))
 	get_tree().node_added.connect(_on_node_added)
 	call_deferred("_try_register")
 	call_deferred("_refresh_spawns")
@@ -109,10 +114,240 @@ func _on_reset_pre() -> void:
 	call_deferred("_refresh_spawns")
 
 func _on_interact_pre() -> void:
-	pass
+	var lib = _get_modlib()
+	if lib == null:
+		return
+	var container = _obj_get(lib, "_caller", null)
+	if container == null or not is_instance_valid(container):
+		return
+	if not (container is Object) or not container.has_meta(META_ID):
+		return
+	var stash_id := str(container.get_meta(META_ID))
+	if stash_id == "":
+		return
+	var stash := Store.find_stash(_state, stash_id)
+	if stash.is_empty():
+		return
+	var iface = _find_interface()
+	if iface == null:
+		return
+	_active_stash_id = stash_id
+	_active_container = container
+	if _ui != null and is_instance_valid(_ui):
+		if _ui.has_method("attach"):
+			_ui.attach(iface)
+		if _ui.has_signal("tab_changed") and not _ui.is_connected("tab_changed", Callable(self, "_on_tab_changed")):
+			_ui.connect("tab_changed", Callable(self, "_on_tab_changed"))
+	_load_stash_into_container(container, stash, "inventory")
+	if _ui != null and is_instance_valid(_ui) and _ui.has_method("open"):
+		_ui.open("inventory")
+	call_deferred("_apply_active_tab")
+
+func _on_tab_changed(tab_id: String) -> void:
+	if not (tab_id in ["inventory", "equipment", "furniture"]):
+		return
+	if tab_id == _active_tab_id:
+		return
+	var iface = _find_interface()
+	_sync_container_to_active_stash(iface)
+	_active_tab_id = tab_id
+	_apply_active_tab()
+
+func _apply_active_tab() -> void:
+	if _active_stash_id == "" or _active_container == null or not is_instance_valid(_active_container):
+		return
+	var stash := Store.find_stash(_state, _active_stash_id)
+	if stash.is_empty():
+		return
+	var iface = _find_interface()
+	if iface == null:
+		return
+	# Ensure UI-attached tab is reflected on first deferred apply/open.
+	var desired_tab := _active_tab_id
+	if _ui != null and is_instance_valid(_ui) and _ui.has_method("active_tab"):
+		var ui_tab := str(_ui.active_tab())
+		if ui_tab in ["inventory", "equipment", "furniture"]:
+			desired_tab = ui_tab
+	if desired_tab != _active_tab_id:
+		_sync_container_to_active_stash(iface)
+		_active_tab_id = desired_tab
+		stash = Store.find_stash(_state, _active_stash_id)
+		if stash.is_empty():
+			return
+	_load_stash_into_container(_active_container, stash, _active_tab_id)
+	var iface_container = _obj_get(iface, "container", null)
+	if iface_container == _active_container:
+		if iface.has_method("UpdateContainerGrid"):
+			iface.UpdateContainerGrid()
+		if iface.has_method("FillContainerGrid"):
+			iface.FillContainerGrid()
+
+func _load_stash_into_container(container, stash: Dictionary, tab_id: String) -> void:
+	if container == null or not is_instance_valid(container):
+		return
+	var records = Store._arr(stash, tab_id)
+	if not (records is Array):
+		records = []
+	if _obj_has(container, "loot"):
+		var loot = _obj_get(container, "loot", null)
+		if typeof(loot) == TYPE_ARRAY:
+			container.set("loot", [])
+		elif typeof(loot) == TYPE_DICTIONARY:
+			container.set("loot", {})
+	if _obj_has(container, "storage"):
+		container.set("storage", _records_to_slotdata_array(records))
+	if _obj_has(container, "storaged"):
+		container.set("storaged", true)
+
+func _records_to_slotdata_array(records: Array) -> Array:
+	var out: Array = []
+	for rec in records:
+		if typeof(rec) != TYPE_DICTIONARY:
+			continue
+		var slot = _record_to_slotdata(rec)
+		if slot != null:
+			out.append(slot)
+	return out
+
+func _record_to_slotdata(record: Dictionary):
+	if typeof(record) != TYPE_DICTIONARY:
+		return null
+	var file := str(record.get("file", ""))
+	if file == "":
+		return null
+	if not ResourceLoader.exists(file):
+		return null
+	var item_res = load(file)
+	if item_res == null:
+		return null
+	var slot = SlotData.new()
+	_set_slot_field(slot, "itemData", item_res)
+	_set_slot_field(slot, "amount", int(record.get("amount", 1)))
+	_set_slot_field(slot, "condition", float(record.get("condition", 100.0)))
+	_set_slot_field(slot, "state", int(record.get("state", 0)))
+	_set_slot_field(slot, "chamber", int(record.get("chamber", 0)))
+	_set_slot_field(slot, "mode", int(record.get("mode", 0)))
+	_set_slot_field(slot, "zoom", float(record.get("zoom", 1.0)))
+	_set_slot_field(slot, "casing", bool(record.get("casing", false)))
+	_set_slot_field(slot, "position", int(record.get("position", 0)))
+	var gp = record.get("grid_position", null)
+	if typeof(gp) == TYPE_DICTIONARY:
+		_set_slot_field(slot, "gridPosition", Vector2(float(gp.get("x", 0.0)), float(gp.get("y", 0.0))))
+	_set_slot_field(slot, "gridRotated", bool(record.get("grid_rotated", false)))
+	var nested = record.get("nested", null)
+	if typeof(nested) == TYPE_ARRAY:
+		_set_slot_field(slot, "nested", _restore_nested(nested))
+	var storage = record.get("storage", null)
+	if typeof(storage) == TYPE_ARRAY:
+		_set_slot_field(slot, "storage", _restore_nested(storage))
+	return slot
+
+func _restore_nested(arr: Array) -> Array:
+	var out: Array = []
+	for entry in arr:
+		if typeof(entry) == TYPE_DICTIONARY:
+			if entry.has("file"):
+				var slot = _record_to_slotdata(entry)
+				if slot != null:
+					out.append(slot)
+				continue
+			if entry.has("resource_path"):
+				var path := str(entry.get("resource_path", ""))
+				if path != "" and ResourceLoader.exists(path):
+					var res = load(path)
+					if res != null:
+						out.append(res)
+				continue
+			out.append(entry.duplicate(true))
+			continue
+		out.append(entry)
+	return out
+
+func _set_slot_field(slot, field: String, value) -> void:
+	if slot == null:
+		return
+	if _obj_has(slot, field):
+		slot.set(field, value)
+		return
+	for prop in slot.get_property_list():
+		if typeof(prop) == TYPE_DICTIONARY and str(prop.get("name", "")) == field:
+			slot.set(field, value)
+			return
+
+func _sync_container_to_active_stash(iface) -> void:
+	if _active_stash_id == "" or _active_container == null or not is_instance_valid(_active_container):
+		return
+	if iface == null or not is_instance_valid(iface):
+		return
+	var iface_container = _obj_get(iface, "container", null)
+	if iface_container != _active_container:
+		return
+	var grid = _node_prop(iface, "containerGrid")
+	if grid == null or not is_instance_valid(grid):
+		return
+	var stash := Store.find_stash(_state, _active_stash_id)
+	if stash.is_empty():
+		return
+	var tab_id := _active_tab_id
+	if not ["inventory", "equipment", "furniture"].has(tab_id):
+		tab_id = "inventory"
+	stash[tab_id] = _capture_grid(grid)
+	_state = Store.upsert_stash(_state, stash)
+	_save_state()
 
 func _on_storage_post(_grid) -> void:
-	pass
+	var lib = _get_modlib()
+	var container = _obj_get(lib, "_caller", null) if lib != null else null
+	if container == null or not is_instance_valid(container):
+		return
+	if _active_container == null or container != _active_container:
+		return
+	var stash_id := ""
+	if container is Object and container.has_meta(META_ID):
+		stash_id = str(container.get_meta(META_ID))
+	if stash_id == "" or stash_id != _active_stash_id:
+		return
+	var iface = _find_interface()
+	_sync_container_to_active_stash(iface)
+	_finalize_active_if_empty()
+
+func _finalize_active_if_empty() -> void:
+	if _active_stash_id == "":
+		return
+	var stash := Store.find_stash(_state, _active_stash_id)
+	if stash.is_empty():
+		_clear_active_state()
+		return
+	if not Store.is_empty_stash(stash):
+		return
+	var stash_id := _active_stash_id
+	_state = Store.remove_stash(_state, stash_id)
+	_save_state()
+	var node = _spawned.get(stash_id, null)
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+	_spawned.erase(stash_id)
+	_clear_active_state()
+	_sync_marker()
+
+func _clear_active_state() -> void:
+	_active_stash_id = ""
+	_active_container = null
+	if _ui != null and is_instance_valid(_ui) and _ui.has_method("close"):
+		_ui.close()
+
+func _process(_delta: float) -> void:
+	if _active_stash_id == "" or _active_container == null:
+		return
+	if not is_instance_valid(_active_container):
+		_clear_active_state()
+		return
+	var iface = _find_interface()
+	var iface_container = _obj_get(iface, "container", null) if iface != null else null
+	if iface == null or iface_container != _active_container:
+		_sync_container_to_active_stash(iface)
+		_finalize_active_if_empty()
+		_clear_active_state()
 
 func _refresh_spawns() -> void:
 	var tree := get_tree()
