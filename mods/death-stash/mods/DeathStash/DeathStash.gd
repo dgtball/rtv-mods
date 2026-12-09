@@ -14,6 +14,7 @@ var _config = ConfigScript.new()
 var _marker = null
 var _ui = null
 var _state: Dictionary = Store.empty_state()
+var _spawned: Dictionary = {}
 var _hooks_registered := false
 var _last_capture_ms := -999999
 
@@ -31,9 +32,16 @@ func _ready() -> void:
 	add_child(_ui)
 	get_tree().node_added.connect(_on_node_added)
 	call_deferred("_try_register")
+	call_deferred("_refresh_spawns")
 
-func _on_node_added(_node: Node) -> void:
-	pass
+func _on_node_added(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	if node == tree.current_scene:
+		call_deferred("_refresh_spawns")
 
 func _try_register() -> void:
 	if _hooks_registered:
@@ -98,12 +106,105 @@ func _on_reset_pre() -> void:
 	_state = Store.add_stash(_state, stash, str(_config.keep_mode))
 	_save_state()
 	print(LOG + "Captured death stash " + str(stash.get("id", "")) + " on " + map_name + " (" + str(inventory.size()) + "/" + str(equipment.size()) + "/" + str(furniture.size()) + ")")
+	call_deferred("_refresh_spawns")
 
 func _on_interact_pre() -> void:
 	pass
 
 func _on_storage_post(_grid) -> void:
 	pass
+
+func _refresh_spawns() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	var scene := tree.current_scene
+	if scene == null or not is_instance_valid(scene):
+		_sync_marker()
+		return
+	var map_name := _current_map_name()
+	var wanted_list := Store.stashes_for_map(_state, map_name)
+	var wanted: Dictionary = {}
+	for stash in wanted_list:
+		if typeof(stash) != TYPE_DICTIONARY:
+			continue
+		var id := str(stash.get("id", ""))
+		if id == "":
+			continue
+		wanted[id] = stash
+		var existing = _spawned.get(id, null)
+		if existing != null and is_instance_valid(existing):
+			continue
+		_spawned.erase(id)
+		_spawn_stash(scene, stash)
+	var to_remove: Array = []
+	for key in _spawned.keys():
+		var id := str(key)
+		var node = _spawned.get(id, null)
+		var stale := not wanted.has(id) or node == null or not is_instance_valid(node)
+		if stale:
+			to_remove.append(id)
+			if node != null and is_instance_valid(node):
+				node.queue_free()
+	for id in to_remove:
+		_spawned.erase(str(id))
+	_sync_marker()
+
+func _spawn_stash(scene: Node, stash: Dictionary) -> void:
+	var id := str(stash.get("id", ""))
+	if id == "" or scene == null or not is_instance_valid(scene):
+		return
+	if not ResourceLoader.exists(CRATE_SCENE):
+		push_warning(LOG + "Crate scene missing: " + CRATE_SCENE)
+		return
+	var packed = load(CRATE_SCENE)
+	if packed == null or not (packed is PackedScene):
+		push_warning(LOG + "Failed to load crate scene: " + CRATE_SCENE)
+		return
+	var node = (packed as PackedScene).instantiate()
+	if node == null:
+		return
+	node.name = "DeathStash_" + id
+	node.set_meta(META_ID, id)
+	if node is Node3D:
+		var pos = stash.get("position", null)
+		if typeof(pos) == TYPE_DICTIONARY:
+			(node as Node3D).global_position = Vector3(
+				float(pos.get("x", 0.0)),
+				float(pos.get("y", 0.0)),
+				float(pos.get("z", 0.0))
+			)
+	_prepare_container(node)
+	scene.add_child(node)
+	_spawned[id] = node
+
+func _prepare_container(node: Node) -> void:
+	if node == null:
+		return
+	if _obj_has(node, "loot"):
+		var loot = _obj_get(node, "loot", null)
+		if typeof(loot) == TYPE_ARRAY:
+			node.set("loot", [])
+		elif typeof(loot) == TYPE_DICTIONARY:
+			node.set("loot", {})
+	if _obj_has(node, "storage"):
+		var storage = _obj_get(node, "storage", null)
+		if typeof(storage) == TYPE_ARRAY:
+			node.set("storage", [])
+		elif typeof(storage) == TYPE_DICTIONARY:
+			node.set("storage", {})
+	if _obj_has(node, "storaged"):
+		node.set("storaged", true)
+	if _obj_has(node, "locked"):
+		node.set("locked", false)
+
+func _sync_marker() -> void:
+	if _marker == null or not is_instance_valid(_marker):
+		return
+	if _marker.has_method("set_enabled"):
+		_marker.set_enabled(bool(_config.marker_enabled))
+	if _marker.has_method("set_targets"):
+		_marker.set_targets(_spawned.duplicate())
 
 func _is_real_death(gd) -> bool:
 	if not bool(_obj_get(gd, "isDead", false)):
