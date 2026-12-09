@@ -1,7 +1,7 @@
 [mod]
 name="Death Stash"
 id="death-stash"
-version="0.1.0"
+version="0.1.1"
 
 [autoload]
 DeathStash="res://mods/DeathStash/DeathStash.gd"

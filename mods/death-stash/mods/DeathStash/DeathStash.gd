@@ -133,6 +133,7 @@ func _on_interact_pre() -> void:
 		return
 	_active_stash_id = stash_id
 	_active_container = container
+	_active_tab_id = "inventory"
 	if _ui != null and is_instance_valid(_ui):
 		if _ui.has_method("attach"):
 			_ui.attach(iface)
