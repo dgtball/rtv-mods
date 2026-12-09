@@ -1,0 +1,11 @@
+[mod]
+name="Death Stash"
+id="death-stash"
+version="0.1.0"
+
+[autoload]
+DeathStash="res://mods/DeathStash/DeathStash.gd"
+
+[hooks]
+res://Scripts/Loader.gd = ResetCharacter
+res://Scripts/LootContainer.gd = Interact, Storage
