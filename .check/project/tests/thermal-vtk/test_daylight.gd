@@ -19,7 +19,7 @@ func _init() -> void:
 
 func _run() -> void:
 	t_factor_for_light()
-	t_quad_gain()
+	t_canvas_gain()
 	t_estimate_light()
 	t_estimate_terms()
 	t_night_gate()
@@ -49,17 +49,19 @@ func t_factor_for_light() -> void:
 	ck(near(D.factor_for_light(1.0, 0.22, 1.0), 1.0), "floor 1.0 is the vanilla exposure")
 	ck(not is_nan(D.factor_for_light(0.0)), "zero light stays finite")
 
-func t_quad_gain() -> void:
-	# The spatial quad samples the linear pre-tonemap frame. The old 0.12 floor
-	# was calibrated for the post-tonemap canvas and crushed daylight into the
-	# darkest palette stop; the quad needs a much shallower one-sided trim.
-	ck(D.QUAD_FLOOR > D.FLOOR, "quad floor is shallower than the retired canvas floor")
-	ck(near(D.quad_gain(1.7, 3.4, false), 1.7 * D.QUAD_FLOOR), "bright day keeps a mid-ladder gain")
-	ck(near(D.quad_gain(1.7, 1.0, false), 1.7 * D.QUAD_FLOOR), "the quad floor dominates the retired target on lit days")
-	ck(near(D.quad_gain(1.7, 0.2, false), 1.7), "dim scene keeps the vanilla gain")
-	ck(near(D.quad_gain(1.7, 1.0, false, 0.8), 1.7 * 0.8), "a target lever above the floor still moves the quad gain")
-	ck(near(D.quad_gain(1.7, 3.4, false, D.TARGET, D.QUAD_FLOOR, 0.0), 1.7), "daylight strength off keeps the vanilla quad gain")
-	ck(near(D.quad_gain(1.7, 3.4, true), 1.7), "night gate wins over the daylight estimate")
+func t_canvas_gain() -> void:
+	# The palette is back in the post-tonemap canvas, so the original FLOOR
+	# calibration applies: a one-sided level trim, vanilla at night.
+	ck(near(D.factor_for_light(3.4), D.FLOOR), "a blinding scene bottoms out at the canvas floor")
+	ck(near(D.factor_for_light(1.0), D.TARGET), "clear noon lands on TARGET")
+	ck(near(D.factor_for_light(0.2), 1.0), "a dim scene keeps the vanilla gain")
+	ck(near(D.strength_factor(D.FLOOR, 0.0), 1.0), "daylight strength off restores the vanilla factor")
+	ck(near(D.strength_factor(D.FLOOR, 1.0), D.FLOOR), "daylight strength on applies the model in full")
+	ck(near(D.night_gate(D.FLOOR, true), 1.0), "the night gate wins over the daylight factor")
+	ck(near(D.night_gate(D.FLOOR, false), D.FLOOR), "a live sun keeps the factor")
+	var src := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKDaylight.gd")
+	ck(not src.contains("QUAD_FLOOR"), "the retired quad floor is gone")
+	ck(not src.contains("func quad_gain"), "the retired quad gain is gone")
 
 func t_estimate_light() -> void:
 	ck(near(D.estimate_light({}), 0.0), "an empty snapshot estimates nothing")

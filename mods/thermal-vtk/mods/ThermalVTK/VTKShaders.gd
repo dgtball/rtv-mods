@@ -32,4 +32,3 @@ static func ring_scoped() -> Shader:
 static func mine_scoped() -> Shader:
 	return MINE_SCOPED_SRC
 
-
