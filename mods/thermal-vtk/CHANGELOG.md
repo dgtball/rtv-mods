@@ -1,69 +1,21 @@
 # Changelog
 
-## [2.11.10] - 2026-12-04
+## [2.11.9] - 2026-12-13
 
 ### Changed
 
-- Removed the grenade X-ray trigger.
-
-## [2.11.9] - 2026-12-04
-
-### Changed
-
-- World brightness is now fixed by default and only adjustable from the live panel (F9).
-- Updated default trigger ranges and timings.
-
-## [2.11.8] - 2026-12-04
-
-### Changed
-
-- Thermal view is dimmer by default and gets a small brightness boost after 19:00.
-- Live panel (F9) now adjusts world brightness and palette brightness.
-
-## [2.11.7] - 2026-12-04
+- Thermal palettes are now flat single-colour images: Classic violet, Amber, Forest green and Ice blue.
+- Walls, props and graffiti now take the thermal palette everywhere in the world.
 
 ### Fixed
 
-- NPC and mine highlights keep their own colors in thermal view.
+- NPC outlines and mine highlights keep their exact colours in every palette.
 
-### Changed
-
-- Default world brightness lowered for a more natural picture.
-
-## [2.11.6] - 2026-12-04
+## [2.11.2] - 2026-12-07
 
 ### Fixed
 
-- ESP highlights no longer show through walls or over the weapon/optic.
-
-### Changed
-
-- Live panel (F9) restored with world brightness and highlight softness sliders.
-
-## [2.11.5] - 2026-12-04
-
-### Changed
-
-- Thermal vision now uses a single stable brightness profile instead of adjusting itself for day and night.
-
-## [2.11.4] - 2026-12-03
-
-### Changed
-
-- Ice palette shifted toward blue/cyan tones.
-
-## [2.11.3] - 2026-12-03
-
-### Fixed
-
-- Fixed thermal palette not applying.
-
-## [2.11.2] - 2026-12-03
-
-### Fixed
-
-- Thermal palette now covers the full 3D view, including decals and transparent world edges near walls.
-- NPC outlines and mine highlights keep their exact colours on top of the thermal view.
+- Adjusted the Ice palette to blue-cyan tones.
 
 ## [2.11.1] - 2026-12-03
 
