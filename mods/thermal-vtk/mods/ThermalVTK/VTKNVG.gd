@@ -54,6 +54,8 @@ var _esp_guard: bool = false
 
 var _mat_mine: StandardMaterial3D = null
 var _mat_mine_scoped: ShaderMaterial = null
+# Shared alpha marker: the canvas keeps mine pixels exactly coloured.
+var _mat_mine_mark: ShaderMaterial = null
 var _current_mine_material: Material = null
 var _mine_scoped: bool = false
 
@@ -110,8 +112,12 @@ func _ready() -> void:
 	# Direct mine display material for main-view shells. Scoped non-PIP optics
 	# swap to a flat shader that crosses the vanilla Mask but still respects
 	# opaque depth; both materials are built once and only swapped per state.
+	_mat_mine_mark = ShaderMaterial.new()
+	_mat_mine_mark.shader = Shaders.mark_los()
 	_mat_mine = _mine_display_material(_mine_color)
 	_mat_mine_scoped = _scoped_mine_material(_mine_color)
+	_mat_mine.next_pass = _mat_mine_mark
+	_mat_mine_scoped.next_pass = _mat_mine_mark
 	_current_mine_material = _mat_mine
 
 	get_tree().node_added.connect(_on_node_added)
@@ -162,8 +168,13 @@ func _refresh_mine_material() -> void:
 	if _mat_mine == null:
 		_mat_mine = _mine_display_material(_mine_color)
 	_mat_mine.albedo_color = Color(_mine_color.r, _mine_color.g, _mine_color.b, 1.0)
+	if _mat_mine_mark == null:
+		_mat_mine_mark = ShaderMaterial.new()
+		_mat_mine_mark.shader = Shaders.mark_los()
+	_mat_mine.next_pass = _mat_mine_mark
 	if _mat_mine_scoped != null:
 		_mat_mine_scoped.set_shader_parameter("mine_color", Color(_mine_color.r, _mine_color.g, _mine_color.b, 1.0))
+		_mat_mine_scoped.next_pass = _mat_mine_mark
 
 
 func _on_node_added(node: Node) -> void:

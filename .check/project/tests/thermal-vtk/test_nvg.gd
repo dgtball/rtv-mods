@@ -3,6 +3,7 @@ extends SceneTree
 const NVG = preload("res://mods/ThermalVTK/VTKNVG.gd")
 const S = preload("res://mods/ThermalVTK/VTKStates.gd")
 const P = preload("res://mods/ThermalVTK/VTKPalettes.gd")
+const Sh = preload("res://mods/ThermalVTK/VTKShaders.gd")
 const NVG_SHADER_RES := "res://mods/ThermalVTK/VTKNVG.gdshader"
 
 var fails := 0
@@ -157,8 +158,9 @@ func t_mine_color_stored_and_applied() -> void:
 	ck(sm != null and sm.albedo_color == Color(0.1, 0.8, 0.3), "mine display material follows colour updates")
 	nvg.free()
 
-# An opaque mine is painted into the frame before the full-screen palette pass;
-# it must sit in the transparent queue at full alpha to keep its own colour.
+# The canvas palettizes the whole finished frame, so a mine survives with its
+# exact colour only through the alpha marker: both mine materials carry the same
+# mark next_pass, whatever colour the player picked.
 func t_mine_material_stays_exact_after_palette() -> void:
 	var nvg = NVG.new()
 	root.add_child(nvg)
@@ -170,11 +172,17 @@ func t_mine_material_stays_exact_after_palette() -> void:
 	ck(not sm.get_flag(BaseMaterial3D.FLAG_DISABLE_DEPTH_TEST),
 		"mine shell still obeys the depth test")
 	ck(sm.render_priority == 20, "mine shell keeps its transparent pass priority")
+	ck(sm.next_pass != null and (sm.next_pass as ShaderMaterial).shader == Sh.mark_los(),
+		"plain mine marks its silhouette for the canvas")
+	var scoped := nvg._mat_mine_scoped as ShaderMaterial
+	ck(scoped != null and scoped.next_pass == sm.next_pass,
+		"scoped mine shares the same marker")
 	nvg.set_mine_color(Color(0.2, 0.4, 0.9))
 	ck(sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA,
 		"a colour update keeps the shell in the transparent queue")
 	ck(sm.albedo_color.a > 0.999, "a colour update keeps the shell opaque")
 	ck(sm.render_priority == 20, "a colour update keeps the transparent pass priority")
+	ck(sm.next_pass != null, "a colour update keeps the exact-colour marker")
 	nvg.free()
 
 # Mines are highlighted in the main view while thermal is on and NVG is worn;

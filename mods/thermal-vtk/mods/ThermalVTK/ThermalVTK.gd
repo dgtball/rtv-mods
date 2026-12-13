@@ -54,8 +54,6 @@ func _ensure_esp() -> void:
 	var ESP = preload("res://mods/ThermalVTK/VTKESP.gd")
 	_esp = ESP.new()
 	add_child(_esp)
-	if _esp != null and is_instance_valid(_esp):
-		_esp._nvg = _nvg
 
 # ---------- hotkey ----------
 
@@ -80,24 +78,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if VTKDebug.enabled:
 			_toggle_live_panel()
 			get_viewport().set_input_as_handled()
-		return
-	if VTKDebug.enabled and (k.keycode == KEY_F7 or k.physical_keycode == KEY_F7):
-		VTKDebug.depth_debug = not VTKDebug.depth_debug
-		var fx = load("res://mods/ThermalVTK/VTKPaletteEffect.gd")
-		var has_static := fx != null and "debug_depth_enabled" in fx
-		if has_static:
-			fx.debug_depth_enabled = VTKDebug.depth_debug
-		var has_nvg := _nvg != null and is_instance_valid(_nvg)
-		var rfx = _nvg.get("_render_fx") if has_nvg else null
-		var has_rfx := rfx != null and is_instance_valid(rfx)
-		var has_method := false
-		if has_rfx:
-			has_method = rfx.has_method("set_debug_depth")
-		if has_method:
-			rfx.call("set_debug_depth", VTKDebug.depth_debug)
-		VTKDebug.log("DBG", "F7 depth_debug=%s static=%s has_nvg=%s has_rfx=%s has_method=%s rfx=%s" % [str(VTKDebug.depth_debug), str(has_static), str(has_nvg), str(has_rfx), str(has_method), str(rfx)])
-		_notify("ESP depth debug: " + ("ON" if VTKDebug.depth_debug else "OFF"), Color(1.0, 0.8, 0.2))
-		get_viewport().set_input_as_handled()
 		return
 	if _key_state_cycle != 0 and (k.keycode == _key_state_cycle or k.physical_keycode == _key_state_cycle):
 		# Debug-only instrument: with the log off the key stays free for the
@@ -217,8 +197,8 @@ func _apply_mode() -> void:
 	if _esp != null and is_instance_valid(_esp):
 		# The ESP only shows while the thermal vision actually runs: the goggles
 		# alone (vanilla NVG) do not carry it. The thermal switch owns that.
-		var nvg_on: bool = _nvg_active()
-		var on: bool = nvg_on and _thermal_enabled
+		var nvg_on := _nvg_active()
+		var on := nvg_on and _thermal_enabled
 		var contour: bool = on and _outline_enabled
 		var xray: bool = on and _xray_enabled
 		VTKDebug.log("ESP_LAYER", "apply_mode nvg=%s thermal=%s outline_cfg=%s xray_cfg=%s -> contour=%s xray=%s panel_open=%s" % [
@@ -235,8 +215,8 @@ func _apply_mode() -> void:
 func _set_esp_layers_for_preview(xray_triggers: bool) -> void:
 	if _esp == null or not is_instance_valid(_esp):
 		return
-	var nvg_on: bool = _nvg_active()
-	var on: bool = nvg_on and _thermal_enabled
+	var nvg_on := _nvg_active()
+	var on := nvg_on and _thermal_enabled
 	var contour: bool = on and _outline_enabled
 	var xray: bool = on and xray_triggers
 	VTKDebug.log("ESP_LAYER", "esp_panel_preview nvg=%s thermal=%s outline_cfg=%s xray_triggers=%s -> contour=%s xray=%s" % [
@@ -247,9 +227,14 @@ func _set_esp_layers_for_preview(xray_triggers: bool) -> void:
 	_sync_nvg_esp()
 
 func _sync_nvg_esp() -> void:
-	# 2.10.x baseline: direct overlay contour path only (no NVG ESP buffer/
-	# compositor).
-	pass
+	# Exact ESP colours survive the canvas palette through the alpha marker. The
+	# guard is on only while a layer is showing, so unrelated translucency is
+	# never passed through.
+	if _nvg == null or not is_instance_valid(_nvg) or not _nvg.has_method("set_esp_guard"):
+		return
+	if _esp == null or not is_instance_valid(_esp):
+		return
+	_nvg.set_esp_guard(bool(_esp.contour_layer) or bool(_esp.xray_layer))
 
 func _nvg_active() -> bool:
 	if _nvg == null or not is_instance_valid(_nvg):

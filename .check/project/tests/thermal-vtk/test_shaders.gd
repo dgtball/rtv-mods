@@ -10,6 +10,8 @@ const RING_XRAY_RES := "res://mods/ThermalVTK/VTKEspRingXray.gdshader"
 const BODY_SCOPED_RES := "res://mods/ThermalVTK/VTKEspBodyScoped.gdshader"
 const RING_SCOPED_RES := "res://mods/ThermalVTK/VTKEspRingScoped.gdshader"
 const MINE_SCOPED_RES := "res://mods/ThermalVTK/VTKMineScoped.gdshader"
+const MARK_LOS_RES := "res://mods/ThermalVTK/VTKEspMark.gdshader"
+const MARK_XRAY_RES := "res://mods/ThermalVTK/VTKEspMarkXray.gdshader"
 
 var fails := 0
 
@@ -73,6 +75,18 @@ func t_esp_shaders_compile() -> void:
 		ck(_uniform_names(body).has("rim_power"), "body shader exposes rim falloff")
 	for ring in [Sh.ring_los(), Sh.ring_xray(), Sh.ring_scoped()]:
 		ck(_uniform_names(ring).has("rim_power"), "ring shader exposes rim_power")
+	# Alpha-only markers: the canvas reads the dropped framebuffer alpha instead
+	# of colour-matching contours.
+	for pair in [["mark_los", Sh.mark_los(), MARK_LOS_RES], ["mark_xray", Sh.mark_xray(), MARK_XRAY_RES]]:
+		var sh: Shader = pair[1]
+		ck(sh != null and FileAccess.file_exists(pair[2]), "esp %s shader resolves" % pair[0])
+		var src := FileAccess.get_file_as_string(pair[2])
+		ck(src.contains("blend_sub"), "esp %s subtracts alpha" % pair[0])
+		ck(src.contains("ALBEDO = vec3(0.0)") and src.contains("ALPHA = 1.0"), "esp %s writes an alpha-only marker" % pair[0])
+	var los_mark := FileAccess.get_file_as_string(MARK_LOS_RES)
+	ck(los_mark.contains("hint_depth_texture") and los_mark.contains("INV_PROJECTION_MATRIX") and los_mark.contains("discard"), "the LOS marker repeats the ring depth compare")
+	var xray_mark := FileAccess.get_file_as_string(MARK_XRAY_RES)
+	ck(not xray_mark.contains("hint_depth_texture") and not xray_mark.contains("discard"), "the x-ray marker follows the contour through walls")
 
 func t_body_contracts() -> void:
 	var los := FileAccess.get_file_as_string(BODY_LOS_RES)
@@ -189,6 +203,9 @@ func t_runtime_contract() -> void:
 	for bad in ["body_los_key", "body_xray_key", "ring_los_key", "ring_xray_key", "Key.gdshader", "_key_cache"]:
 		ck(not store.contains(bad), "shader store has no key-variant token %s" % bad)
 	ck(not store.contains("func palette"), "shader store has no spatial palette pass")
+	ck(store.contains("func mark_los") and store.contains("func mark_xray"), "shader store exposes the alpha markers")
+	var outline := FileAccess.get_file_as_string("res://mods/ThermalVTK/VTKOutline.gd")
+	ck(outline.contains("next_pass = mark_mat"), "the contour chain ends in an alpha marker")
 
 func t_daylight_contract() -> void:
 	var shader := FileAccess.get_file_as_string(NVG_SHADER_RES)

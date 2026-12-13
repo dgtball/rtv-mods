@@ -1,7 +1,6 @@
 extends SceneTree
 
 const Outline = preload("res://mods/ThermalVTK/VTKOutline.gd")
-const Render = preload("res://mods/ThermalVTK/VTKRender.gd")
 const Sh = preload("res://mods/ThermalVTK/VTKShaders.gd")
 const S = preload("res://mods/ThermalVTK/VTKStates.gd")
 
@@ -17,57 +16,10 @@ func ck(cond: bool, msg: String) -> void:
 func _init() -> void:
 	process_frame.connect(_run)
 
-
-func _dup_mat(root_node: Node, src_mesh: MeshInstance3D):
-	var d := _dup_for(root_node, src_mesh)
-	return d.material_override if d != null else null
-
-func _dup_for(root_node: Node, src_mesh: MeshInstance3D) -> MeshInstance3D:
-	return _dup_for_layer(root_node, src_mesh, Render.ESP_LAYER_MASK)
-
-func _dup_for_layer(root_node: Node, src_mesh: MeshInstance3D, layer: int) -> MeshInstance3D:
-	if root_node == null or not is_instance_valid(root_node):
-		return null
-	for c in root_node.get_children():
-		if c == src_mesh:
-			continue
-		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META):
-			var dm := c as MeshInstance3D
-			if dm.mesh == src_mesh.mesh and dm.layers == layer:
-				return dm
-		var deep := _dup_for_layer(c, src_mesh, layer)
-		if deep != null:
-			return deep
-	return null
-
-func _dup_count(root_node: Node) -> int:
-	return _dup_count_layer(root_node, Render.ESP_LAYER_MASK)
-
-func _dup_count_layer(root_node: Node, layer: int) -> int:
-	if root_node == null or not is_instance_valid(root_node):
-		return 0
-	var n := 0
-	for c in root_node.get_children():
-		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META):
-			if (c as MeshInstance3D).layers == layer:
-				n += 1
-		n += _dup_count_layer(c, layer)
-	return n
-
-func _dup_total_count(root_node: Node) -> int:
-	if root_node == null or not is_instance_valid(root_node):
-		return 0
-	var n := 0
-	for c in root_node.get_children():
-		if c is MeshInstance3D and c.has_meta(Outline.NO_CONTOUR_META):
-			n += 1
-		n += _dup_total_count(c)
-	return n
 func _run() -> void:
 	t_collect_default_layer()
 	t_collect_all_geometry()
 	t_collect_skips_mod_geometry()
-	t_esp_duplicate_contract()
 	t_overlay_outline_chain_and_uniforms()
 	t_ring_band_widens_grow()
 	t_wide_band_leaves_body_at_thickness()
@@ -150,12 +102,13 @@ func t_overlay_outline_chain_and_uniforms() -> void:
 	o.apply(1, root, {"xray": false, "color": S.DEFAULT_COMBAT, "brightness": 1.2, "fill_alpha": 0.8, "grow": 0.01, "cool": 0.3, "rim": 1.4})
 	var body: ShaderMaterial = o._items[1]["mat"]
 	var ring: ShaderMaterial = body.next_pass as ShaderMaterial
-	ck(mesh.material_overlay == null, "source mesh overlay stays untouched")
-	ck(_dup_mat(root, mesh) == body, "ESP duplicate carries body material")
+	ck(mesh.material_overlay == body, "outline applies body overlay to mesh")
 	ck(body.shader == Sh.body_los(), "outline body uses body_los shader")
 	ck(ring != null and ring.shader == Sh.ring_los(), "outline body has ring_los next_pass")
+	var mark: ShaderMaterial = ring.next_pass as ShaderMaterial
+	ck(mark != null and mark.shader == Sh.mark_los(), "outline ring marks its silhouette for the canvas")
 	ck(is_equal_approx(float(body.get_shader_parameter("alpha")), 0.8), "outline body carries the fill alpha")
-	ck(body.render_priority == 20, "outline body draws above the palette quad")
+	ck(body.render_priority == 20, "outline body draws above opaque depth")
 	ck(ring.render_priority == 21, "outline ring draws above the body")
 	ck(body.get_shader_parameter("outline_color") == S.DEFAULT_COMBAT, "outline body carries display color")
 	ck(is_equal_approx(float(body.get_shader_parameter("brightness")), 1.2), "outline body brightness set")
@@ -263,21 +216,18 @@ func t_material_info_reads_real_overlay() -> void:
 
 	# A foreign material sits on the mesh: the entry stays perfect, the screen
 	# does not — only the real-overlay read-out can tell them apart.
-	var dup92 := _dup_for(host, mesh)
-	if dup92 != null:
-		dup92.material_override = ShaderMaterial.new()
+	mesh.material_overlay = ShaderMaterial.new()
 	info = o.material_info(92)
-	ck(int(info.get("overlay_ok", -1)) == 0, "a foreign duplicate material is not counted as ours")
-	ck(int(info.get("overlay_other", -1)) == 1, "a foreign duplicate material is reported as other")
-	ck(int(info.get("overlay_lost", -1)) == 0, "a foreign duplicate material is not lost")
+	ck(int(info.get("overlay_ok", -1)) == 0, "a foreign overlay is not counted as ours")
+	ck(int(info.get("overlay_other", -1)) == 1, "a foreign overlay is reported as other")
+	ck(int(info.get("overlay_lost", -1)) == 0, "a foreign overlay is not lost")
 	ck(bool(info.get("has_ring", false)), "the entry still reports its ring")
 
 	# Overlay wiped entirely (recollect miss, node rebuild).
-	if dup92 != null and is_instance_valid(dup92):
-		dup92.free()
+	mesh.material_overlay = null
 	info = o.material_info(92)
-	ck(int(info.get("overlay_lost", -1)) == 1, "a wiped duplicate is reported as lost")
-	ck(int(info.get("overlay_ok", -1)) == 0, "a wiped duplicate is not ours")
+	ck(int(info.get("overlay_lost", -1)) == 1, "a wiped overlay is reported as lost")
+	ck(int(info.get("overlay_ok", -1)) == 0, "a wiped overlay is not ours")
 
 	# Regenerating the material bumps the generation and re-arms the meshes.
 	o.apply(92, host, {"xray": true, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 0.6, "grow": 0.01, "band": 0.025, "cool": 0.0})
@@ -285,7 +235,7 @@ func t_material_info_reads_real_overlay() -> void:
 	ck(int(info.get("mat_gen", -1)) == 2, "swapping the material bumps the generation")
 	ck(info.has("ring_grow") and info.has("ring_alpha"), "the outline always reports ring uniforms")
 	ck(str(info.get("body_shader", "")) == "VTKEspBodyXray.gdshader", "the swapped shader is reported")
-	ck(int(info.get("overlay_ok", -1)) == 1, "the regenerated material is back on the duplicate")
+	ck(int(info.get("overlay_ok", -1)) == 1, "the regenerated material is back on the mesh")
 	o.clear(92)
 	host.free()
 
@@ -317,6 +267,7 @@ func t_overlay_xray_preserves_shape() -> void:
 	var ring: ShaderMaterial = body.next_pass as ShaderMaterial
 	ck(body.shader == Sh.body_xray(), "outline xray body uses body_xray shader")
 	ck(ring != null and ring.shader == Sh.ring_xray(), "outline xray keeps ring_xray shape")
+	ck((ring.next_pass as ShaderMaterial) != null and (ring.next_pass as ShaderMaterial).shader == Sh.mark_xray(), "outline xray marks through walls")
 	ck(is_equal_approx(float(body.get_shader_parameter("alpha")), 0.7), "outline xray body carries the fill alpha")
 	ck(body.get_shader_parameter("rim_power") == 2.0, "outline xray body keeps rim falloff")
 	ck(is_equal_approx(float(ring.get_shader_parameter("alpha")), 0.7), "outline xray ring keeps alpha")
@@ -335,10 +286,12 @@ func t_toggle_xray_restores_los() -> void:
 	var xbody: ShaderMaterial = o._items[4]["mat"]
 	ck(xbody.shader == Sh.body_xray(), "toggled xray uses body_xray")
 	ck((xbody.next_pass as ShaderMaterial).shader == Sh.ring_xray(), "toggled xray keeps ring_xray")
+	ck(((xbody.next_pass as ShaderMaterial).next_pass as ShaderMaterial).shader == Sh.mark_xray(), "toggled xray marks through walls")
 	o.refresh(4, {"xray": false, "color": S.DEFAULT_DEFEND, "brightness": 1.0, "fill_alpha": 0.9, "grow": 0.01, "rim": 1.5, "cool": 0.0})
 	var lbody: ShaderMaterial = o._items[4]["mat"]
 	ck(lbody.shader == Sh.body_los(), "xray off restores body_los")
 	ck((lbody.next_pass as ShaderMaterial).shader == Sh.ring_los(), "xray off restores ring_los")
+	ck(((lbody.next_pass as ShaderMaterial).next_pass as ShaderMaterial).shader == Sh.mark_los(), "xray off restores the LOS marker")
 	o.clear(4)
 	root.free()
 
@@ -348,7 +301,7 @@ func scope_opts(depth_bypass: bool, xray: bool = false) -> Dictionary:
 
 # In an optic without PIP the body and ring must both bypass the vanilla
 # Mask barrier while still discarding fragments behind opaque walls; leaving
-# In compositor path depth_bypass is ignored; scope does not swap to scoped shaders.
+# the scope restores the ordinary pair on the same mesh.
 func t_scope_bypass_swaps_and_restores_pair() -> void:
 	var host := Node3D.new()
 	var mesh := MeshInstance3D.new()
@@ -357,13 +310,15 @@ func t_scope_bypass_swaps_and_restores_pair() -> void:
 	var o = Outline.new()
 	o.apply(401, host, scope_opts(true))
 	var body: ShaderMaterial = o._items[401]["mat"]
-	ck(body.shader == Sh.body_los(), "scope without PIP keeps normal body in compositor path")
-	ck((body.next_pass as ShaderMaterial).shader == Sh.ring_los(), "scope without PIP keeps normal ring in compositor path")
+	ck(body.shader == Sh.body_scoped(), "scope without PIP uses the depth-checked scoped body")
+	ck((body.next_pass as ShaderMaterial).shader == Sh.ring_scoped(), "scope without PIP uses the scoped ring")
+	ck(((body.next_pass as ShaderMaterial).next_pass as ShaderMaterial).shader == Sh.mark_los(), "scope without PIP marks only visible pixels")
 	o.refresh(401, scope_opts(false))
 	var back: ShaderMaterial = o._items[401]["mat"]
-	ck(back.shader == Sh.body_los(), "leaving the scope keeps LOS body")
-	ck((back.next_pass as ShaderMaterial).shader == Sh.ring_los(), "leaving the scope keeps LOS ring")
-	ck(_dup_mat(host, mesh) == back, "the material is on the duplicate")
+	ck(back.shader == Sh.body_los(), "leaving the scope restores the LOS body")
+	ck((back.next_pass as ShaderMaterial).shader == Sh.ring_los(), "leaving the scope restores the LOS ring")
+	ck(((back.next_pass as ShaderMaterial).next_pass as ShaderMaterial).shader == Sh.mark_los(), "leaving the scope restores the LOS marker")
+	ck(mesh.material_overlay == back, "the restored material is back on the mesh")
 	o.clear(401)
 	host.free()
 
@@ -381,7 +336,7 @@ func t_recollect_keeps_scope_bypass() -> void:
 	o.refresh(402, scope_opts(true))
 	ck(o._items[402]["mat"] == mat, "recollect does not swap the scope material")
 	ck(o._items[402]["meshes"].size() == 2, "recollect picked up the new mesh")
-	ck(_dup_mat(host, extra) == mat, "the new mesh duplicate gets the same xray material")
+	ck(extra.material_overlay == mat, "the new mesh gets the same xray material")
 	o.clear(402)
 	host.free()
 
@@ -391,7 +346,7 @@ func t_xray_flag_independent_from_depth_bypass() -> void:
 	o.apply(403, host, scope_opts(false, true))
 	ck(o._items[403]["mat"].shader == Sh.body_xray(), "the x-ray trigger alone still uses xray")
 	o.refresh(403, scope_opts(true, false))
-	ck(o._items[403]["mat"].shader == Sh.body_los(), "depth bypass is ignored in compositor path (no scoped shader)")
+	ck(o._items[403]["mat"].shader == Sh.body_scoped(), "depth bypass alone uses the scoped shader")
 	o.refresh(403, scope_opts(false, false))
 	ck(o._items[403]["mat"].shader == Sh.body_los(), "both flags off restores LOS")
 	o.clear(403)
@@ -407,15 +362,13 @@ func t_overlay_on_mesh() -> void:
 	var o = Outline.new()
 	o.apply(13, root, {"xray": false, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 1.0, "grow": 0.01, "cool": 0.0})
 	var body: ShaderMaterial = o._items[13]["mat"]
-	ck(mesh.material_overlay == null, "source mesh overlay stays untouched in separated mode")
-	ck(_dup_mat(root, mesh) == body, "ESP duplicate carries contour material")
+	ck(mesh.material_overlay == body, "mesh carries contour as material_overlay")
 	ck(mesh.material_override == null, "source material pipeline untouched")
-	ck(true, "MultiMeshInstance3D not duplicated in separated mode (MeshInstance3D only)")
+	ck(mm.material_overlay == body, "all geometry gets the overlay")
 	ck(body.next_pass != null, "outline entry has ring pass")
 	o.clear(13)
-	ck(mesh.material_overlay == null, "clear keeps source overlay untouched")
-	ck(_dup_count(root) == 0, "clear removes ESP duplicates")
-	ck(true, "MultiMeshInstance3D clear no-op in separated mode")
+	ck(mesh.material_overlay == null, "clear removes overlay")
+	ck(mm.material_overlay == null, "clear removes overlay from all geometry")
 	root.free()
 
 func t_recollect_keeps_overlay() -> void:
@@ -434,8 +387,8 @@ func t_recollect_keeps_overlay() -> void:
 	root.add_child(extra)
 	o.refresh(5, {"xray": false, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 1.0, "grow": 0.01, "cool": 0.0})
 	ck(o._items[5]["meshes"].size() == 2, "recollect picked up new mesh")
-	ck(_dup_mat(root, mesh) == mat, "known mesh duplicate keeps material")
-	ck(_dup_mat(root, extra) == mat, "new mesh got ESP duplicate material")
+	ck(mesh.material_overlay == mat, "known mesh keeps overlay")
+	ck(extra.material_overlay == mat, "new mesh got same overlay")
 	var marker := MeshInstance3D.new()
 	marker.set_meta(Outline.NO_CONTOUR_META, true)
 	root.add_child(marker)
@@ -455,7 +408,7 @@ func t_recollect_detects_deep_mesh_replacement() -> void:
 	var o = Outline.new()
 	o.apply(50, root, {"xray": false, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 1.0, "grow": 0.01, "cool": 0.0})
 	var mat: ShaderMaterial = o._items[50]["mat"]
-	ck(_dup_mat(root, mesh) == mat, "deep mesh initially outlined via duplicate")
+	ck(mesh.material_overlay == mat, "deep mesh initially outlined")
 	var repl := MeshInstance3D.new()
 	repl.mesh = QuadMesh.new()
 	holder.remove_child(mesh)
@@ -465,7 +418,7 @@ func t_recollect_detects_deep_mesh_replacement() -> void:
 	o.refresh(50, {"xray": false, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 1.0, "grow": 0.01, "cool": 0.0})
 	ck(o._items[50]["meshes"].size() == 1, "recollect keeps one tracked mesh after deep replacement")
 	ck(o._items[50]["meshes"][0] == repl, "recollect tracks the replaced mesh instance")
-	ck(_dup_mat(root, repl) == mat, "replaced mesh receives ESP duplicate material")
+	ck(repl.material_overlay == mat, "replaced mesh receives overlay")
 	o.clear(50)
 	root.free()
 
@@ -482,12 +435,12 @@ func t_recollect_clears_detached_mesh_overlay() -> void:
 	var o = Outline.new()
 	o.apply(51, root, {"xray": false, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 1.0, "grow": 0.01, "cool": 0.0})
 	var mat: ShaderMaterial = o._items[51]["mat"]
-	ck(_dup_mat(root, mesh) == mat, "tracked mesh outlined before detach via duplicate")
+	ck(mesh.material_overlay == mat, "tracked mesh outlined before detach")
 	holder.remove_child(mesh)
 	detached_root.add_child(mesh)
 	o.refresh(51, {"xray": false, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 1.0, "grow": 0.01, "cool": 0.0})
 	ck(o._items[51]["meshes"].is_empty(), "detached mesh no longer tracked")
-	ck(_dup_count(root) == 0, "detached mesh duplicate removed on recollect")
+	ck(mesh.material_overlay == null, "detached mesh overlay cleared on recollect")
 	o.clear(51)
 	detached_root.free()
 	root.free()
@@ -522,32 +475,3 @@ func t_draw_priorities() -> void:
 	ck(src.contains("body_mat.render_priority = 20"), "contour body draws above the palette")
 	ck(src.contains("ring_mat.render_priority = 21"), "contour ring draws above the body")
 	ck(not src.contains("render_priority = -128"), "no stale palette-floor priority in outline")
-
-
-func t_esp_duplicate_contract() -> void:
-	var root := Node3D.new()
-	self.root.add_child(root)
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = BoxMesh.new()
-	mesh.layers = 1
-	root.add_child(mesh)
-	var o = Outline.new()
-	o.apply(900, root, {"xray": false, "color": S.DEFAULT_NORMAL, "brightness": 1.0, "fill_alpha": 0.6, "grow": 0.01, "band": 0.0, "cool": 0.0})
-	ck(mesh.material_overlay == null, "source mesh overlay stays untouched")
-	var color_dup := _dup_for_layer(root, mesh, Render.ESP_LAYER_MASK)
-	var depth_dup := _dup_for_layer(root, mesh, Render.ESP_DEPTH_LAYER_MASK)
-	ck(color_dup != null, "color ESP duplicate created")
-	ck(depth_dup != null, "depth ESP duplicate created")
-	if color_dup != null:
-		ck(color_dup.layers == Render.ESP_LAYER_MASK, "color ESP duplicate uses ESP layer")
-		ck(color_dup.mesh == mesh.mesh, "ESP duplicate shares source mesh")
-		ck(color_dup.material_override != null, "ESP duplicate carries material override")
-	if depth_dup != null:
-		ck(depth_dup.layers == Render.ESP_DEPTH_LAYER_MASK, "depth ESP duplicate uses depth layer")
-		ck(depth_dup.mesh == mesh.mesh, "depth ESP duplicate shares source mesh")
-		ck(depth_dup.material_override != null, "depth ESP duplicate carries material override")
-	ck(_dup_count_layer(root, Render.ESP_LAYER_MASK) == 1, "one color ESP duplicate created for one source mesh")
-	ck(_dup_count_layer(root, Render.ESP_DEPTH_LAYER_MASK) == 1, "one depth ESP duplicate created for one source mesh")
-	o.clear(900)
-	ck(_dup_total_count(root) == 0, "clear removes ESP duplicates")
-	root.free()
