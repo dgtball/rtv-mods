@@ -1,61 +1,30 @@
 extends RefCounted
-# Thermal palettes as data. One fixed ladder and one output factor; the shader
-# receives the active palette's five stops as uniforms and never branches on a
-# palette mode. Static-only, no scene access, no load(), so it runs headless.
-#
-# Classic and amber are verbatim from the 2.4.6 overlay. Forest and ice keep
-# that five-stop ladder but shift the hot stops in hue at equal luminance, so
-# heat reads as a colour change instead of only a brightness change. Order
-# matches the old worldPaletteMode (F6 still cycles 0..3).
+# Thermal palettes as one tint colour per mode. The NVG canvas shader turns the
+# frame into a single brightness (max of R, G, B -- the BetterNVG math) and
+# multiplies it by `normalize(tint)`, so each palette is one hue and heat reads
+# as brightness through it. Order matches the old worldPaletteMode: F6 still
+# cycles 0..3 = Classic (violet), Amber, Forest (green), Ice (blue).
+# Static-only, no scene access, no load(), so it runs headless.
 
-const LADDER: Array[float] = [0.0, 0.25, 0.5, 0.75, 1.0]
 const OUTPUT := 0.7
 
-const STOPS: Array = [
-	[
-		Color(0.00, 0.00, 0.03), Color(0.24, 0.10, 0.38), Color(0.65, 0.00, 0.10),
-		Color(0.90, 0.65, 0.00), Color(1.00, 1.00, 0.80),
-	],
-	[
-		Color(0.02, 0.01, 0.00), Color(0.25, 0.12, 0.02), Color(0.55, 0.30, 0.05),
-		Color(0.80, 0.58, 0.18), Color(1.00, 0.92, 0.70),
-	],
-	[
-		Color(0.00, 0.02, 0.02), Color(0.02, 0.20, 0.12), Color(0.20, 0.34, 0.08),
-		Color(0.55, 0.56, 0.12), Color(1.00, 0.90, 0.42),
-	],
-	[
-		Color(0.00, 0.01, 0.04), Color(0.05, 0.12, 0.35), Color(0.10, 0.40, 0.75),
-		Color(0.45, 0.78, 0.95), Color(0.90, 0.97, 1.00),
-	],
+const TINTS: Array[Color] = [
+	Color(0.62, 0.22, 1.00),
+	Color(1.00, 0.72, 0.22),
+	Color(0.30, 1.00, 0.42),
+	Color(0.28, 0.64, 1.00),
 ]
 
 
 static func count() -> int:
-	return STOPS.size()
+	return TINTS.size()
 
 
-# Clamped and copied: a profile or an F6 wrap can never fault the push, and a
-# caller mutating the result cannot corrupt the table for the next frame.
-static func stops(index: int) -> Array[Color]:
-	var out: Array[Color] = []
-	var src: Array = STOPS[clampi(index, 0, STOPS.size() - 1)]
-	for c in src:
-		out.append(c)
-	return out
+# Clamped: a profile or an F6 wrap can never fault the push. Color is a value
+# type, so the caller receives a copy and cannot corrupt the table.
+static func tint(index: int) -> Color:
+	return TINTS[clampi(index, 0, TINTS.size() - 1)]
 
 
 static func output() -> float:
 	return OUTPUT
-
-
-static func luma(c: Color) -> float:
-	return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
-
-
-static func is_ascending(index: int) -> bool:
-	var ramp: Array[Color] = stops(index)
-	for i in range(1, ramp.size()):
-		if luma(ramp[i]) <= luma(ramp[i - 1]):
-			return false
-	return true
