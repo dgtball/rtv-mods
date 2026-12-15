@@ -1731,6 +1731,7 @@ func _ensure_craft_node_added() -> void:
 		if not tree.node_added.is_connected(_on_craft_node_added):
 			tree.node_added.connect(_on_craft_node_added)
 		_craft_node_added = true
+		Log.log("[VTK] craft-notes: node_added connected")
 	_scan_recipe_cards()
 
 func _scan_recipe_cards() -> void:
@@ -1740,7 +1741,10 @@ func _scan_recipe_cards() -> void:
 	var list = iface.get("recipeList")
 	if list == null or not (list is Node):
 		return
-	for c in (list as Node).get_children():
+	var children = (list as Node).get_children()
+	if children.size() > 0:
+		Log.log("[VTK] craft-notes: scanning recipeList, children=" + str(children.size()))
+	for c in children:
 		if c != null and is_instance_valid(c):
 			_try_inject_recipe_pin_button(c)
 
@@ -1751,15 +1755,18 @@ func _on_craft_node_added(node: Node) -> void:
 		return
 	if node.get("completeButton") == null or node.get("inputGrid") == null or node.get("outputGrid") == null:
 		return
+	Log.log("[VTK] craft-notes: recipe node detected " + str(node.name))
 	call_deferred("_try_inject_recipe_pin_button", node)
 
 func _try_inject_recipe_pin_button(node: Node) -> void:
 	if node == null or not is_instance_valid(node):
 		return
 	if not node.is_inside_tree():
+		Log.log("[VTK] craft-notes: skip inject, node not in tree")
 		return
 	var recipe = node.get("recipeData")
 	if recipe == null:
+		Log.log("[VTK] craft-notes: skip inject, recipeData is null for " + str(node.name))
 		return
 	_inject_recipe_pin_button(node, recipe)
 
@@ -1806,40 +1813,27 @@ func _craft_toggle_slot(key: String, slot_index: int) -> void:
 
 func _inject_recipe_pin_button(card: Node, recipe) -> void:
 	var key := CraftNotes.recipe_key(recipe)
-	var btn := card.get_node_or_null("VTKPinButton")
-	if btn == null:
-		# also check inside Proximity (HBoxContainer) where we place it
-		var prox = card.get_node_or_null("Margin/Elements/Header/Proximity")
-		if prox != null:
-			btn = prox.get_node_or_null("VTKPinButton")
+	var btn := card.find_child("VTKPinButton", true, false)
 	if btn == null:
 		btn = Button.new()
 		btn.name = "VTKPinButton"
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.custom_minimum_size = Vector2(64, 0)
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(_on_recipe_pin_pressed.bind(card))
-		var proximity = card.get_node_or_null("Margin/Elements/Header/Proximity")
-		if proximity != null and proximity is Container:
-			proximity.add_child(btn)
+		var buttons = card.get_node_or_null("Margin/Elements/Content/Buttons")
+		if buttons != null and buttons is Container:
+			buttons.add_child(btn)
+			if buttons is GridContainer:
+				(buttons as GridContainer).columns = maxi(2, buttons.get_child_count())
+			Log.log("[VTK] craft-notes: injected Pin button for " + key)
 		else:
-			var header = card.get_node_or_null("Margin/Elements/Header")
-			if header != null and header is Control:
-				btn.anchor_left = 1.0
-				btn.anchor_top = 0.0
-				btn.anchor_right = 1.0
-				btn.anchor_bottom = 0.0
-				btn.offset_left = -66.0
-				btn.offset_top = 2.0
-				btn.offset_right = -2.0
-				btn.offset_bottom = 28.0
-				btn.z_index = 10
-				header.add_child(btn)
-			else:
-				card.add_child(btn)
+			Log.log("[VTK] craft-notes: Buttons container not found for " + key)
+			card.add_child(btn)
 		var complete = card.get("completeButton")
 		if complete != null and complete is BaseButton and not complete.is_connected("pressed", _on_recipe_craft_pressed):
 			complete.pressed.connect(_on_recipe_craft_pressed.bind(card))
+	else:
+		Log.log("[VTK] craft-notes: Pin button already exists for " + key)
 	_refresh_recipe_pin_button(card)
 
 func _refresh_recipe_pin_button(card: Node) -> void:
