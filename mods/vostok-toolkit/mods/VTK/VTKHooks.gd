@@ -1180,6 +1180,7 @@ func _on_notes_rendered(_result = null) -> void:
 	var traders = _traders()
 	_prune_note_cards(_live_children(list), notes, Notes.completed_lists(traders), ldr, _ledger_from(traders))
 	_render_craft_notes(iface)
+	_scan_recipe_cards()
 
 # Add to Notes/Remove перестраивают только notesList, а карточка в taskList
 # остаётся с прежним флагом noted. Без синхронизации Selected() после Start
@@ -1725,14 +1726,23 @@ func _on_restart_pressed(gd, ironman: bool) -> void:
 # --- Craft notes (pinned recipes) ---------------------------------------------
 
 func _ensure_craft_node_added() -> void:
-	if _craft_node_added:
-		return
 	var tree := get_tree()
-	if tree == null:
+	if tree != null and not _craft_node_added:
+		if not tree.node_added.is_connected(_on_craft_node_added):
+			tree.node_added.connect(_on_craft_node_added)
+		_craft_node_added = true
+	_scan_recipe_cards()
+
+func _scan_recipe_cards() -> void:
+	var iface = get_node_or_null(Paths.INTERFACE)
+	if iface == null or not is_instance_valid(iface):
 		return
-	if not tree.node_added.is_connected(_on_craft_node_added):
-		tree.node_added.connect(_on_craft_node_added)
-	_craft_node_added = true
+	var list = iface.get("recipeList")
+	if list == null or not (list is Node):
+		return
+	for c in (list as Node).get_children():
+		if c != null and is_instance_valid(c):
+			_try_inject_recipe_pin_button(c)
 
 func _on_craft_node_added(node: Node) -> void:
 	if node == null or not (node is Control):
@@ -1798,27 +1808,35 @@ func _inject_recipe_pin_button(card: Node, recipe) -> void:
 	var key := CraftNotes.recipe_key(recipe)
 	var btn := card.get_node_or_null("VTKPinButton")
 	if btn == null:
+		# also check inside Proximity (HBoxContainer) where we place it
+		var prox = card.get_node_or_null("Margin/Elements/Header/Proximity")
+		if prox != null:
+			btn = prox.get_node_or_null("VTKPinButton")
+	if btn == null:
 		btn = Button.new()
 		btn.name = "VTKPinButton"
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.custom_minimum_size = Vector2(52, 24)
+		btn.custom_minimum_size = Vector2(64, 0)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.pressed.connect(_on_recipe_pin_pressed.bind(card))
-		var header = card.get_node_or_null("Margin/Elements/Header")
-		if header != null and header is Control:
-			# Add to header as right-side control.
-			btn.anchor_left = 1.0
-			btn.anchor_top = 0.0
-			btn.anchor_right = 1.0
-			btn.anchor_bottom = 0.0
-			btn.offset_left = -58.0
-			btn.offset_top = 2.0
-			btn.offset_right = -2.0
-			btn.offset_bottom = 28.0
-			btn.z_index = 10
-			header.add_child(btn)
+		var proximity = card.get_node_or_null("Margin/Elements/Header/Proximity")
+		if proximity != null and proximity is Container:
+			proximity.add_child(btn)
 		else:
-			card.add_child(btn)
+			var header = card.get_node_or_null("Margin/Elements/Header")
+			if header != null and header is Control:
+				btn.anchor_left = 1.0
+				btn.anchor_top = 0.0
+				btn.anchor_right = 1.0
+				btn.anchor_bottom = 0.0
+				btn.offset_left = -66.0
+				btn.offset_top = 2.0
+				btn.offset_right = -2.0
+				btn.offset_bottom = 28.0
+				btn.z_index = 10
+				header.add_child(btn)
+			else:
+				card.add_child(btn)
 		var complete = card.get("completeButton")
 		if complete != null and complete is BaseButton and not complete.is_connected("pressed", _on_recipe_craft_pressed):
 			complete.pressed.connect(_on_recipe_craft_pressed.bind(card))
@@ -1827,12 +1845,7 @@ func _inject_recipe_pin_button(card: Node, recipe) -> void:
 func _refresh_recipe_pin_button(card: Node) -> void:
 	if card == null or not is_instance_valid(card):
 		return
-	var btn = card.get_node_or_null("VTKPinButton")
-	if btn == null or not (btn is Button):
-		# might be under header
-		var header = card.get_node_or_null("Margin/Elements/Header")
-		if header != null:
-			btn = header.get_node_or_null("VTKPinButton")
+	var btn = card.find_child("VTKPinButton", true, false)
 	if btn == null or not (btn is Button):
 		return
 	var recipe = card.get("recipeData")
@@ -1840,6 +1853,7 @@ func _refresh_recipe_pin_button(card: Node) -> void:
 	var pinned := key != "" and _craft_is_pinned(key)
 	(btn as Button).text = "Pinned" if pinned else "Pin"
 	(btn as Button).tooltip_text = "Remove this recipe from Notes" if pinned else "Add this recipe to Notes"
+
 
 func _on_recipe_pin_pressed(card: Node) -> void:
 	if card == null or not is_instance_valid(card):
