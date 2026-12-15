@@ -1,6 +1,15 @@
 ﻿extends SceneTree
 
 const C = preload("res://mods/VTK/VTKCraftNotes.gd")
+const N = preload("res://mods/VTK/VTKNotes.gd")
+
+class ToggleRecorder:
+	var calls: Array = []
+	func on_toggle(recipe_key: String, slot_index: int) -> void:
+		calls.append({"key": recipe_key, "slot": slot_index})
+	func on_unpin(recipe_key: String) -> void:
+		calls.append({"unpin": recipe_key})
+
 
 class FakeItem:
 	var name := "Water Bottle"
@@ -35,6 +44,7 @@ func _init() -> void:
 	t_normalize_pin()
 	t_state_helpers()
 	t_save_load_roundtrip()
+	t_craft_ui()
 	print("")
 	if fails == 0:
 		print("Craft notes tests passed")
@@ -161,3 +171,47 @@ func t_save_load_roundtrip() -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+
+
+func t_craft_ui() -> void:
+	var pin: Dictionary = C.build_pin(_make_recipe())
+	pin = C.toggle_slot(pin, 0)
+	var rec := ToggleRecorder.new()
+	var progress_node: Control = N.build_craft_progress(pin)
+	ck(progress_node is Control, "build_craft_progress returns Control")
+	var labels: Array = []
+	_collect_labels(progress_node, labels)
+	var has_count := false
+	var has_pct := false
+	for l in labels:
+		var t := str((l as Label).text)
+		if t.find("1 / 2") != -1:
+			has_count = true
+		if t == "50%":
+			has_pct = true
+	ck(has_count, "build_craft_progress shows set aside count")
+	ck(has_pct, "build_craft_progress shows percent")
+
+	var row: Control = N.build_craft_row(pin, Callable(rec, "on_toggle"))
+	ck(row is HFlowContainer, "build_craft_row returns HFlowContainer")
+	ck(row.get_child_count() == 2, "build_craft_row has 2 cells")
+
+	var card: Control = N.build_craft_card(pin, Callable(rec, "on_toggle"), Callable(rec, "on_unpin"))
+	ck(card.name == "VTKCraftNote", "build_craft_card named VTKCraftNote")
+	ck(str(card.get_meta("vtk_craft_key", "")) == str(pin.get("key")), "build_craft_card stores key meta")
+	var unpin = card.find_child("VTKCraftUnpin", true, false)
+	ck(unpin != null and unpin is Button, "build_craft_card has unpin button")
+
+	# invoke callbacks directly (headless-safe)
+	N._craft_cell_fire(Callable(rec, "on_toggle"), str(pin.get("key")), 1)
+	ck(rec.calls.size() == 1 and str(rec.calls[0].get("key", "")) == str(pin.get("key")) and int(rec.calls[0].get("slot", -1)) == 1, "craft cell callback fires")
+
+	progress_node.free()
+	row.free()
+	card.free()
+
+func _collect_labels(node: Node, out: Array) -> void:
+	if node is Label:
+		out.append(node)
+	for c in node.get_children():
+		_collect_labels(c, out)

@@ -377,3 +377,187 @@ static func _apply_section(items_label, grid, items) -> void:
 	row.name = "VTKNoteReward"
 	container.add_child(row)
 	container.move_child(row, section.get_index() + 1)
+
+
+# --- Craft notes (pinned recipes, manual set-aside) ---------------------------
+
+static func build_craft_progress(pin: Dictionary) -> Control:
+	var inputs = pin.get("inputs", [])
+	var got := 0
+	var need := 0
+	if typeof(inputs) == TYPE_ARRAY:
+		for it in inputs:
+			if typeof(it) != TYPE_DICTIONARY:
+				continue
+			var n := int(it.get("need", 1))
+			if n < 1:
+				n = 1
+			need += n
+			if int(it.get("set_aside", 0)) > 0:
+				got += 1
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var pct := 0
+	if need > 0:
+		pct = int(round(float(got) / float(need) * 100.0))
+	var line := HBoxContainer.new()
+	var left := Label.new()
+	left.text = "Set aside " + str(got) + " / " + str(need)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_font_size_override("font_size", 11)
+	left.add_theme_color_override("font_color", COL_GOLD_DIM)
+	var right := Label.new()
+	right.text = str(pct) + "%"
+	right.add_theme_font_size_override("font_size", 11)
+	right.add_theme_color_override("font_color", COL_GOLD_DIM)
+	line.add_child(left)
+	line.add_child(right)
+	box.add_child(line)
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = float(pct)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 4)
+	var fill := COL_GREEN if (need > 0 and got >= need) else COL_GOLD_HI
+	bar.add_theme_stylebox_override("background", _flat(COL_TRACK, 3))
+	bar.add_theme_stylebox_override("fill", _flat(fill, 3))
+	box.add_child(bar)
+	return box
+
+static func _craft_cell_fire(on_toggle: Callable, recipe_key: String, slot_index: int) -> void:
+	if on_toggle.is_valid():
+		on_toggle.call(recipe_key, slot_index)
+
+static func _make_craft_cell(entry: Dictionary, recipe_key: String, slot_index: int, on_toggle: Callable) -> Control:
+	var cell := Panel.new()
+	cell.custom_minimum_size = Vector2(ICON_CELL, ICON_CELL)
+	cell.tooltip_text = str(entry.get("name", ""))
+	var need := int(entry.get("need", 1))
+	if need < 1:
+		need = 1
+	var got := 1 if int(entry.get("set_aside", 0)) > 0 else 0
+	var done := got >= need
+	var sb := _cell_frame()
+	sb.bg_color = COL_CELL_DONE if done else COL_CHIP_BG
+	sb.border_color = COL_GREEN_DIM if done else COL_BORDER
+	cell.add_theme_stylebox_override("panel", sb)
+	var icon_path := str(entry.get("icon_path", ""))
+	if icon_path != "" and ResourceLoader.exists(icon_path):
+		var icon = load(icon_path)
+		if icon is Texture2D:
+			var tr := TextureRect.new()
+			tr.texture = icon
+			tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+			tr.offset_left = ART_INSET
+			tr.offset_top = ART_INSET
+			tr.offset_right = -ART_INSET
+			tr.offset_bottom = -ART_INSET
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.modulate.a = 1.0
+			cell.add_child(tr)
+		else:
+			_add_craft_fallback(cell, entry)
+	else:
+		_add_craft_fallback(cell, entry)
+	if done:
+		var tick := Label.new()
+		tick.text = "OK"
+		tick.add_theme_font_size_override("font_size", 10)
+		tick.add_theme_color_override("font_color", COL_GREEN)
+		tick.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tick.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		tick.anchor_right = 0.5
+		tick.anchor_bottom = 0.5
+		cell.add_child(tick)
+	var chip := Label.new()
+	chip.text = str(got) + " / " + str(need)
+	chip.add_theme_font_size_override("font_size", 11)
+	chip.add_theme_color_override("font_color", COL_GREEN if done else COL_INK)
+	chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	chip.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	chip.anchor_left = 0.15
+	chip.anchor_top = 0.55
+	chip.anchor_right = 1.0
+	chip.anchor_bottom = 1.0
+	cell.add_child(chip)
+	cell.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_craft_cell_fire(on_toggle, recipe_key, slot_index)
+	)
+	return cell
+
+static func _add_craft_fallback(parent: Control, entry: Dictionary) -> void:
+	var fallback := Label.new()
+	fallback.text = str(entry.get("name", ""))
+	fallback.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fallback.offset_left = 4
+	fallback.offset_top = 4
+	fallback.offset_right = -4
+	fallback.offset_bottom = -4
+	fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	fallback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fallback.add_theme_font_size_override("font_size", 9)
+	parent.add_child(fallback)
+
+static func build_craft_row(pin: Dictionary, on_toggle: Callable) -> Control:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 4)
+	var recipe_key := str(pin.get("key", ""))
+	var inputs = pin.get("inputs", [])
+	if typeof(inputs) != TYPE_ARRAY:
+		return row
+	for i in range(inputs.size()):
+		var it = inputs[i]
+		if typeof(it) != TYPE_DICTIONARY:
+			continue
+		row.add_child(_make_craft_cell(it, recipe_key, i, on_toggle))
+	return row
+
+static func build_craft_card(pin: Dictionary, on_toggle: Callable, on_unpin: Callable) -> Control:
+	var card := PanelContainer.new()
+	card.name = "VTKCraftNote"
+	card.set_meta("vtk_craft_key", str(pin.get("key", "")))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.086, 0.067, 0.043, 0.92)
+	sb.border_color = COL_BORDER
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(8)
+	card.add_theme_stylebox_override("panel", sb)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 6)
+	card.add_child(root)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	root.add_child(header)
+
+	var title := Label.new()
+	var out_name := str(pin.get("output_name", ""))
+	var nm := str(pin.get("name", ""))
+	title.text = out_name if out_name != "" else nm
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_color_override("font_color", COL_INK)
+	header.add_child(title)
+
+	var unpin := Button.new()
+	unpin.name = "VTKCraftUnpin"
+	unpin.text = "Unpin"
+	unpin.tooltip_text = "Remove this recipe from Notes"
+	unpin.focus_mode = Control.FOCUS_NONE
+	header.add_child(unpin)
+	var recipe_key := str(pin.get("key", ""))
+	unpin.pressed.connect(func() -> void:
+		if on_unpin.is_valid():
+			on_unpin.call(recipe_key)
+	)
+
+	root.add_child(build_craft_progress(pin))
+	root.add_child(build_craft_row(pin, on_toggle))
+	return card
