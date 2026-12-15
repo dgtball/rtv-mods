@@ -14,6 +14,7 @@ var _hook_ids: Array[int] = []
 
 const KC = preload("res://mods/VTK/VTKKillCounter.gd")
 const Notes = preload("res://mods/VTK/VTKNotes.gd")
+const CraftNotes = preload("res://mods/VTK/VTKCraftNotes.gd")
 const VTKDeposits = preload("res://mods/VTK/VTKDeposits.gd")
 const VTKData = preload("res://mods/VTK/VTKData.gd")
 const EquipFlow = preload("res://mods/VTK/VTKEquip.gd")
@@ -58,6 +59,11 @@ var _seen_deaths: Dictionary = {}
 # Кольцо недавних взводов: ai-explosiondamage с id == null приходит без
 # бросившего, и покрывающая запись восстанавливает убийцу.
 var _blasts: Array = []
+
+var _craft_state: Dictionary = {}
+var _craft_loaded: bool = false
+var _pending_craft_key: String = ""
+var _craft_node_added: bool = false
 var _sweep_at: int = 0
 
 var _gd_node = null
@@ -89,6 +95,7 @@ const IRONMAN_MAPS := ["Highway", "School", "Outpost", "Apartments"]
 func _ready() -> void:
 	name = "VTKHooks"
 	Log.log("[VTK] Hooks node ready, RTVModLib=" + str(Engine.has_meta("RTVModLib")))
+	_ensure_craft_node_added()
 
 func get_kill_count() -> int:
 	return _kill_count
@@ -233,6 +240,7 @@ func _do_register() -> void:
 	_hook_ids.append(_lib.hook("interface-contexttransfer-post", _on_contexttransfer_post))
 	_hook_ids.append(_lib.hook("interface-grab-pre", _on_grab_pre))
 	_hook_ids.append(_lib.hook("interface-release-post", _on_release_post))
+	_hook_ids.append(_lib.hook("interface-enabletools-post", _on_enabletools_post))
 	# Выстрел по мине: WeaponRig.Raycast — единственный вызов InstantDetonate.
 	_hook_ids.append(_lib.hook("weaponrig-raycast-post", _on_weapon_raycast))
 	_registered = true
@@ -1171,6 +1179,7 @@ func _on_notes_rendered(_result = null) -> void:
 		_sync_task_notes(iface, notes)
 	var traders = _traders()
 	_prune_note_cards(_live_children(list), notes, Notes.completed_lists(traders), ldr, _ledger_from(traders))
+	_render_craft_notes(iface)
 
 # Add to Notes/Remove перестраивают только notesList, а карточка в taskList
 # остаётся с прежним флагом noted. Без синхронизации Selected() после Start
@@ -1712,3 +1721,193 @@ func _on_restart_pressed(gd, ironman: bool) -> void:
 	ldr.call("NewGame", difficulty, _resolve_start_season())
 	ldr.LoadScene(start_map)
 	Log.log("[VTK] Restart: loading " + start_map + " ironman=" + str(ironman))
+
+# --- Craft notes (pinned recipes) ---------------------------------------------
+
+func _ensure_craft_node_added() -> void:
+	if _craft_node_added:
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	if not tree.node_added.is_connected(_on_craft_node_added):
+		tree.node_added.connect(_on_craft_node_added)
+	_craft_node_added = true
+
+func _on_craft_node_added(node: Node) -> void:
+	if node == null or not (node is Control):
+		return
+	if not node.has_method("Initialize"):
+		return
+	if node.get("completeButton") == null or node.get("inputGrid") == null or node.get("outputGrid") == null:
+		return
+	call_deferred("_try_inject_recipe_pin_button", node)
+
+func _try_inject_recipe_pin_button(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if not node.is_inside_tree():
+		return
+	var recipe = node.get("recipeData")
+	if recipe == null:
+		return
+	_inject_recipe_pin_button(node, recipe)
+
+func _craft_ensure() -> void:
+	if _craft_loaded:
+		return
+	_craft_state = CraftNotes.load_state()
+	_craft_loaded = true
+
+func _craft_save() -> void:
+	_craft_ensure()
+	CraftNotes.save_state(_craft_state)
+
+func _craft_is_pinned(key: String) -> bool:
+	_craft_ensure()
+	var recipes = _craft_state.get("recipes", {})
+	return typeof(recipes) == TYPE_DICTIONARY and recipes.has(key)
+
+func _craft_toggle_pin(recipe) -> void:
+	if recipe == null:
+		return
+	_craft_ensure()
+	var pin: Dictionary = CraftNotes.build_pin(recipe)
+	var key := str(pin.get("key", ""))
+	if key == "":
+		return
+	if _craft_is_pinned(key):
+		_craft_state = CraftNotes.remove_pin(_craft_state, key)
+	else:
+		_craft_state = CraftNotes.upsert_pin(_craft_state, pin)
+	_craft_save()
+
+func _craft_unpin(key: String) -> void:
+	_craft_ensure()
+	_craft_state = CraftNotes.remove_pin(_craft_state, key)
+	_craft_save()
+	_refresh_craft_notes()
+
+func _craft_toggle_slot(key: String, slot_index: int) -> void:
+	_craft_ensure()
+	_craft_state = CraftNotes.toggle_state_slot(_craft_state, key, slot_index)
+	_craft_save()
+	_refresh_craft_notes()
+
+func _inject_recipe_pin_button(card: Node, recipe) -> void:
+	var key := CraftNotes.recipe_key(recipe)
+	var btn := card.get_node_or_null("VTKPinButton")
+	if btn == null:
+		btn = Button.new()
+		btn.name = "VTKPinButton"
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(52, 24)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.pressed.connect(_on_recipe_pin_pressed.bind(card))
+		var header = card.get_node_or_null("Margin/Elements/Header")
+		if header != null and header is Control:
+			# Add to header as right-side control.
+			btn.anchor_left = 1.0
+			btn.anchor_top = 0.0
+			btn.anchor_right = 1.0
+			btn.anchor_bottom = 0.0
+			btn.offset_left = -58.0
+			btn.offset_top = 2.0
+			btn.offset_right = -2.0
+			btn.offset_bottom = 28.0
+			btn.z_index = 10
+			header.add_child(btn)
+		else:
+			card.add_child(btn)
+		var complete = card.get("completeButton")
+		if complete != null and complete is BaseButton and not complete.is_connected("pressed", _on_recipe_craft_pressed):
+			complete.pressed.connect(_on_recipe_craft_pressed.bind(card))
+	_refresh_recipe_pin_button(card)
+
+func _refresh_recipe_pin_button(card: Node) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	var btn = card.get_node_or_null("VTKPinButton")
+	if btn == null or not (btn is Button):
+		# might be under header
+		var header = card.get_node_or_null("Margin/Elements/Header")
+		if header != null:
+			btn = header.get_node_or_null("VTKPinButton")
+	if btn == null or not (btn is Button):
+		return
+	var recipe = card.get("recipeData")
+	var key := CraftNotes.recipe_key(recipe) if recipe != null else ""
+	var pinned := key != "" and _craft_is_pinned(key)
+	(btn as Button).text = "Pinned" if pinned else "Pin"
+	(btn as Button).tooltip_text = "Remove this recipe from Notes" if pinned else "Add this recipe to Notes"
+
+func _on_recipe_pin_pressed(card: Node) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	var recipe = card.get("recipeData")
+	if recipe == null:
+		return
+	_craft_toggle_pin(recipe)
+	_refresh_recipe_pin_button(card)
+	_refresh_craft_notes()
+
+func _on_recipe_craft_pressed(card: Node) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	var recipe = card.get("recipeData")
+	if recipe == null:
+		return
+	var key := CraftNotes.recipe_key(recipe)
+	if key != "" and _craft_is_pinned(key):
+		_pending_craft_key = key
+
+func _on_enabletools_post() -> void:
+	var iface = _lib._caller if _lib else null
+	if iface == null or not is_instance_valid(iface):
+		return
+	var crafting := bool(iface.get("isCrafting"))
+	if crafting and _pending_craft_key != "":
+		var key := _pending_craft_key
+		_pending_craft_key = ""
+		if _craft_is_pinned(key):
+			_craft_unpin(key)
+			return
+	elif not crafting:
+		_pending_craft_key = ""
+
+func _refresh_craft_notes() -> void:
+	var iface = get_node_or_null(Paths.INTERFACE)
+	if iface == null or not is_instance_valid(iface):
+		return
+	var notes_list = iface.get("notesList")
+	if notes_list == null or not (notes_list is Node):
+		return
+	# Only refresh when notes UI exists; safe no-op otherwise.
+	_render_craft_notes(iface)
+
+func _render_craft_notes(iface) -> void:
+	if iface == null or not is_instance_valid(iface):
+		return
+	var list = iface.get("notesList")
+	if list == null or not (list is Node):
+		return
+	for child in list.get_children():
+		if child != null and is_instance_valid(child) and str(child.name) == "VTKCraftNotesBlock":
+			child.queue_free()
+	_craft_ensure()
+	var recipes = _craft_state.get("recipes", {})
+	if typeof(recipes) != TYPE_DICTIONARY or recipes.is_empty():
+		return
+	var block := VBoxContainer.new()
+	block.name = "VTKCraftNotesBlock"
+	block.add_theme_constant_override("separation", 6)
+	var header := Label.new()
+	header.text = "Crafts"
+	header.add_theme_font_size_override("font_size", 13)
+	header.add_theme_color_override("font_color", Color(0.878, 0.710, 0.353))
+	block.add_child(header)
+	for k in recipes.keys():
+		var pin: Dictionary = CraftNotes.normalize_pin(recipes[k])
+		block.add_child(Notes.build_craft_card(pin, Callable(self, "_craft_toggle_slot"), Callable(self, "_craft_unpin")))
+	list.add_child(block)
+	list.move_child(block, 0)
