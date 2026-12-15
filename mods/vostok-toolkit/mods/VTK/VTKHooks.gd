@@ -1829,6 +1829,8 @@ func _inject_recipe_pin_button(card: Node, recipe) -> void:
 			buttons.add_child(btn)
 			if buttons is GridContainer:
 				(buttons as GridContainer).columns = maxi(2, buttons.get_child_count())
+			var fsz := _sibling_button_font_size(buttons)
+			btn.add_theme_font_size_override("font_size", fsz)
 			Log.log("[VTK] craft-notes: injected Pin button for " + key)
 		else:
 			Log.log("[VTK] craft-notes: Buttons container not found for " + key)
@@ -1851,6 +1853,10 @@ func _refresh_recipe_pin_button(card: Node) -> void:
 	var pinned := key != "" and _craft_is_pinned(key)
 	(btn as Button).text = "Pinned" if pinned else "Pin to Notes"
 	(btn as Button).tooltip_text = "Remove this recipe from Notes" if pinned else "Add this recipe to Notes"
+	var buttons = card.get_node_or_null("Margin/Elements/Content/Buttons")
+	if buttons != null and buttons is Container:
+		var fsz := _sibling_button_font_size(buttons)
+		(btn as Button).add_theme_font_size_override("font_size", fsz)
 
 
 func _on_recipe_pin_pressed(card: Node) -> void:
@@ -1912,32 +1918,53 @@ func _live_note_cards(list, depth := 0) -> Array:
 			cards.append_array(_live_note_cards(c, depth + 1))
 	return cards
 
-# Блок с заголовком и переключателем сворачивания: заголовок остаётся видимым,
-# содержимое (children) скрывается, когда переключатель в «свёрнуто».
+# Блок с заголовком и кнопкой Show/Hide (как у рецептов в Crafting): заголовок
+# остаётся видимым, содержимое скрывается/показывается кнопкой.
 func _make_collapsible_block(title: String, children: Array) -> Node:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.0, 0.0, 0.0, 0.10)
+	sb.border_color = Color(0.45, 0.38, 0.28, 0.9)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 15
+	sb.content_margin_right = 15
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	panel.add_theme_stylebox_override("panel", sb)
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 6)
+	panel.add_child(block)
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	var toggle := Button.new()
+	toggle.text = "Hide"
+	toggle.focus_mode = Control.FOCUS_NONE
+	toggle.toggle_mode = false
+	toggle.add_theme_font_size_override("font_size", 12)
+	toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	toggle.custom_minimum_size = Vector2(64, 24)
 	var title_label := Label.new()
 	title_label.text = title
-	title_label.add_theme_font_size_override("font_size", 13)
+	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.add_theme_font_size_override("font_size", 14)
 	title_label.add_theme_color_override("font_color", Color(0.878, 0.710, 0.353))
-	var toggle := Button.new()
-	toggle.text = "▾"
-	header.add_child(title_label)
 	header.add_child(toggle)
+	header.add_child(title_label)
 	block.add_child(header)
 	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
 	block.add_child(content)
 	for c in children:
 		if c != null and is_instance_valid(c):
 			content.add_child(c)
 	toggle.pressed.connect(_on_block_toggled.bind(toggle, content))
-	return block
+	return panel
 
 func _on_block_toggled(toggle: Button, content: Container) -> void:
 	content.visible = not content.visible
-	toggle.text = "▾" if content.visible else "▸"
+	toggle.text = "Hide" if content.visible else "Show"
 
 # Переносит карточки заметок в блоки по трейдерам (одна группа на трейдера).
 func _rebuild_note_groups(list) -> void:
@@ -1963,7 +1990,11 @@ func _rebuild_note_groups(list) -> void:
 			order.append(trader)
 		groups[trader].append(c)
 	for trader in order:
-		var block := _make_collapsible_block(trader, groups[trader])
+		var content := VBoxContainer.new()
+		content.add_theme_constant_override("separation", 6)
+		for c in groups[trader]:
+			content.add_child(c)
+		var block := _make_collapsible_block(trader, [content])
 		list.add_child(block)
 
 func _render_craft_notes(iface) -> void:
@@ -1974,6 +2005,8 @@ func _render_craft_notes(iface) -> void:
 		return
 	for child in list.get_children():
 		if child != null and is_instance_valid(child) and str(child.name) == "VTKCraftNotesBlock":
+			if child.get_parent() == list:
+				list.remove_child(child)
 			child.queue_free()
 	_craft_ensure()
 	var recipes = _craft_state.get("recipes", {})
