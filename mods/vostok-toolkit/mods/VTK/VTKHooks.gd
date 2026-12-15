@@ -1727,7 +1727,9 @@ func _on_restart_pressed(gd, ironman: bool) -> void:
 
 func _ensure_craft_node_added() -> void:
 	var tree := get_tree()
-	if tree != null and not _craft_node_added:
+	if tree == null:
+		return
+	if not _craft_node_added:
 		if not tree.node_added.is_connected(_on_craft_node_added):
 			tree.node_added.connect(_on_craft_node_added)
 		_craft_node_added = true
@@ -1737,9 +1739,11 @@ func _ensure_craft_node_added() -> void:
 func _scan_recipe_cards() -> void:
 	var iface = get_node_or_null(Paths.INTERFACE)
 	if iface == null or not is_instance_valid(iface):
+		Log.log("[VTK] craft-notes: scan skipped, Interface node missing")
 		return
 	var list = iface.get("recipeList")
 	if list == null or not (list is Node):
+		Log.log("[VTK] craft-notes: scan skipped, recipeList missing")
 		return
 	var children = (list as Node).get_children()
 	if children.size() > 0:
@@ -1752,8 +1756,7 @@ func _on_craft_node_added(node: Node) -> void:
 	if node == null or not (node is Control):
 		return
 	if not node.has_method("Initialize"):
-		return
-	if node.get("completeButton") == null or node.get("inputGrid") == null or node.get("outputGrid") == null:
+		Log.log("[VTK] craft-notes: node without Initialize method: " + str(node.name))
 		return
 	Log.log("[VTK] craft-notes: recipe node detected " + str(node.name))
 	call_deferred("_try_inject_recipe_pin_button", node)
