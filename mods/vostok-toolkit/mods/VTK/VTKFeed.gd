@@ -219,7 +219,6 @@ func _place_hud() -> void:
 	_feed_root.size = Vector2(w, 0.0)
 	_feed_root.custom_minimum_size = Vector2(w, 0.0)
 	_feed_root.position = Vector2(px, py)
-	_write_feed_log()
 
 func _any_enabled() -> bool:
 	return _counter_enabled or _feed_enabled or _streak_enabled
@@ -518,7 +517,6 @@ func _process(delta: float) -> void:
 	if _cfg_check_cd <= 0.0:
 		_cfg_check_cd = 1.0
 		_poll_config_file()
-		_write_feed_log()
 	_drain_pending()
 	if not _any_enabled():
 		return
@@ -620,11 +618,4 @@ func _poll_config_file() -> void:
 		_longshot_distance_meters = clampi(int(data["value"]), 75, 150)
 	_apply_fonts()
 	_place_hud()
-
-func _write_feed_log() -> void:
-	var f := FileAccess.open("user://VTK_feed.log", FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string("anchor=%s offset=%s fs=%d feed.pos=%s feed.size=%s\n" % [_anchor, str(_offset), _font_size, str(_feed_root.position), str(_feed_root.size)])
-	f.close()
 

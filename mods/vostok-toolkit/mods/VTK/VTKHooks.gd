@@ -1923,16 +1923,7 @@ func _live_note_cards(list, depth := 0) -> Array:
 func _make_collapsible_block(title: String, children: Array) -> Node:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.0, 0.0, 0.0, 0.10)
-	sb.border_color = Color(0.45, 0.38, 0.28, 0.9)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 15
-	sb.content_margin_right = 15
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", sb)
+	Notes.apply_note_block_style(panel)
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 6)
 	panel.add_child(block)

@@ -1,7 +1,7 @@
 ﻿[mod]
 name="Vostok Toolkit"
 id="vostok-toolkit"
-version = "5.7.17"
+version = "5.7.18"
 
 [autoload]
 VTKUI="res://mods/VTK/VTKUI.gd"
