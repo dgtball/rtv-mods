@@ -1157,7 +1157,7 @@ func _drop_open_note_card(task_data) -> void:
 	var list = iface.get("notesList")
 	if list == null or not (list is Node):
 		return
-	for card in _live_children(list):
+	for card in _live_note_cards(list):
 		var card_task = card.get("taskData")
 		if card_task != null and Notes.find_note([card_task], task_data) != null:
 			card.queue_free()
@@ -1178,8 +1178,9 @@ func _on_notes_rendered(_result = null) -> void:
 		notes = ldr.call("LoadTaskNotes")
 		_sync_task_notes(iface, notes)
 	var traders = _traders()
-	_prune_note_cards(_live_children(list), notes, Notes.completed_lists(traders), ldr, _ledger_from(traders))
+	_prune_note_cards(_live_note_cards(list), notes, Notes.completed_lists(traders), ldr, _ledger_from(traders))
 	_render_craft_notes(iface)
+	_rebuild_note_groups(list)
 	_scan_recipe_cards()
 
 # Add to Notes/Remove перестраивают только notesList, а карточка в taskList
@@ -1367,7 +1368,7 @@ func _refresh_notes_for(iface, task_data) -> void:
 		return
 	var key := _key_of(task_data)
 	var cov := _notes_cov_map(task_data)
-	for card in list.get_children():
+	for card in _live_note_cards(list):
 		if card == null or not is_instance_valid(card) or card.is_queued_for_deletion():
 			continue
 		var td = card.get("taskData")
@@ -1896,6 +1897,73 @@ func _refresh_craft_notes() -> void:
 	# Only refresh when notes UI exists; safe no-op otherwise.
 	_render_craft_notes(iface)
 
+# Заметки из списка Notes: карточки бывают прямыми детьми списка или внутри
+# блоков (групп по трейдерам). Собираем карточки любой глубины.
+func _live_note_cards(list, depth := 0) -> Array:
+	var cards := []
+	for c in _live_children(list):
+		if c == null or not is_instance_valid(c):
+			continue
+		if c.get("taskData") != null:
+			cards.append(c)
+		elif depth < 4 and c is Container:
+			cards.append_array(_live_note_cards(c, depth + 1))
+	return cards
+
+# Блок с заголовком и переключателем сворачивания: заголовок остаётся видимым,
+# содержимое (children) скрывается, когда переключатель в «свёрнуто».
+func _make_collapsible_block(title: String, children: Array) -> Node:
+	var block := VBoxContainer.new()
+	block.add_theme_constant_override("separation", 6)
+	var header := HBoxContainer.new()
+	var title_label := Label.new()
+	title_label.text = title
+	title_label.add_theme_font_size_override("font_size", 13)
+	title_label.add_theme_color_override("font_color", Color(0.878, 0.710, 0.353))
+	var toggle := Button.new()
+	toggle.text = "▾"
+	header.add_child(title_label)
+	header.add_child(toggle)
+	block.add_child(header)
+	var content := VBoxContainer.new()
+	block.add_child(content)
+	for c in children:
+		if c != null and is_instance_valid(c):
+			content.add_child(c)
+	toggle.pressed.connect(_on_block_toggled.bind(toggle, content))
+	return block
+
+func _on_block_toggled(toggle: Button, content: Container) -> void:
+	content.visible = not content.visible
+	toggle.text = "▾" if content.visible else "▸"
+
+# Переносит карточки заметок в блоки по трейдерам (одна группа на трейдера).
+func _rebuild_note_groups(list) -> void:
+	var cards := _live_note_cards(list)
+	for c in cards:
+		if c != null and is_instance_valid(c) and c.get_parent() != null:
+			c.get_parent().remove_child(c)
+	for c in _live_children(list):
+		if c == null or not is_instance_valid(c):
+			continue
+		if c.get("taskData") != null:
+			continue
+		if str(c.name) == "VTKCraftNotesBlock":
+			continue
+		c.queue_free()
+	var order: Array = []
+	var groups: Dictionary = {}
+	for c in cards:
+		var td = c.get("taskData")
+		var trader := "" if td == null else str(td.get("trader"))
+		if not groups.has(trader):
+			groups[trader] = []
+			order.append(trader)
+		groups[trader].append(c)
+	for trader in order:
+		var block := _make_collapsible_block(trader, groups[trader])
+		list.add_child(block)
+
 func _render_craft_notes(iface) -> void:
 	if iface == null or not is_instance_valid(iface):
 		return
@@ -1909,16 +1977,11 @@ func _render_craft_notes(iface) -> void:
 	var recipes = _craft_state.get("recipes", {})
 	if typeof(recipes) != TYPE_DICTIONARY or recipes.is_empty():
 		return
-	var block := VBoxContainer.new()
-	block.name = "VTKCraftNotesBlock"
-	block.add_theme_constant_override("separation", 6)
-	var header := Label.new()
-	header.text = "Crafts"
-	header.add_theme_font_size_override("font_size", 13)
-	header.add_theme_color_override("font_color", Color(0.878, 0.710, 0.353))
-	block.add_child(header)
+	var craft_cards := []
 	for k in recipes.keys():
 		var pin: Dictionary = CraftNotes.normalize_pin(recipes[k])
-		block.add_child(Notes.build_craft_card(pin, Callable(self, "_craft_toggle_slot"), Callable(self, "_craft_unpin")))
+		craft_cards.append(Notes.build_craft_card(pin, Callable(self, "_craft_toggle_slot"), Callable(self, "_craft_unpin")))
+	var block := _make_collapsible_block("Crafts", craft_cards)
+	block.name = "VTKCraftNotesBlock"
 	list.add_child(block)
 	list.move_child(block, 0)
