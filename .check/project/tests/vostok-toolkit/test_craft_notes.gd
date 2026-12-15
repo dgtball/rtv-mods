@@ -33,6 +33,8 @@ func _init() -> void:
 	t_toggle_slot()
 	t_progress()
 	t_normalize_pin()
+	t_state_helpers()
+	t_save_load_roundtrip()
 	print("")
 	if fails == 0:
 		print("Craft notes tests passed")
@@ -119,4 +121,43 @@ func t_normalize_pin() -> void:
 	ck(int(n["inputs"][0]["set_aside"]) == 1, "normalize_pin clamps set_aside")
 	var bad2 = C.normalize_pin("oops")
 	ck(typeof(bad2) == TYPE_DICTIONARY, "normalize_pin handles non-dict")
+
+
+
+func t_state_helpers() -> void:
+	var st: Dictionary = C.empty_state()
+	ck(int(st.get("version", 0)) == 1, "empty_state version")
+	ck(typeof(st.get("recipes", null)) == TYPE_DICTIONARY, "empty_state recipes dict")
+	ck((st.get("recipes", {}) as Dictionary).is_empty(), "empty_state recipes empty")
+
+	var pin: Dictionary = C.build_pin(_make_recipe())
+	st = C.upsert_pin(st, pin)
+	ck((st.get("recipes", {}) as Dictionary).has(pin["key"]), "upsert_pin adds recipe")
+	st = C.toggle_state_slot(st, str(pin["key"]), 1)
+	var p2: Dictionary = (st.get("recipes", {}) as Dictionary).get(str(pin["key"]), {})
+	ck(int(p2["inputs"][1]["set_aside"]) == 1, "toggle_state_slot flips slot")
+	st = C.toggle_state_slot(st, "missing", 0)
+	ck((st.get("recipes", {}) as Dictionary).has(pin["key"]), "toggle_state_slot unknown key no-op")
+	st = C.remove_pin(st, str(pin["key"]))
+	ck(not (st.get("recipes", {}) as Dictionary).has(pin["key"]), "remove_pin removes recipe")
+
+	var bad = C.normalize_state("oops")
+	ck(typeof(bad) == TYPE_DICTIONARY and typeof(bad.get("recipes", null)) == TYPE_DICTIONARY, "normalize_state handles bad input")
+
+func t_save_load_roundtrip() -> void:
+	var path := "user://vtk_test_craft_pins.json"
+	var st: Dictionary = C.empty_state()
+	var pin: Dictionary = C.build_pin(_make_recipe())
+	pin = C.toggle_slot(pin, 0)
+	st = C.upsert_pin(st, pin)
+	var ok: bool = C.save_state(st, path)
+	ck(ok, "save_state returns true")
+	var loaded: Dictionary = C.load_state(path)
+	ck((loaded.get("recipes", {}) as Dictionary).has(str(pin["key"])), "load_state roundtrip keeps pin")
+	var lp: Dictionary = (loaded.get("recipes", {}) as Dictionary).get(str(pin["key"]), {})
+	ck(int(lp["inputs"][0]["set_aside"]) == 1, "load_state keeps set_aside")
+	var missing: Dictionary = C.load_state("user://vtk_test_missing_craft_pins.json")
+	ck(typeof(missing.get("recipes", null)) == TYPE_DICTIONARY and (missing.get("recipes", {}) as Dictionary).is_empty(), "load_state missing returns empty")
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 

@@ -126,3 +126,87 @@ static func pin_input_entries(pin: Dictionary) -> Array:
 		if typeof(it) == TYPE_DICTIONARY:
 			out.append(it)
 	return out
+
+
+static func empty_state() -> Dictionary:
+	return {"version": 1, "recipes": {}}
+
+static func normalize_state(raw) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return empty_state()
+	var recipes_raw = raw.get("recipes", {})
+	var recipes: Dictionary = {}
+	if typeof(recipes_raw) == TYPE_DICTIONARY:
+		for k in recipes_raw.keys():
+			var pin = normalize_pin(recipes_raw[k])
+			var key := str(pin.get("key", ""))
+			if key == "":
+				key = str(k)
+				pin["key"] = key
+			if key == "":
+				continue
+			recipes[key] = pin
+	return {"version": 1, "recipes": recipes}
+
+static func upsert_pin(state: Dictionary, pin: Dictionary) -> Dictionary:
+	var out: Dictionary = normalize_state(state)
+	var p: Dictionary = normalize_pin(pin)
+	var key := str(p.get("key", ""))
+	if key == "":
+		return out
+	var recipes: Dictionary = out.get("recipes", {})
+	recipes[key] = p
+	out["recipes"] = recipes
+	return out
+
+static func remove_pin(state: Dictionary, recipe_key: String) -> Dictionary:
+	var out: Dictionary = normalize_state(state)
+	var recipes: Dictionary = out.get("recipes", {})
+	recipes.erase(recipe_key)
+	out["recipes"] = recipes
+	return out
+
+static func toggle_state_slot(state: Dictionary, recipe_key: String, slot_index: int) -> Dictionary:
+	var out: Dictionary = normalize_state(state)
+	var recipes: Dictionary = out.get("recipes", {})
+	if not recipes.has(recipe_key):
+		return out
+	var pin: Dictionary = recipes[recipe_key]
+	recipes[recipe_key] = toggle_slot(pin, slot_index)
+	out["recipes"] = recipes
+	return out
+
+static func load_state(path: String = SAVE_PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return empty_state()
+	var text := FileAccess.get_file_as_string(path)
+	if text == "":
+		return empty_state()
+	var parsed = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return empty_state()
+	return normalize_state(parsed)
+
+static func _replace_file(tmp: String, path: String) -> bool:
+	var abs_tmp := ProjectSettings.globalize_path(tmp)
+	var abs_path := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(path):
+		var err := DirAccess.remove_absolute(abs_path)
+		if err != OK and FileAccess.file_exists(path):
+			return false
+	var ren := DirAccess.rename_absolute(abs_tmp, abs_path)
+	return ren == OK
+
+static func save_state(state: Dictionary, path: String = SAVE_PATH) -> bool:
+	var out: Dictionary = normalize_state(state)
+	var dir := path.get_base_dir()
+	var abs_dir := ProjectSettings.globalize_path(dir)
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		DirAccess.make_dir_recursive_absolute(abs_dir)
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(out))
+	f.close()
+	return _replace_file(tmp, path)
