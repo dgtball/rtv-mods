@@ -354,8 +354,8 @@ static func _apply_deliver(card, task_data, cov_map) -> void:
 	var block := VBoxContainer.new()
 	block.name = "VTKNoteDeliver"
 	block.add_theme_constant_override("separation", 4)
-	block.add_child(build_progress(entries, cov_map))
 	block.add_child(build_progress_row(entries, cov_map))
+	block.add_child(build_progress(entries, cov_map))
 	container.add_child(block)
 	container.move_child(block, section.get_index() + 1)
 
@@ -548,7 +548,7 @@ static func build_craft_card(pin: Dictionary, on_toggle: Callable, on_unpin: Cal
 
 	var unpin := Button.new()
 	unpin.name = "VTKCraftUnpin"
-	unpin.text = "Unpin"
+	unpin.text = "Remove"
 	unpin.tooltip_text = "Remove this recipe from Notes"
 	unpin.focus_mode = Control.FOCUS_NONE
 	header.add_child(unpin)
@@ -558,6 +558,26 @@ static func build_craft_card(pin: Dictionary, on_toggle: Callable, on_unpin: Cal
 			on_unpin.call(recipe_key)
 	)
 
-	root.add_child(build_craft_progress(pin))
+	var deliver_label := Label.new()
+	deliver_label.text = "Deliver:"
+	deliver_label.add_theme_font_size_override("font_size", 11)
+	deliver_label.add_theme_color_override("font_color", COL_GOLD_DIM)
+	root.add_child(deliver_label)
 	root.add_child(build_craft_row(pin, on_toggle))
+	root.add_child(build_craft_progress(pin))
+
+	var receive_label := Label.new()
+	receive_label.text = "Receive:"
+	receive_label.add_theme_font_size_override("font_size", 11)
+	receive_label.add_theme_color_override("font_color", COL_GOLD_DIM)
+	root.add_child(receive_label)
+	var out_row := HFlowContainer.new()
+	out_row.add_theme_constant_override("h_separation", 4)
+	var out_icon = null
+	var out_icon_path := str(pin.get("output_icon_path", ""))
+	if out_icon_path != "" and ResourceLoader.exists(out_icon_path):
+		out_icon = load(out_icon_path)
+	var out_item := {"name": out_name, "icon": out_icon}
+	out_row.add_child(_make_cell(out_item, 1))
+	root.add_child(out_row)
 	return card

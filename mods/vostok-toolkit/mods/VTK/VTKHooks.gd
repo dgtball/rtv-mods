@@ -1849,7 +1849,7 @@ func _refresh_recipe_pin_button(card: Node) -> void:
 	var recipe = card.get("recipeData")
 	var key := CraftNotes.recipe_key(recipe) if recipe != null else ""
 	var pinned := key != "" and _craft_is_pinned(key)
-	(btn as Button).text = "Pinned" if pinned else "Pin"
+	(btn as Button).text = "Pinned" if pinned else "Pin to Notes"
 	(btn as Button).tooltip_text = "Remove this recipe from Notes" if pinned else "Add this recipe to Notes"
 
 
@@ -1903,6 +1903,8 @@ func _live_note_cards(list, depth := 0) -> Array:
 	var cards := []
 	for c in _live_children(list):
 		if c == null or not is_instance_valid(c):
+			continue
+		if str(c.name) == "VTKCraftNotesBlock":
 			continue
 		if c.get("taskData") != null:
 			cards.append(c)
