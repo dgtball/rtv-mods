@@ -221,8 +221,8 @@ func t_note_card_style() -> void:
 	ck(sb is StyleBoxFlat, "craft note card uses flat stylebox")
 	if sb is StyleBoxFlat:
 		var flat := sb as StyleBoxFlat
-		ck(flat.bg_color.is_equal_approx(Color(0.1, 0.1, 0.1, 0.6)), "craft note card uses vanilla task background")
-		ck(flat.border_width_left == 0 and flat.border_width_right == 0 and flat.border_width_top == 0 and flat.border_width_bottom == 0, "craft note card has no border")
+		ck(flat.bg_color.a == 0.0, "craft note card has transparent background")
+		ck(flat.border_width_left == 1 and flat.border_width_right == 1 and flat.border_width_top == 1 and flat.border_width_bottom == 1, "craft note card has thin border")
 		ck(int(flat.content_margin_left) == 16 and int(flat.content_margin_right) == 16, "craft note card has 16px side padding")
 	panel.free()
 

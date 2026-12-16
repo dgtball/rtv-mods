@@ -1896,14 +1896,15 @@ func _on_enabletools_post() -> void:
 	if iface == null or not is_instance_valid(iface):
 		return
 	var crafting := bool(iface.get("isCrafting"))
-	if crafting and _pending_craft_key != "":
-		var key := _pending_craft_key
-		_pending_craft_key = ""
-		if _craft_is_pinned(key):
-			_craft_unpin(key)
-			return
-	elif not crafting:
-		_pending_craft_key = ""
+	if _pending_craft_key == "":
+		return
+	# Wait for crafting to finish; unpin once tools are re-enabled after craft.
+	if crafting:
+		return
+	var key := _pending_craft_key
+	_pending_craft_key = ""
+	if _craft_is_pinned(key):
+		_craft_unpin(key)
 
 func _refresh_craft_notes() -> void:
 	var iface = get_node_or_null(Paths.INTERFACE)

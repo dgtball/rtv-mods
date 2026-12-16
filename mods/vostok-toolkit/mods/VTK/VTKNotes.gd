@@ -395,9 +395,9 @@ static func apply_note_block_style(panel: PanelContainer) -> void:
 
 static func apply_craft_card_style(card: PanelContainer) -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.1, 0.1, 0.1, 0.6)
-	sb.border_color = Color(0.8, 0.8, 0.8, 1.0)
-	sb.set_border_width_all(0)
+	sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	sb.border_color = Color(0.5, 0.5, 0.5, 0.35)
+	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(3)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
