@@ -45,6 +45,7 @@ func _init() -> void:
 	t_state_helpers()
 	t_save_load_roundtrip()
 	t_craft_ui()
+	t_note_card_style()
 	print("")
 	if fails == 0:
 		print("Craft notes tests passed")
@@ -209,6 +210,25 @@ func t_craft_ui() -> void:
 	progress_node.free()
 	row.free()
 	card.free()
+
+func t_note_card_style() -> void:
+	var card := PanelContainer.new()
+	N.apply_task_card_style(card)
+	var sb = card.get_theme_stylebox("panel")
+	ck(sb is StyleBoxFlat, "task card uses flat stylebox")
+	if sb is StyleBoxFlat:
+		var flat := sb as StyleBoxFlat
+		ck(flat.bg_color.is_equal_approx(Color(0.1, 0.1, 0.1, 0.6)), "task card uses vanilla translucent background")
+		ck(flat.border_width_left == 0 and flat.border_width_right == 0 and flat.border_width_top == 0 and flat.border_width_bottom == 0, "task card has no border")
+	card.free()
+
+	var panel := PanelContainer.new()
+	var wrap: MarginContainer = N.wrap_note_block(panel)
+	ck(wrap is MarginContainer, "note block wrapped in MarginContainer")
+	ck(int(wrap.get_theme_constant("margin_left")) == 8, "note block left margin is 8")
+	ck(int(wrap.get_theme_constant("margin_right")) == 8, "note block right margin is 8")
+	ck(wrap.get_child(0) == panel, "note block panel stays inside wrapper")
+	wrap.free()
 
 func _collect_labels(node: Node, out: Array) -> void:
 	if node is Label:

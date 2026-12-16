@@ -395,7 +395,7 @@ static func apply_note_block_style(panel: PanelContainer) -> void:
 
 static func apply_task_card_style(card: PanelContainer) -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	sb.bg_color = Color(0.1, 0.1, 0.1, 0.6)
 	sb.border_color = Color(0.8, 0.8, 0.8, 1.0)
 	sb.set_border_width_all(0)
 	sb.set_corner_radius_all(3)
@@ -404,6 +404,15 @@ static func apply_task_card_style(card: PanelContainer) -> void:
 	sb.content_margin_top = 16
 	sb.content_margin_bottom = 16
 	card.add_theme_stylebox_override("panel", sb)
+
+static func wrap_note_block(panel: PanelContainer) -> MarginContainer:
+	var wrap := MarginContainer.new()
+	wrap.add_theme_constant_override("margin_left", 8)
+	wrap.add_theme_constant_override("margin_right", 8)
+	wrap.add_theme_constant_override("margin_top", 4)
+	wrap.add_theme_constant_override("margin_bottom", 4)
+	wrap.add_child(panel)
+	return wrap
 
 static func build_craft_progress(pin: Dictionary) -> Control:
 	var inputs = pin.get("inputs", [])

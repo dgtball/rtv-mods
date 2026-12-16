@@ -1951,7 +1951,7 @@ func _make_collapsible_block(title: String, children: Array) -> Node:
 		if c != null and is_instance_valid(c):
 			content.add_child(c)
 	toggle.pressed.connect(_on_block_toggled.bind(toggle, content))
-	return panel
+	return Notes.wrap_note_block(panel)
 
 func _on_block_toggled(toggle: Button, content: Container) -> void:
 	content.visible = not content.visible
