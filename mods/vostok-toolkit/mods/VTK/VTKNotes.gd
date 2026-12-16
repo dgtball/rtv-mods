@@ -398,7 +398,7 @@ static func apply_craft_card_style(card: PanelContainer) -> void:
 	sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 	sb.border_color = Color(0.5, 0.5, 0.5, 0.35)
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(3)
+	sb.set_corner_radius_all(0)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
 	sb.content_margin_top = 16
