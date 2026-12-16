@@ -212,14 +212,10 @@ func t_craft_ui() -> void:
 	card.free()
 
 func t_note_card_style() -> void:
-	var card := PanelContainer.new()
-	N.apply_task_card_style(card)
-	var sb = card.get_theme_stylebox("panel")
-	ck(sb is StyleBoxFlat, "task card uses flat stylebox")
-	if sb is StyleBoxFlat:
-		var flat := sb as StyleBoxFlat
-		ck(flat.bg_color.is_equal_approx(Color(0.1, 0.1, 0.1, 0.6)), "task card uses vanilla translucent background")
-		ck(flat.border_width_left == 0 and flat.border_width_right == 0 and flat.border_width_top == 0 and flat.border_width_bottom == 0, "task card has no border")
+	var pin: Dictionary = C.build_pin(_make_recipe())
+	var card: Control = N.build_craft_card(pin, Callable(), Callable())
+	ck(card is PanelContainer, "craft note card is a PanelContainer")
+	ck(not (card as PanelContainer).has_theme_stylebox_override("panel"), "craft note card inherits theme like vanilla task notes")
 	card.free()
 
 	var panel := PanelContainer.new()

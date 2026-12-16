@@ -1920,7 +1920,7 @@ func _live_note_cards(list, depth := 0) -> Array:
 
 # Блок с заголовком и кнопкой Show/Hide (как у рецептов в Crafting): заголовок
 # остаётся видимым, содержимое скрывается/показывается кнопкой.
-func _make_collapsible_block(title: String, children: Array) -> Node:
+func _make_collapsible_block(title: String, children: Array, separation := 6) -> Node:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Notes.apply_note_block_style(panel)
@@ -1945,7 +1945,7 @@ func _make_collapsible_block(title: String, children: Array) -> Node:
 	header.add_child(title_label)
 	block.add_child(header)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", separation)
 	block.add_child(content)
 	for c in children:
 		if c != null and is_instance_valid(c):
@@ -2007,7 +2007,7 @@ func _render_craft_notes(iface) -> void:
 	for k in recipes.keys():
 		var pin: Dictionary = CraftNotes.normalize_pin(recipes[k])
 		craft_cards.append(Notes.build_craft_card(pin, Callable(self, "_craft_toggle_slot"), Callable(self, "_craft_unpin")))
-	var block := _make_collapsible_block("Crafts", craft_cards)
+	var block := _make_collapsible_block("Crafts", craft_cards, 12)
 	block.name = "VTKCraftNotesBlock"
 	list.add_child(block)
 	list.move_child(block, 0)
