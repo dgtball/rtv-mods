@@ -1808,6 +1808,7 @@ func _craft_unpin(key: String) -> void:
 	_craft_state = CraftNotes.remove_pin(_craft_state, key)
 	_craft_save()
 	_refresh_craft_notes()
+	_refresh_recipe_pin_buttons()
 
 func _craft_toggle_slot(key: String, slot_index: int) -> void:
 	_craft_ensure()
@@ -1857,6 +1858,17 @@ func _refresh_recipe_pin_button(card: Node) -> void:
 	if buttons != null and buttons is Container:
 		var fsz := _sibling_button_font_size(buttons)
 		(btn as Button).add_theme_font_size_override("font_size", fsz)
+
+func _refresh_recipe_pin_buttons() -> void:
+	var iface = get_node_or_null(Paths.INTERFACE)
+	if iface == null or not is_instance_valid(iface):
+		return
+	var list = iface.get("recipeList")
+	if list == null or not (list is Node):
+		return
+	for c in (list as Node).get_children():
+		if c != null and is_instance_valid(c):
+			_refresh_recipe_pin_button(c)
 
 
 func _on_recipe_pin_pressed(card: Node) -> void:
