@@ -393,6 +393,18 @@ static func apply_note_block_style(panel: PanelContainer) -> void:
 	sb.content_margin_bottom = 8
 	panel.add_theme_stylebox_override("panel", sb)
 
+static func apply_craft_card_style(card: PanelContainer) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	sb.border_color = Color(0.8, 0.8, 0.8, 1.0)
+	sb.set_border_width_all(0)
+	sb.set_corner_radius_all(3)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 16
+	card.add_theme_stylebox_override("panel", sb)
+
 static func wrap_note_block(panel: PanelContainer) -> MarginContainer:
 	var wrap := MarginContainer.new()
 	wrap.add_theme_constant_override("margin_left", 8)
@@ -543,6 +555,7 @@ static func build_craft_card(pin: Dictionary, on_toggle: Callable, on_unpin: Cal
 	var card := PanelContainer.new()
 	card.name = "VTKCraftNote"
 	card.set_meta("vtk_craft_key", str(pin.get("key", "")))
+	apply_craft_card_style(card)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 6)
 	card.add_child(root)

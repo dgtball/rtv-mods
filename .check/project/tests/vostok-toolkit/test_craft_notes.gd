@@ -215,15 +215,23 @@ func t_note_card_style() -> void:
 	var pin: Dictionary = C.build_pin(_make_recipe())
 	var card: Control = N.build_craft_card(pin, Callable(), Callable())
 	ck(card is PanelContainer, "craft note card is a PanelContainer")
-	ck(not (card as PanelContainer).has_theme_stylebox_override("panel"), "craft note card inherits theme like vanilla task notes")
-	card.free()
+	var panel := card as PanelContainer
+	ck(panel.has_theme_stylebox_override("panel"), "craft note card has explicit style override")
+	var sb = panel.get_theme_stylebox("panel")
+	ck(sb is StyleBoxFlat, "craft note card uses flat stylebox")
+	if sb is StyleBoxFlat:
+		var flat := sb as StyleBoxFlat
+		ck(flat.bg_color.a == 0.0, "craft note card has no background")
+		ck(flat.border_width_left == 0 and flat.border_width_right == 0 and flat.border_width_top == 0 and flat.border_width_bottom == 0, "craft note card has no border")
+		ck(int(flat.content_margin_left) == 16 and int(flat.content_margin_right) == 16, "craft note card has 16px side padding")
+	panel.free()
 
-	var panel := PanelContainer.new()
-	var wrap: MarginContainer = N.wrap_note_block(panel)
+	var block_panel := PanelContainer.new()
+	var wrap: MarginContainer = N.wrap_note_block(block_panel)
 	ck(wrap is MarginContainer, "note block wrapped in MarginContainer")
 	ck(int(wrap.get_theme_constant("margin_left")) == 8, "note block left margin is 8")
 	ck(int(wrap.get_theme_constant("margin_right")) == 8, "note block right margin is 8")
-	ck(wrap.get_child(0) == panel, "note block panel stays inside wrapper")
+	ck(wrap.get_child(0) == block_panel, "note block panel stays inside wrapper")
 	wrap.free()
 
 func _collect_labels(node: Node, out: Array) -> void:
