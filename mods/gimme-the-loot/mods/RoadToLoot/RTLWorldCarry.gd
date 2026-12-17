@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Store = preload("res://mods/RoadToLoot/RTLStore.gd")
+const Sidecar = preload("res://mods/RoadToLoot/RTLSidecar.gd")
 const World = preload("res://mods/RoadToLoot/RTLWorld.gd")
 const Log = preload("res://mods/RoadToLoot/RTLLog.gd")
 
@@ -74,8 +75,33 @@ func on_drop_post(_target) -> void:
 # read back from the same file. SaveShelter() stores the live SlotData and
 # ResourceSaver writes metadata, so the roll is in the .tres already -- only the
 # new pickup's Update() copy is missing it.
-func on_shelter_pre(_shelter_name) -> void:
+func on_shelter_pre(shelter_name) -> void:
 	_shelter_ids = _id_set(_map())
+	# Repair the cached save before vanilla LoadShelter() reads it. It walks both
+	# container storage (crashes when the container is opened) and loose floor
+	# items (crashes in Loader itself). ResourceLoader keeps the object, so the
+	# later vanilla load() sees the repaired slots.
+	if shelter_name == null:
+		Log.warn("shelter-pre: shelter_name is null")
+		return
+	var key := str(shelter_name)
+	if key == "":
+		Log.warn("shelter-pre: shelter_name is empty")
+		return
+	var path := "user://" + key + ".tres"
+	Log.line("shelter-pre: name=" + key + " path=" + path)
+	if not ResourceLoader.exists(path):
+		Log.warn("shelter-pre: missing " + path)
+		return
+	var shelter = ResourceLoader.load(path)
+	if shelter == null:
+		Log.warn("shelter-pre: load returned null " + path)
+		return
+	var changed := Store.repair_shelter_save(shelter)
+	if changed > 0:
+		Log.warn("shelter-pre: repaired " + str(changed) + " broken slot(s) before load path=" + path)
+	else:
+		Log.line("shelter-pre: no broken slots path=" + path)
 
 func on_shelter_loaded(shelter_name) -> void:
 	_stats_dirty()
@@ -183,11 +209,15 @@ static func _scrub_template_rtl(slotData) -> void:
 	# Corrupted state: itemData points at a SlotData. Recover the inner itemData
 	# when possible; never duplicate a SlotData into itemData.
 	if _looks_like_slot_data(itemData):
+		var uid: String = Sidecar.get_uid(slotData)
 		var inner = itemData.get("itemData") if (itemData is Object and ("itemData" in itemData)) else null
 		if inner != null and inner is Resource and not _looks_like_slot_data(inner):
+			var inner_file = inner.get("file") if ("file" in inner) else "?"
+			Log.warn("scrub: recovered SlotData-as-itemData uid=" + uid + " file=" + str(inner_file))
 			slotData.itemData = inner
 			itemData = inner
 		else:
+			Log.warn("scrub: dropped unrecoverable SlotData-as-itemData uid=" + uid)
 			itemData = null
 	if itemData != null and itemData is Resource and itemData.has_method("duplicate") and (itemData.has_meta("rtl_loot_tier") or itemData.has_meta("rtl_loot_affixes")):
 		var clean = itemData.duplicate()

@@ -95,6 +95,13 @@ func _init() -> void:
 	ck(after_upsert.get("by_uid", {}).has("z|1|3"),
 		"upsert invalidates the cache so the new roll is visible")
 
+	# v4 never writes positional "items" keys again, even over an old fixture.
+	var written = JSON.parse_string(FileAccess.get_file_as_string(path))
+	ck(written is Dictionary and not (written as Dictionary).has("items"),
+		"sidecar write drops legacy positional items keys")
+	ck(written is Dictionary and (written as Dictionary).has("by_uid"),
+		"sidecar write keeps by_uid")
+
 	# Read-only contract: _sidecar_read() returns the cached ref, no duplicate.
 	# Callers must not mutate it; internal write paths copy before merging.
 	var shared: Dictionary = boot._persist._sidecar_read()

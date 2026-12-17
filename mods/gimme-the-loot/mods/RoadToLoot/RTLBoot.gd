@@ -77,6 +77,7 @@ func _ready() -> void:
 		_lib.hook("lootsimulation-spawnitems-post", Callable(self, "on_world_loot_spawned"), 100)
 		_lib.hook("tooltip-update-post", Callable(self, "on_tooltip_update"), 100)
 		_lib.hook("tooltip-info-post", Callable(self, "on_tooltip_info"), 100)
+		_lib.hook("item-initialize-pre", Callable(self, "on_item_initialize_pre"), 100)
 		_lib.hook("item-initialize-post", Callable(self, "on_item_initialize"), 100)
 		_lib.hook("loader-savecharacter-post", Callable(self, "on_save_character"), 100)
 		_lib.hook("loader-loadcharacter-post", Callable(self, "on_load_character"), 100)
@@ -85,6 +86,7 @@ func _ready() -> void:
 		_lib.hook("interface-drop-post", Callable(self, "on_drop_post"), 100)
 		_lib.hook("loader-loadshelter-pre", Callable(self, "on_shelter_pre"), 100)
 		_lib.hook("loader-loadshelter-post", Callable(self, "on_shelter_loaded"), 100)
+		_lib.hook("interface-open-pre", Callable(self, "on_interface_open_pre"), 100)
 		_lib.hook("interface-open-post", Callable(self, "on_interface_open_post"), 100)
 		_lib.hook("interface-hidealltools-post", Callable(self, "on_hide_all_tools_post"), 100)
 		_lib.hook("interface-updatestats-post", Callable(self, "on_interface_updatestats_post"), 100)
@@ -217,6 +219,132 @@ func on_tooltip_update(hint) -> void:
 func on_tooltip_info(_info) -> void:
 	_display.clear_tooltip()
 
+func _log_slot_data(label: String, sd) -> void:
+	if sd == null:
+		Log.warn(label + " slotData=<null>")
+		return
+	if not (sd is Object):
+		Log.warn(label + " slotData=" + str(sd))
+		return
+	var cls := str(sd.get_class()) if sd.has_method("get_class") else "?"
+	var script_path := ""
+	var scr = sd.get_script() if sd.has_method("get_script") else null
+	if scr != null and scr is Object and scr.has_method("get_path"):
+		script_path = str(scr.get_path())
+	var d = sd.get("itemData") if ("itemData" in sd) else null
+	var dcls := "no-prop"
+	var dscript := ""
+	var dfile := "<none>"
+	var dtype := "<none>"
+	var dsub := "<none>"
+	var dres := ""
+	if "itemData" in sd:
+		if d == null:
+			dcls = "null"
+		elif d is Object:
+			dcls = str(d.get_class()) if d.has_method("get_class") else "Object"
+			var ds = d.get_script() if d.has_method("get_script") else null
+			if ds != null and ds is Object and ds.has_method("get_path"):
+				dscript = str(ds.get_path())
+			if "resource_path" in d:
+				dres = str(d.get("resource_path"))
+			if "file" in d:
+				dfile = str(d.get("file"))
+			else:
+				dfile = "<missing-file-prop>"
+			if "type" in d:
+				dtype = str(d.get("type"))
+			if "subtype" in d:
+				dsub = str(d.get("subtype"))
+		else:
+			dcls = str(typeof(d))
+			dfile = str(d)
+	var extra := ""
+	if "slot" in sd:
+		extra += " slot=" + str(sd.get("slot"))
+	if "gridPosition" in sd:
+		extra += " grid=" + str(sd.get("gridPosition"))
+	if "gridRotated" in sd:
+		extra += " rot=" + str(sd.get("gridRotated"))
+	if "amount" in sd:
+		extra += " amount=" + str(sd.get("amount"))
+	if "condition" in sd:
+		extra += " condition=" + str(sd.get("condition"))
+	if "nested" in sd:
+		var nested = sd.get("nested")
+		if nested is Array:
+			extra += " nested=" + str(nested.size())
+	if "storage" in sd:
+		var storage = sd.get("storage")
+		if storage is Array:
+			extra += " storage=" + str(storage.size())
+	Log.warn(label + " slot cls=" + cls + " script=" + script_path + " id=" + str(sd.get_instance_id()) + extra + " | itemData cls=" + dcls + " script=" + dscript + " res=" + dres + " file=[" + dfile + "] type=" + dtype + " subtype=" + dsub)
+
+func _log_bad_item_init(where: String, item, data) -> void:
+	if item == null:
+		Log.warn(where + " item=<null>")
+		return
+	var iname := "<no-name>"
+	if item is Object and "name" in item:
+		iname = str(item.name)
+	var ipath := ""
+	if item is Object and item is Node and is_instance_valid(item):
+		ipath = str((item as Node).get_path())
+	Log.warn(where + " item_name=[" + iname + "] item_id=" + str(item.get_instance_id()) + " item_cls=" + (str(item.get_class()) if item.has_method("get_class") else "?") + " path=" + ipath)
+	if item is Object and item is Node:
+		_log_bad_item_context(item as Node)
+	if item is Object and "slotData" in item:
+		_log_slot_data(where + " item.slotData:", item.slotData)
+	_log_slot_data(where + " data:", data)
+
+func _log_bad_item_context(item: Node) -> void:
+	var p = item.get_parent()
+	var hops := 0
+	while p != null and hops < 6:
+		var info := "init-pre ctx depth=" + str(hops) + " name=[" + str(p.name) + "] cls=" + (str(p.get_class()) if p.has_method("get_class") else "?")
+		if "slotData" in p:
+			var psd = p.get("slotData")
+			if psd is Object and "itemData" in psd:
+				var pd = psd.get("itemData")
+				var pf := "<null>"
+				var pdc := "null"
+				if pd is Object:
+					pdc = str(pd.get_class()) if pd.has_method("get_class") else "Object"
+					if "file" in pd:
+						pf = str(pd.get("file"))
+				info += " hasSlotData itemData=" + pdc + " file=[" + pf + "]"
+			else:
+				info += " hasSlotData slotData=" + str(psd)
+		if "storage" in p:
+			var st = p.get("storage")
+			if st is Array:
+				info += " storage=" + str(st.size())
+		Log.warn(info)
+		p = p.get_parent()
+		hops += 1
+
+func on_item_initialize_pre(_source, data) -> void:
+	if _lib == null or not ("_caller" in _lib):
+		return
+	var item = _lib._caller
+	var sd = item.slotData if (item != null and ("slotData" in item)) else null
+	var d = sd.get("itemData") if (sd != null and sd is Object and ("itemData" in sd)) else null
+	var bad := false
+	if d == null:
+		bad = true
+	elif d is Object and ("file" in d):
+		bad = str(d.get("file")).strip_edges() == ""
+	elif d is Object:
+		bad = true
+	if bad:
+		_log_bad_item_init("init-pre bad itemData", item, data)
+		# Last line of defence: try to repair the incoming slot in place. Vanilla
+		# Initialize() calls slotData.Update(data) again, so the data object must
+		# be fixed (not just the item's copy) to avoid the set_name() crash.
+		if data != null and data is Object and ("itemData" in data):
+			if Store.repair_item_data(data, "item.initialize"):
+				Log.warn("init-pre: repaired broken data before Initialize")
+
 func on_item_initialize(_source, data) -> void:
 	if _lib == null or not ("_caller" in _lib):
 		return
@@ -224,6 +352,9 @@ func on_item_initialize(_source, data) -> void:
 	if item == null or not ("slotData" in item) or item.slotData == null:
 		return
 	var sd = item.slotData
+	var d = sd.get("itemData") if ("itemData" in sd) else null
+	if d == null or (d is Object and ("file" in d) and str(d.get("file")).strip_edges() == ""):
+		_log_bad_item_init("init-post bad itemData", item, data)
 	Store.sync(sd)
 	# On load vanilla hands Initialize() the saved SlotData, which carries the
 	# roll in its metadata (see _patch_character_save). adopt() moves it onto the
@@ -308,6 +439,9 @@ func on_world_loot_spawned() -> void:
 		# affixes into later spawns of the same pickup.
 		var fresh := SlotData.new()
 		_copy_slot_fields(sd, fresh)
+		if fresh.itemData == null:
+			# Broken slotData without itemData: never stamp/replace with an empty shell.
+			continue
 		_roll_into(fresh, ctx, false)
 		c.slotData = fresh
 		if _world_carry != null:
@@ -398,7 +532,9 @@ func _process(_delta: float) -> void:
 		_persist.tick()
 
 func _roll_into(slotData, ctx: Dictionary, persist: bool = true) -> void:
-	if slotData == null or slotData.itemData == null:
+	if slotData == null or not ("itemData" in slotData) or slotData.itemData == null:
+		return
+	if Store._item_data(slotData) == null:
 		return
 	if not Category.rollable(slotData.itemData):
 		return
@@ -432,7 +568,21 @@ func _slot_condition(slotData) -> float:
 static func _copy_slot_fields(src, dst) -> void:
 	if src == null or dst == null:
 		return
-	dst.itemData = src.get("itemData") if src is Object else null
+	var src_item = src.get("itemData") if (src is Object and ("itemData" in src)) else null
+	if src_item == null:
+		return
+	# Never copy a SlotData into another slot's itemData. Vanilla Item.Initialize
+	# reads `.file` from it immediately and dies with an empty node name.
+	if not Store.has_usable_item_data(src):
+		var uid: String = RTLSidecar.get_uid(src)
+		Log.warn("_copy_slot_fields: broken src uid=" + uid + "; attempting repair")
+		if not Store.repair_item_data(src):
+			Log.warn("_copy_slot_fields: repair failed uid=" + uid)
+			return
+		src_item = src.get("itemData")
+	if src_item == null:
+		return
+	dst.itemData = src_item
 	if "nested" in src and src.nested is Array:
 		dst.nested = src.nested.duplicate()
 	if "storage" in src and src.storage is Array:
@@ -562,6 +712,28 @@ func on_new_game(_difficulty, _season) -> void:
 	if _persist != null:
 		_persist.on_new_game(_difficulty, _season)
 
+
+func on_interface_open_pre() -> void:
+	# Interface.Open() -> FillContainerGrid() -> LoadGridItem()/Create() ->
+	# Item.Initialize() dereferences `slotData.itemData.file` immediately. A
+	# broken slot (null itemData, or SlotData nested as itemData) crashes in
+	# set_name() before any post-hook can run. Repair/remove such entries before
+	# the vanilla open builds the grid, regardless of where they came from.
+	var iface := _iface()
+	if iface == null or not ("container" in iface):
+		return
+	var container = iface.get("container")
+	if container == null or not (container is Object):
+		return
+	var storaged := bool(container.get("storaged")) if ("storaged" in container) else false
+	if "storage" in container and container.storage is Array:
+		var n := Store.repair_slot_array(container.storage, "interface.container.storage")
+		if n > 0:
+			Log.warn("interface-open-pre: repaired " + str(n) + " broken container slot(s)")
+	if not storaged and "loot" in container and container.loot is Array:
+		var n := Store.repair_slot_array(container.loot, "interface.container.loot")
+		if n > 0:
+			Log.warn("interface-open-pre: repaired " + str(n) + " broken container loot slot(s)")
 
 func on_interface_open_post() -> void:
 	if _gtl_tool != null: _gtl_tool.on_interface_open_post()

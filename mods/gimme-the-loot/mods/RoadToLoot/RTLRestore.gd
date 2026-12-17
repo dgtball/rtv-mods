@@ -32,8 +32,11 @@ func _uid_matches_item(uid: String, itemData) -> bool:
 	if uid == "":
 		return false
 	var file := RTLSidecar._item_file(itemData)
+	# No file means no identity yet. Treating it as a match lets a stale UID
+	# (e.g. a jacket) follow a broken slot into a different item, such as a
+	# partial battery created by another mod.
 	if file == "":
-		return true
+		return false
 	return uid.get_slice("|", 0) == file
 
 
@@ -153,29 +156,12 @@ func _restore_nested_plates(slotData, by_uid: Dictionary, claimed_uids: Dictiona
 	return restored
 
 
-func _collect_grid(kind: String, grid, out: Dictionary) -> void:
-	if grid == null:
-		return
-	var seen: Dictionary = {}
-	for item in grid.get_children():
-		if item == null or not ("slotData" in item) or item.slotData == null:
-			continue
-		var itemData = item.slotData.itemData
-		if itemData == null:
-			continue
-		var file: String = str(itemData.file)
-		var n: int = int(seen.get(file, 0))
-		seen[file] = n + 1
-		var t: int = Store.tier(item.slotData)
-		if t <= 0:
-			continue
-		out[kind + "|" + file + "|" + str(n)] = {"t": t, "a": Store.affixes(item.slotData)}
-
-
-func _collect_all_under(kind: String, root: Node, out: Dictionary, by_uid_out: Dictionary = {}, for_write: bool = false) -> void:
+# Container scan: clear pending entries that are now on a live node and collect
+# their rolls by uid. The old positional keys are gone, so this is the only
+# output the sidecar writer needs from a container subtree.
+func _collect_container_uids(root: Node, by_uid_out: Dictionary) -> void:
 	if root == null:
 		return
-	var seen: Dictionary = {}
 	var stack: Array = [root]
 	while stack.size() > 0:
 		var cur = stack.pop_back()
@@ -188,30 +174,17 @@ func _collect_all_under(kind: String, root: Node, out: Dictionary, by_uid_out: D
 			if "slotData" in c and c.slotData != null and c.slotData.itemData != null:
 				var slotData_c = c.slotData
 				var itemData = slotData_c.itemData
-				if kind == "cont":
-					var pid_c: int = slotData_c.get_instance_id()
-					var pc = boot._persist._pending_container if boot != null and boot._persist != null else null
-					if pc != null and pc.has(pid_c):
-						pc.erase(pid_c)
-					var t_c := Store.tier(slotData_c)
-					if t_c > 0 and by_uid_out != null:
-						var uid_c := ""
-						if for_write:
-							uid_c = RTLSidecar.get_uid(slotData_c)
-						else:
-							uid_c = RTLSidecar.ensure_uid(slotData_c)
-						if uid_c != "":
-							var file_c := str(itemData.file)
-							if file_c != "":
-								by_uid_out[uid_c] = {"t": t_c, "a": Store.affixes(slotData_c).duplicate(true), "file": file_c}
-					continue
-				var file: String = str(itemData.file)
-				var n: int = int(seen.get(file, 0))
-				seen[file] = n + 1
-				var t: int = Store.tier(slotData_c)
-				if t <= 0:
-					continue
-				out[kind + "|" + file + "|" + str(n)] = {"t": t, "a": Store.affixes(slotData_c)}
+				var pid_c: int = slotData_c.get_instance_id()
+				var pc = boot._persist._pending_container if boot != null and boot._persist != null else null
+				if pc != null and pc.has(pid_c):
+					pc.erase(pid_c)
+				var t_c := Store.tier(slotData_c)
+				if t_c > 0 and by_uid_out != null:
+					var uid_c := RTLSidecar.get_uid(slotData_c)
+					if uid_c != "":
+						var file_c := str(itemData.file)
+						if file_c != "":
+							by_uid_out[uid_c] = {"t": t_c, "a": Store.affixes(slotData_c).duplicate(true), "file": file_c}
 
 
 func _is_equipment_slot(slot) -> bool:
@@ -219,24 +192,6 @@ func _is_equipment_slot(slot) -> bool:
 		return false
 	var script = slot.get_script()
 	return script != null and str(script.get_global_name()) == "Slot"
-
-
-func _collect_slots(kind: String, equipment, out: Dictionary) -> void:
-	if equipment == null:
-		return
-	for slot in equipment.get_children():
-		if not _is_equipment_slot(slot) or slot.get_child_count() == 0:
-			continue
-		var item = slot.get_child(0)
-		if item == null or not ("slotData" in item) or item.slotData == null:
-			continue
-		var itemData = item.slotData.itemData
-		if itemData == null:
-			continue
-		var t: int = Store.tier(item.slotData)
-		if t <= 0:
-			continue
-		out[kind + "|" + str(itemData.file) + "|" + str(slot.name)] = {"t": t, "a": Store.affixes(item.slotData)}
 
 
 func _try_by_uid(slotData, item_node, by_uid: Dictionary) -> bool:
@@ -267,7 +222,6 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 	var by_uid: Dictionary = {}
 	if data.has("by_uid") and data["by_uid"] is Dictionary:
 		by_uid = data["by_uid"]
-	var seen: Dictionary = {}
 	for item in grid.get_children():
 		if item == null or not ("slotData" in item) or item.slotData == null:
 			continue
@@ -275,11 +229,6 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 		var itemData = slotData.itemData
 		if itemData == null:
 			continue
-		# Positional legacy keys count every item, non-rollables included: that
-		# is how collectors of the v2 era numbered them.
-		var file: String = str(itemData.file)
-		var n: int = int(seen.get(file, 0))
-		seen[file] = n + 1
 		if Store.is_non_rollable(slotData):
 			Store.scrub_non_rollable(slotData)
 			continue
@@ -291,16 +240,6 @@ func _apply_grid(kind: String, grid, data: Dictionary) -> void:
 			continue
 		if _try_by_uid(slotData, item, by_uid):
 			continue
-		var entry = data.get(kind + "|" + file + "|" + str(n))
-		if not (entry is Dictionary):
-			var items_dict = data.get("items", null)
-			if items_dict is Dictionary:
-				entry = items_dict.get(kind + "|" + file + "|" + str(n))
-		if not (entry is Dictionary):
-			continue
-		Store.stamp(slotData, int(entry.get("t", 0)), entry.get("a", []))
-		_ensure_uid_if_missing(slotData)
-		(_display().paint(item) if _display() != null else null)
 
 
 func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
@@ -309,10 +248,6 @@ func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
 	var by_uid: Dictionary = {}
 	if data.has("by_uid") and data["by_uid"] is Dictionary:
 		by_uid = data["by_uid"]
-	var items_dict_fallback: Dictionary = {}
-	if data.has("items") and data["items"] is Dictionary:
-		items_dict_fallback = data["items"]
-	var seen: Dictionary = {}
 	var stack: Array = [root]
 	while stack.size() > 0:
 		var cur = stack.pop_back()
@@ -324,10 +259,6 @@ func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
 			stack.push_back(c)
 			if "slotData" in c and c.slotData != null and c.slotData.itemData != null:
 				var slotData_c = c.slotData
-				var itemData = slotData_c.itemData
-				var file: String = str(itemData.file)
-				var n: int = int(seen.get(file, 0))
-				seen[file] = n + 1
 				if Store.is_non_rollable(slotData_c):
 					Store.scrub_non_rollable(slotData_c)
 					continue
@@ -337,14 +268,6 @@ func _apply_all_under(kind: String, root: Node, data: Dictionary) -> void:
 					continue
 				if _try_by_uid(slotData_c, c, by_uid):
 					continue
-				var entry = data.get(kind + "|" + file + "|" + str(n))
-				if not (entry is Dictionary):
-					entry = items_dict_fallback.get(kind + "|" + file + "|" + str(n))
-				if not (entry is Dictionary):
-					continue
-				Store.stamp(slotData_c, int(entry.get("t", 0)), entry.get("a", []))
-				_ensure_uid_if_missing(slotData_c)
-				(_display().paint(c) if _display() != null else null)
 
 
 func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
@@ -373,20 +296,6 @@ func _apply_slots(kind: String, equipment, data: Dictionary) -> void:
 			continue
 		if _try_by_uid(item.slotData, item, by_uid):
 			continue
-		var key := kind + "|" + str(itemData.file) + "|" + str(slot.name)
-		var entry = data.get(key)
-		if not (entry is Dictionary):
-			# _sidecar_read() nests the positional keys under "items", so the
-			# top-level lookup above always misses. Without this fallback the
-			# equipment half of every legacy save stayed unrolled.
-			var items_dict = data.get("items", null)
-			if items_dict is Dictionary:
-				entry = items_dict.get(key)
-		if not (entry is Dictionary):
-			continue
-		Store.stamp(item.slotData, int(entry.get("t", 0)), entry.get("a", []))
-		_ensure_uid_if_missing(item.slotData)
-		(_display().paint(item) if _display() != null else null)
 
 
 func _get_container_grid(iface) -> Node:

@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.3.24] - 2026-12-17
+
+### Changed
+- Bonuses recorded by the oldest version of the mod are no longer restored. Gear found with recent versions keeps its bonuses.
+
+## [1.3.23] - 2026-12-17
+
+### Changed
+- Reduced the strength of rolled clothing bonuses: insulation, stamina/hunger/thirst/mental drain, movement speed and noise now cap at 20% instead of 25-50%.
+
+## [1.3.22] - 2026-12-17
+
+### Fixed
+- Fixed a crash when opening a container holding a damaged item that could not be repaired when the shelter was loaded.
+
+## [1.3.21] - 2026-12-17
+
+### Added
+
+- Extra diagnostic details for broken item slots (slot position, container path, and stack context) to pinpoint where a broken slot comes from.
+
+## [1.3.20] - 2026-12-17
+
+### Added
+
+- Extra diagnostic logging for broken shelter saves and broken item slots, to help pinpoint crash sources that happen after loading.
+
+## [1.3.19] - 2026-12-16
+
+### Fixed
+- Prevented an old item's loot bonus from attaching to a different item whose identity could not be read.
+
+## [1.3.17] - 2026-12-16
+
+### Fixed
+- Fixed an error when opening a container that held a damaged item saved by an older version.
+
+## [1.3.16] - 2026-12-16
+
+### Fixed
+- Fixed a rare case where stored loot could become corrupted and trigger an error when opening a container.
+
 ## [1.3.15] - 2026-12-09
 
 ### Fixed

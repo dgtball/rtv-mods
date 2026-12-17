@@ -3,8 +3,9 @@ extends SceneTree
 # Regression for "a plain item gains somebody else's affix / a non-rollable
 # item shows a tier". Positional sidecar keys ("Nth item with this file") and
 # by_ft ("file|tier") are not identities: after a reload a freshly loaded item
-# can occupy that slot and inherit an old roll. v3+ sidecars must ignore them;
-# v2 must still migrate once. A uid is only valid for the file it names.
+# can occupy that slot and inherit an old roll. v3+ sidecars ignore them, and
+# v2 sidecars are no longer migrated at all. A uid is only valid for the file
+# it names.
 
 const Boot = preload("res://mods/RoadToLoot/RTLBoot.gd")
 const Store = preload("res://mods/RoadToLoot/RTLStore.gd")
@@ -74,7 +75,7 @@ func _case(v: int, stale: Dictionary, want_tier: int, want_affix: bool, label: S
 func _init() -> void:
 	var stale := {"cont|AKM|0": {"t": 2, "a": [{"stat": "stale-affix"}]}}
 	_case(3, stale, 0, false, "v3 plain container item")
-	_case(2, stale, 2, true, "v2 legacy item")
+	_case(2, stale, 0, false, "v2 legacy sidecar ignored")
 
 	# A non-rollable item is never a roll target, even with poisoned metadata.
 	var ifak := _item("IFAK", "Medical", [])
@@ -148,6 +149,28 @@ func _init() -> void:
 		ck(not data.get("by_uid", {}).has("Gloves_Work|1|2"),
 			"inconsistent by_uid entry dropped on read")
 	bad_entry_case.call()
+
+	# A Jacket uid on a broken/uninitialized slot (empty file) is not identity.
+	# Without this guard GTL treats stale jacket metadata as valid and can stamp
+	# its roll onto whatever the slot later becomes, e.g. a partial battery.
+	var empty_file_case := func() -> void:
+		var restore := preload("res://mods/RoadToLoot/RTLRestore.gd").new()
+		var sd := ProbeSlot.new()
+		var data := ProbeItemData.new()
+		data.file = ""
+		data.type = ""
+		data.slots = []
+		sd.itemData = data
+		Sidecar.set_uid(sd, "Jacket_Winter_Blue|572006|663710")
+		ck(not restore._uid_matches_item("Jacket_Winter_Blue|572006|663710", data),
+			"jacket uid does not match an item with no file")
+		var by_uid := {"Jacket_Winter_Blue|572006|663710": {
+			"t": 2, "a": [{"stat": "capacity"}], "file": "Jacket_Winter_Blue"}}
+		var applied: bool = restore._try_by_uid(sd, null, by_uid)
+		ck(not applied, "jacket roll not applied to a fileless item")
+		ck(Store.tier(sd) == 0, "fileless item keeps no tier")
+		ck(Sidecar.get_uid(sd) == "", "jacket uid cleared from a fileless item")
+	empty_file_case.call()
 
 	# A uid whose prefix names a different file is copied poison, not identity:
 	# an item carrying it must not receive that entry's roll, and the uid goes.

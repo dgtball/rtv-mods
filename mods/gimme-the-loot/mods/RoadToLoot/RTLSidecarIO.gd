@@ -59,16 +59,13 @@ func _sidecar_parse() -> Dictionary:
 		Log.warn("sidecar: unreadable, ignoring")
 		return {}
 	var v := int(parsed.get("v", 0))
-	if v != SIDECAR_VERSION and v != 2 and v != 3:
+	# v2 positional sidecars are gone: their keys ("Nth item with this file")
+	# were never an identity, and v3+ carries every roll in Character.tres
+	# and by_uid. Reading v2 again could stamp a plain item with another item's
+	# roll, so only v3 and the current version are accepted.
+	if v != SIDECAR_VERSION and v != 3:
 		return {}
 	var out: Dictionary = {}
-	# Positional keys ("Nth item with this file") are not an identity: after a
-	# reload a plain item can occupy that slot and inherit somebody else's roll.
-	# v3+ carries the roll in Character.tres and by_uid, so those keys are only
-	# read once from a v2 save, before its first v4 write.
-	out["items"] = {}
-	if v == 2 and parsed.get("items") is Dictionary:
-		out["items"] = parsed["items"]
 	# by_ft ("file|tier" -> list) is a file-and-tier guess, never an identity.
 	# It was the last way a roll could jump between same-named items, so v4
 	# drops it on read even for a v3 file.
@@ -104,9 +101,6 @@ func _sidecar_upsert_uid(uid: String, file: String, tier: int, affixes: Array) -
 	var bu = prev.get("by_uid", {})
 	if not (bu is Dictionary):
 		bu = {}
-	var items_prev = prev.get("items", {})
-	if not (items_prev is Dictionary):
-		items_prev = {}
 	var new_bu: Dictionary = bu.duplicate(true)
 	new_bu[uid] = {"t": tier, "a": affixes.duplicate(true), "file": file}
-	_write_sidecar_file({"v": SIDECAR_VERSION, "items": items_prev, "by_uid": new_bu})
+	_write_sidecar_file({"v": SIDECAR_VERSION, "by_uid": new_bu})
