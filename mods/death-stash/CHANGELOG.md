@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.4] - 2026-12-15
+
+### Fixed
+- Death stash marker no longer shows through the inventory screen.
+
+## [0.3.3] - 2026-12-15
+
+### Fixed
+- Marker settings now update immediately.
+
+## [0.3.2] - 2026-12-15
+
+### Fixed
+- Stash settings from the mod menu now apply correctly.
+
 ## [0.3.1] - 2026-12-12
 
 ### Added

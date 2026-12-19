@@ -9,6 +9,7 @@ const MCM_HELPERS := "res://ModConfigurationMenu/Scripts/Doink Oink/MCM_Helpers.
 var keep_mode := "keep_last"
 var marker_enabled := true
 var marker_radius_m := 120
+var on_changed: Callable = Callable()
 
 func register() -> void:
 	if not ResourceLoader.exists(MCM_CONFIG) or not ResourceLoader.exists(MCM_HELPERS):
@@ -27,9 +28,20 @@ func apply(config: ConfigFile) -> void:
 	marker_enabled = bool(_read(config, "Bool", "marker_enabled", marker_enabled))
 	marker_radius_m = int(_read(config, "Int", "marker_radius_m", marker_radius_m))
 	marker_radius_m = clampi(marker_radius_m, 20, 250)
+	if on_changed.is_valid():
+		on_changed.call()
 
 func _read(config: ConfigFile, type_name: String, key: String, fallback):
-	var section := type_name + " " + key
-	if config == null or not config.has_section_key(section, "value"):
+	if config == null:
 		return fallback
-	return config.get_value(section, "value", fallback)
+	if config.has_section_key(type_name, key):
+		var v = config.get_value(type_name, key, fallback)
+		if v is Dictionary and v.has("value"):
+			return v["value"]
+		if v is Dictionary:
+			return fallback
+		return v
+	var old_section := type_name + " " + key
+	if config.has_section_key(old_section, "value"):
+		return config.get_value(old_section, "value", fallback)
+	return fallback

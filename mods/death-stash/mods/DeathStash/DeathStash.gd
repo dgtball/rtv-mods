@@ -31,6 +31,7 @@ var _diag_done: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_config.on_changed = Callable(self, "_on_config_changed")
 	_config.register()
 	_load_state()
 	_marker = MarkerScript.new()
@@ -1334,6 +1335,9 @@ func _prepare_container(node: Node) -> void:
 		node.set("storaged", true)
 	if _obj_has(node, "locked"):
 		node.set("locked", false)
+
+func _on_config_changed() -> void:
+	_sync_marker()
 
 func _sync_marker() -> void:
 	if _marker == null or not is_instance_valid(_marker):

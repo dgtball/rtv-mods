@@ -1,6 +1,6 @@
 # Death Stash
 
-**Version:** 0.3.1
+**Version:** 0.3.4
 
 Recovers your belongings after a non-permadeath death.
 
