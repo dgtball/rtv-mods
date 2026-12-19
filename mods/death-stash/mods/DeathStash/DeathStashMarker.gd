@@ -33,6 +33,9 @@ func _process(_delta: float) -> void:
 		return
 	if _layer == null or not is_instance_valid(_layer):
 		return
+	if _is_ui_blocking():
+		_hide_all()
+		return
 	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
 	if cam == null:
 		_hide_all()
@@ -76,6 +79,21 @@ func _entry_day(entry) -> int:
 	if typeof(entry) == TYPE_DICTIONARY:
 		return maxi(0, int((entry as Dictionary).get("day", 0)))
 	return 0
+
+func _is_ui_blocking() -> bool:
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return false
+	var ui = tree.root.get_node_or_null("Map/Core/UI")
+	if ui == null:
+		return false
+	var iface = ui.get_node_or_null("Interface")
+	if iface is CanvasItem and (iface as CanvasItem).visible:
+		return true
+	var settings = ui.get_node_or_null("Settings")
+	if settings is CanvasItem and (settings as CanvasItem).visible:
+		return true
+	return false
 
 func _prune_missing(seen: Dictionary = {}) -> void:
 	var to_remove: Array = []
