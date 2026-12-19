@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.5] - 2026-12-15
+
+### Added
+- Time Scale now has a speed slider (1.0x to 10.0x) to speed up in-game time while enabled.
+
+### Fixed
+- Restored the working time-speed controls in the source build.
+
 ## [1.4.4] - 2026-11-30
 
 ### Fixed
