@@ -64,7 +64,24 @@ var _craft_state: Dictionary = {}
 var _craft_loaded: bool = false
 var _pending_craft_key: String = ""
 var _craft_node_added: bool = false
+var _craft_scan_queued: bool = false
 var _sweep_at: int = 0
+
+# [DEBUG-NOTESFPS] Временные счётчики для диагностики просадки с открытой
+# вкладкой Notes. Печатаются только при включённом Debug log, раз в 2 секунды,
+# и обнуляются после каждого отчёта. Удалить вместе с диагностикой.
+const PERF_REPORT_SEC := 2.0
+var _perf_t: float = 0.0
+var _perf_node_added: int = 0
+var _perf_node_pass: int = 0
+var _perf_node_craft: int = 0
+var _perf_scan: int = 0
+var _perf_scan_us: int = 0
+var _perf_notes: int = 0
+var _perf_notes_us: int = 0
+var _perf_tasks: int = 0
+var _perf_cards: int = 0
+var _perf_augment: int = 0
 
 var _gd_node = null
 
@@ -127,6 +144,54 @@ func _process(delta: float) -> void:
 		if _season_driver != null:
 			_season_driver.tick(delta)
 		_thaw_frozen_food(delta)
+	# [DEBUG-NOTESFPS] Отчёт только при Debug log; без галочки — несколько
+	# прибавлений к int за кадр и никакого вывода.
+	if Log.enabled:
+		_perf_report(delta)
+
+func _perf_report(delta: float) -> void:
+	_perf_t += delta
+	if _perf_t < PERF_REPORT_SEC:
+		return
+	var span := _perf_t
+	_perf_t = 0.0
+	var iface = _resolve_interface()
+	var notes_on := false
+	var craft_on := false
+	var tasks_on := false
+	var supply_on := false
+	if iface != null and is_instance_valid(iface):
+		var nu = iface.get("notesUI")
+		var cu = iface.get("craftingUI")
+		var tu = iface.get("tasksUI")
+		var su = iface.get("supplyUI")
+		notes_on = nu != null and nu is CanvasItem and (nu as CanvasItem).visible
+		craft_on = cu != null and cu is CanvasItem and (cu as CanvasItem).visible
+		tasks_on = tu != null and tu is CanvasItem and (tu as CanvasItem).visible
+		supply_on = su != null and su is CanvasItem and (su as CanvasItem).visible
+	Log.log("[VTK][perf][DEBUG-NOTESFPS] fps=" + str(Engine.get_frames_per_second()) \
+		+ " ui(notes=" + str(notes_on) + ",craft=" + str(craft_on) \
+		+ ",tasks=" + str(tasks_on) + ",supply=" + str(supply_on) \
+		+ ",paused=" + str(get_tree().paused) + ")" \
+		+ " per_s node_added=" + str(_perf_node_added / span) \
+		+ " pass=" + str(_perf_node_pass / span) \
+		+ " craft=" + str(_perf_node_craft / span) \
+		+ " scan=" + str(_perf_scan / span) \
+		+ " notes=" + str(_perf_notes / span) \
+		+ " tasks=" + str(_perf_tasks / span) \
+		+ " cards=" + str(_perf_cards / span) \
+		+ " augment=" + str(_perf_augment / span) \
+		+ " us_total scan=" + str(_perf_scan_us) + " notes=" + str(_perf_notes_us))
+	_perf_node_added = 0
+	_perf_node_pass = 0
+	_perf_node_craft = 0
+	_perf_scan = 0
+	_perf_scan_us = 0
+	_perf_notes = 0
+	_perf_notes_us = 0
+	_perf_tasks = 0
+	_perf_cards = 0
+	_perf_augment = 0
 
 func set_equip_enabled(on: bool) -> void:
 	_equip_on = on
@@ -219,7 +284,10 @@ func _do_register() -> void:
 	_hook_ids.append(_lib.hook("interface-initializenotes-post", _on_notes_rendered))
 	_hook_ids.append(_lib.hook("interface-initializetasks-post", _on_tasks_rendered))
 	_hook_ids.append(_lib.hook("interface-startinput-post", _on_tasks_startinput))
+	_hook_ids.append(_lib.hook("interface-resetinput-post", _on_tasks_resetinput))
 	_hook_ids.append(_lib.hook("task-_on_complete_pressed", _on_task_complete_pressed))
+	_hook_ids.append(_lib.hook("task-_on_add_pressed-post", _on_task_add_pressed_post))
+	_hook_ids.append(_lib.hook("task-_on_remove_pressed-post", _on_task_remove_pressed_post))
 	_hook_ids.append(_lib.hook("loader-newgame-post", _on_newgame_post))
 	_hook_ids.append(_lib.hook("compiler-spawn-post", _on_compiler_spawn))
 	_hook_ids.append(_lib.hook("death-_ready-post", _on_death_ready))
@@ -340,9 +408,13 @@ func _season_new_run(season: int) -> void:
 func _season_resume() -> void:
 	_season_poll = 0.0
 	var m := _season_meta()
+	var sim = get_node_or_null(Paths.SIMULATION)
+	var sim_season = sim.get("season") if sim != null else null
+	Log.log("[VTK][season-diag] resume: meta_empty=" + str(m.is_empty()) + " day=" + str(_season_day()) + " sim_season=" + str(sim_season) + " meta=" + str(m))
 	if m.is_empty():
 		return
 	if not bool(m.get("dynamic", false)):
+		Log.log("[VTK][season-diag] resume: meta not dynamic, restoring")
 		_season_restore()
 		_dyn_enabled = false
 		_dyn_last_idx = -1
@@ -350,6 +422,7 @@ func _season_resume() -> void:
 	var cfg := _season_config()
 	# Тумблер выключен - динамика не должна включаться обратно на загрузке карты.
 	if not cfg.season_enabled:
+		Log.log("[VTK][season-diag] resume: disabled by config, restoring")
 		_dyn_enabled = false
 		_dyn_last_idx = -1
 		_season_restore()
@@ -363,6 +436,9 @@ func _season_resume() -> void:
 	_dyn_start_choice = saved if saved != "" else SEASONS.seed_choice(str(cfg.season_start), _dyn_start_offset)
 	_dyn_enabled = true
 	_dyn_last_idx = -1
+	Log.log("[VTK][season-diag] resume: choice=" + str(_dyn_start_choice) + " offset=" + str(_dyn_start_offset) + " cycle=" + str(_dyn_cycle_days) + " visuals=" + str(_dyn_visuals) + " day=" + str(_season_day()) + " sim_season=" + str(sim_season))
+	if _season_driver != null:
+		_season_driver.reset_transition()
 	_season_apply()
 
 # MCM зовёт это на каждом закрытии меню и на каждом изменении настройки, поэтому
@@ -411,11 +487,16 @@ func _season_apply() -> void:
 	if _season_driver == null:
 		_season_driver = SEASON_DRV.new()
 	var idx := SEASONS.resolve_index(_season_day(), _dyn_cycle_days, _dyn_start_offset)
+	var sim = get_node_or_null(Paths.SIMULATION)
+	var sim_before = sim.get("season") if sim != null else null
+	Log.log("[VTK][season-diag] apply: day=" + str(_season_day()) + " idx=" + str(idx) + " name=" + str(SEASONS.SEASONS[idx]) + " last_idx=" + str(_dyn_last_idx) + " sim_before=" + str(sim_before) + " visuals=" + str(_dyn_visuals) + " driver_last=" + str(_season_driver._last_index))
 	if idx == _dyn_last_idx:
 		return
 	_season_driver.set_season(idx, true, _dyn_visuals)
 	# Мир может быть ещё не поднят (start до Compiler.Spawn) - драйвер молча
 	# пропустит; тогда отметку не ставим и повторим на compiler-spawn-post.
+	var sim_after = sim.get("season") if sim != null else null
+	Log.log("[VTK][season-diag] apply-result: idx=" + str(idx) + " driver_last=" + str(_season_driver._last_index) + " sim_after=" + str(sim_after))
 	if int(_season_driver._last_index) != idx:
 		return
 	_dyn_last_idx = idx
@@ -1166,6 +1247,10 @@ func _drop_open_note_card(task_data) -> void:
 # списка предметов на ряд иконок. Страховка для задач, сданных в обход
 # Trader.CompleteTask, и заметок из сессий до установки мода.
 func _on_notes_rendered(_result = null) -> void:
+	# [DEBUG-NOTESFPS] Полное время перерисовки Notes: если вкладка открыта,
+	# а счётчик растёт каждый кадр, причина просадки здесь.
+	var t0 := Time.get_ticks_usec()
+	_perf_notes += 1
 	var iface = _lib._caller if _lib else null
 	if iface == null or not is_instance_valid(iface):
 		return
@@ -1182,6 +1267,7 @@ func _on_notes_rendered(_result = null) -> void:
 	_render_craft_notes(iface)
 	_rebuild_note_groups(list)
 	_scan_recipe_cards()
+	_perf_notes_us += Time.get_ticks_usec() - t0
 
 # Add to Notes/Remove перестраивают только notesList, а карточка в taskList
 # остаётся с прежним флагом noted. Без синхронизации Selected() после Start
@@ -1221,6 +1307,7 @@ func _prune_note_cards(cards: Array, notes: Array, completed: Dictionary, ldr, l
 				ldr.call("SaveTaskNotes", note, false)
 			card.queue_free()
 			continue
+		_perf_augment += 1 # [DEBUG-NOTESFPS]
 		Notes.augment_note(card, _notes_cov_map(task_data, ledger))
 
 const DEPOSITS_META := "vtk_deposits"
@@ -1373,10 +1460,13 @@ func _refresh_notes_for(iface, task_data) -> void:
 			continue
 		var td = card.get("taskData")
 		if td != null and _key_of(td) == key:
+			_perf_augment += 1 # [DEBUG-NOTESFPS]
 			Notes.augment_note(card, cov)
 
 func _on_tasks_rendered() -> void:
 	var iface = _lib._caller if _lib else null
+	if iface == null or not is_instance_valid(iface):
+		iface = get_node_or_null(Paths.INTERFACE)
 	if iface == null or not is_instance_valid(iface):
 		return
 	_gc_ledger_once()
@@ -1384,21 +1474,37 @@ func _on_tasks_rendered() -> void:
 
 func _on_tasks_startinput(target) -> void:
 	var iface = _lib._caller if _lib else null
+	var td = null
+	if target != null and is_instance_valid(target) and target is Node:
+		td = target.get("taskData")
+	_notes_diag("startinput-post", td, target if target is Node else null)
+	# StartInput toggles active task (Start/Stop). After Stop vanilla may rebuild
+	# the task list and reset the Add button even when the note is already saved.
 	if iface == null or not is_instance_valid(iface) or target == null or not (target is Node):
-		# Неизвестная цель - безопасный откат к прежнему полному проходу.
-		_on_tasks_rendered()
+		call_deferred("_on_tasks_rendered")
 		return
-	# Клик по карточке меняет только inputTarget, то есть disabled у Deposit и
-	# Complete одной карточки: полный обход списка тут не нужен.
 	_render_task_card(iface, target, _traders())
+	call_deferred("_sync_task_note_button", target, td)
+	# Vanilla can rebuild/reset task UI after Start/Stop; resync on next frame.
+	call_deferred("_on_tasks_rendered")
+
+func _on_tasks_resetinput() -> void:
+	# Stop delivery and other flows call Interface.ResetInput() directly (not
+	# StartInput), which runs Task.Default() and resets the Add button from the
+	# stale task.noted field. Resync all visible task cards on next frame.
+	_notes_diag("resetinput-post", null, null)
+	call_deferred("_on_tasks_rendered")
 
 func _render_all_tasks(iface) -> void:
+	# [DEBUG-NOTESFPS] Сколько раз за секунду VTK перерисовывает Tasks.
+	_perf_tasks += 1
 	var list = iface.get("taskList")
 	if list == null or not (list is Node):
 		return
 	# Traders.tres - файл на диске: читаем один раз на проход, а не на карточку.
 	var traders = _traders()
 	for card in _live_children(list):
+		_perf_cards += 1 # [DEBUG-NOTESFPS]
 		_render_task_card(iface, card, traders)
 
 func _card_completed(card, traders = null) -> bool:
@@ -1410,6 +1516,66 @@ func _card_completed(card, traders = null) -> bool:
 	var tr = traders if traders != null else _traders()
 	return Notes.is_completed(task_data, Notes.completed_lists(tr))
 
+func _ensure_task_input_hook(card) -> void:
+	# [DEBUG-NOTESFPS] (kept: not perf-related) Re-sync Add/Notes button after
+	# vanilla Start/Stop toggles. Stop goes through ResetInput() (no StartInput
+	# hook), and Default()/Selected() rebuild buttons from task.noted which vanilla
+	# never sets on Add. A deferred resync restores the real "noted" state.
+	if card == null or not is_instance_valid(card):
+		return
+	if card.has_meta("_vtk_input_hooked"):
+		return
+	var btn = card.get_node_or_null("Margin/Elements/Buttons/Input")
+	if btn == null:
+		btn = card.find_child("Input", true, false)
+	if btn == null or not (btn is BaseButton):
+		return
+	if not (btn as BaseButton).toggled.is_connected(_on_task_input_toggled):
+		(btn as BaseButton).toggled.connect(_on_task_input_toggled.bind(card))
+	card.set_meta("_vtk_input_hooked", true)
+
+func _on_task_input_toggled(_toggled_on: bool, card) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	var td = card.get("taskData")
+	call_deferred("_sync_task_note_button", card, td)
+
+func _untoggle_task_input(card) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	var btn = card.get_node_or_null("Margin/Elements/Buttons/Input")
+	if btn == null:
+		btn = card.find_child("Input", true, false)
+	if btn != null and btn is BaseButton and (btn as BaseButton).button_pressed:
+		(btn as BaseButton).set_pressed_no_signal(false)
+
+func _sync_task_note_button(card, task_data) -> void:
+	if card == null or not is_instance_valid(card) or task_data == null:
+		return
+	var ldr = get_node_or_null(Paths.LOADER)
+	if ldr == null or not ldr.has_method("LoadTaskNotes"):
+		return
+	var notes = ldr.call("LoadTaskNotes")
+	var in_notes := typeof(notes) == TYPE_ARRAY and Notes.find_note(notes, task_data) != null
+	var ab = card.get_node_or_null("Margin/Elements/Buttons/Add")
+	if ab == null:
+		ab = card.find_child("Add", true, false)
+	if ab == null or not is_instance_valid(ab):
+		return
+	if in_notes:
+		if ab is Button:
+			(ab as Button).text = "Added"
+		if ab is BaseButton:
+			(ab as BaseButton).disabled = true
+		if ab is CanvasItem:
+			(ab as CanvasItem).visible = true
+	else:
+		# Keep vanilla Start/Stop flow from looking like "Add" was never used.
+		if ab is Button and str((ab as Button).text) == "Added":
+			(ab as Button).text = "Add to Notes"
+			if ab is BaseButton:
+				(ab as BaseButton).disabled = false
+
 func _render_task_card(iface, card, traders = null) -> void:
 	if card == null or not is_instance_valid(card):
 		return
@@ -1417,6 +1583,8 @@ func _render_task_card(iface, card, traders = null) -> void:
 	var task_data = card.get("taskData")
 	if grid == null or not (grid is Node) or task_data == null:
 		return
+	_ensure_task_input_hook(card)
+	_sync_task_note_button(card, task_data)
 	# Одиночные вызовы (клик по Deposit/Complete) приходят без traders:
 	# файл читается здесь один раз и отдаётся дальше, а не дважды.
 	var tr = traders if traders != null else _traders()
@@ -1611,16 +1779,19 @@ func _on_deposit_pressed(card) -> void:
 		return
 	var next_ledger: Dictionary = committed.get("ledger", {})
 	var covered := VTKDeposits.is_covered(VTKDeposits.coverage(next_ledger, key, slots))
+	_notes_diag("deposit-before-consume", task_data, card)
 	_consume(take)
 	_refresh_notes_for(iface, task_data)
 	if covered:
 		# Последние предметы: Deposit сразу запускает Complete, второй клик не нужен.
+		_notes_diag("deposit-after", task_data, card)
 		_finish_card(iface, card, task_data)
 		return
 	# Часть предметов: Deposit работает как Stop Delivery и выходит из доставки.
 	if iface.has_method("ResetInput"):
 		iface.call("ResetInput")
 	_render_task_card(iface, card)
+	_notes_diag("deposit-after", task_data, card)
 
 func _finish_card(iface, card, task_data) -> void:
 	# Ванильный путь завершения: StartInput ставит inputTarget=card, Complete сам
@@ -1633,6 +1804,63 @@ func _finish_card(iface, card, task_data) -> void:
 		iface.call("Complete", task_data)
 	_render_task_card(iface, card)
 
+func _notes_diag(label: String, task_data = null, card: Node = null) -> void:
+	var ldr = get_node_or_null(Paths.LOADER)
+	var in_notes := false
+	var notes_count := -1
+	if ldr != null and ldr.has_method("LoadTaskNotes") and task_data != null:
+		var notes = ldr.call("LoadTaskNotes")
+		if typeof(notes) == TYPE_ARRAY:
+			notes_count = notes.size()
+			in_notes = Notes.find_note(notes, task_data) != null
+	var tname := ""
+	var ttrader := ""
+	if task_data != null:
+		tname = str(task_data.get("name"))
+		ttrader = str(task_data.get("trader"))
+	var add_state := ""
+	var remove_state := ""
+	if card != null and is_instance_valid(card):
+		var ab = card.get_node_or_null("Margin/Elements/Buttons/Add")
+		if ab == null:
+			ab = card.find_child("Add", true, false)
+		if ab != null and is_instance_valid(ab):
+			if ab is CanvasItem:
+				add_state += " add_visible=" + str((ab as CanvasItem).visible)
+			if ab is BaseButton:
+				add_state += " add_disabled=" + str((ab as BaseButton).disabled)
+			if ab is Button:
+				add_state += " add_text=\"" + str((ab as Button).text) + "\""
+		var rb = card.get_node_or_null("Margin/Elements/Buttons/Remove")
+		if rb == null:
+			rb = card.find_child("Remove", true, false)
+		if rb != null and is_instance_valid(rb) and rb is CanvasItem:
+			remove_state += " remove_visible=" + str((rb as CanvasItem).visible)
+	var it_name := ""
+	var iface = get_node_or_null(Paths.INTERFACE)
+	if iface != null and is_instance_valid(iface):
+		var it = iface.get("inputTarget")
+		if it != null and is_instance_valid(it) and it is Node:
+			it_name = str((it as Node).name)
+	Log.log("[VTK][notes-diag] " + label + " task=" + ttrader + ":" + tname + " in_notes=" + str(in_notes) + " notes=" + str(notes_count) + add_state + remove_state + " inputTarget=" + it_name)
+
+func _on_task_add_pressed_post() -> void:
+	var task = _lib._caller if _lib else null
+	if task == null or not is_instance_valid(task):
+		return
+	var td = task.get("taskData")
+	_sync_task_note_button(task, td)
+	_notes_diag("task-add-post", td, task)
+
+func _on_task_remove_pressed_post() -> void:
+	var task = _lib._caller if _lib else null
+	if task == null or not is_instance_valid(task):
+		return
+	var td = task.get("taskData")
+	_sync_task_note_button(task, td)
+	_notes_diag("task-remove-post", td, task)
+
+
 func _complete_card(card) -> bool:
 	if card == null or not is_instance_valid(card) or not _card_covered(card):
 		return false
@@ -1642,6 +1870,7 @@ func _complete_card(card) -> bool:
 	var task_data = card.get("taskData")
 	if task_data == null:
 		return false
+	_notes_diag("task-complete-before-startinput", task_data, card)
 	_finish_card(iface, card, task_data)
 	return true
 
@@ -1737,42 +1966,57 @@ func _ensure_craft_node_added() -> void:
 		Log.log("[VTK] craft-notes: node_added connected")
 	_scan_recipe_cards()
 
+func _queue_craft_scan() -> void:
+	if _craft_scan_queued:
+		return
+	_craft_scan_queued = true
+	call_deferred("_run_craft_scan")
+
+func _run_craft_scan() -> void:
+	_craft_scan_queued = false
+	_scan_recipe_cards()
+
 func _scan_recipe_cards() -> void:
+	# [DEBUG-NOTESFPS] Время одного прохода по карточкам рецептов.
+	var t0 := Time.get_ticks_usec()
+	_perf_scan += 1
 	var iface = get_node_or_null(Paths.INTERFACE)
 	if iface == null or not is_instance_valid(iface):
-		Log.log("[VTK] craft-notes: scan skipped, Interface node missing")
 		return
 	var list = iface.get("recipeList")
 	if list == null or not (list is Node):
-		Log.log("[VTK] craft-notes: scan skipped, recipeList missing")
 		return
-	var children = (list as Node).get_children()
-	if children.size() > 0:
-		Log.log("[VTK] craft-notes: scanning recipeList, children=" + str(children.size()))
-	for c in children:
-		if c != null and is_instance_valid(c):
-			_try_inject_recipe_pin_button(c)
+	for c in (list as Node).get_children():
+		_try_inject_recipe_pin_button(c)
+	_perf_scan_us += Time.get_ticks_usec() - t0
 
 func _on_craft_node_added(node: Node) -> void:
-	if node == null or not (node is Control):
-		return
-	if not node.has_method("Initialize"):
-		Log.log("[VTK] craft-notes: node without Initialize method: " + str(node.name))
-		return
-	Log.log("[VTK] craft-notes: recipe node detected " + str(node.name))
-	call_deferred("_try_inject_recipe_pin_button", node)
-
-func _try_inject_recipe_pin_button(node: Node) -> void:
+	# [DEBUG-NOTESFPS] Считаем весь поток node_added, чтобы увидеть, не залипает
+	# ли мод на каждом узле сцены во время боя.
+	_perf_node_added += 1
 	if node == null or not is_instance_valid(node):
 		return
-	if not node.is_inside_tree():
-		Log.log("[VTK] craft-notes: skip inject, node not in tree")
+	if not (node is Control) or not node.has_method("Initialize"):
+		return
+	_perf_node_pass += 1
+	var iface = get_node_or_null(Paths.INTERFACE)
+	if iface == null or not is_instance_valid(iface):
+		return
+	var list = iface.get("recipeList")
+	if list == null or not (list is Node) or node.get_parent() != list:
+		return
+	_perf_node_craft += 1
+	_queue_craft_scan()
+
+func _try_inject_recipe_pin_button(node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if not (node is Node) or not (node as Node).is_inside_tree():
 		return
 	var recipe = node.get("recipeData")
 	if recipe == null:
-		Log.log("[VTK] craft-notes: skip inject, recipeData is null for " + str(node.name))
 		return
-	_inject_recipe_pin_button(node, recipe)
+	_inject_recipe_pin_button(node as Node, recipe)
 
 func _craft_ensure() -> void:
 	if _craft_loaded:

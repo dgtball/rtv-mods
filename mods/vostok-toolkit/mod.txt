@@ -1,7 +1,7 @@
 ﻿[mod]
 name="Vostok Toolkit"
 id="vostok-toolkit"
-version = "5.8.0"
+version = "5.8.2"
 
 [autoload]
 VTKUI="res://mods/VTK/VTKUI.gd"
@@ -12,7 +12,7 @@ res://Scripts/AI.gd = WeaponDamage, ExplosionDamage, Death
 res://Scripts/Trader.gd = CompleteTask
 res://Scripts/Context.gd = Update
 res://Scripts/Pickup.gd = Interact
-res://Scripts/Interface.gd = ContextTake, ContextSplit, InitializeNotes, InitializeTasks, StartInput, FastTransfer, ContextTransfer, Grab, Release, EnableTools
+res://Scripts/Interface.gd = ContextTake, ContextSplit, InitializeNotes, InitializeTasks, StartInput, ResetInput, FastTransfer, ContextTransfer, Grab, Release, EnableTools
 res://Scripts/Task.gd = _on_complete_pressed, _on_add_pressed, _on_remove_pressed
 res://Scripts/Death.gd = _ready, _on_load_pressed
 res://Scripts/Loader.gd = NewGame, LoadCharacter

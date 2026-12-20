@@ -85,6 +85,7 @@ func t_post_callback_arity() -> void:
 	root.add_child(h)
 	var expected := {
 		"_on_tasks_startinput": 1,
+		"_on_tasks_resetinput": 0,
 		"_on_tasks_rendered": 0,
 		"_on_notes_rendered": 1,
 		"_on_context_update_post": 1,
@@ -1975,7 +1976,7 @@ func t_hook_handles_are_counted() -> void:
 	root.add_child(lib)
 	h._lib = lib
 	h._do_register()
-	ck(lib.names.size() == 28, "регистрируются все 28 хуков")
+	ck(lib.names.size() == 32, "регистрируются все 32 хука")
 	ck(h._hook_ids.size() == lib.names.size(), "каждый hook() кладёт хэндл в _hook_ids")
 	var seen := {}
 	for id in h._hook_ids:
@@ -1986,7 +1987,7 @@ func t_hook_handles_are_counted() -> void:
 		uniq[n] = true
 	ck(uniq.size() == lib.names.size(), "имена хуков не повторяются")
 	h._do_register()
-	ck(lib.names.size() == 28, "повторный _do_register не регистрирует хуки заново")
+	ck(lib.names.size() == 32, "повторный _do_register не регистрирует хуки заново")
 	h.queue_free()
 	lib.queue_free()
 

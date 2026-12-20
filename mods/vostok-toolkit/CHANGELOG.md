@@ -1,5 +1,29 @@
 # Changelog
 
+## [5.8.2] - 2026-12-20
+
+### Added
+
+- Crafting recipes can be pinned to Notes, with ingredients that can be marked as set aside.
+- Task notes are grouped by trader, and each group can be collapsed or expanded.
+- The Crafts block in Notes can be collapsed or expanded.
+
+### Changed
+
+- The ingredient list in Notes now appears before the progress bar.
+- Notes groups use Show/Hide buttons and side spacing, matching the crafting list style.
+- Pinned crafting notes use the same card style and spacing as trader task cards.
+
+### Fixed
+
+- Pinned crafting notes no longer duplicate when ingredients are marked as set aside.
+- Pinned recipes are removed after crafting finishes.
+- Pin and Remove buttons now match the size of the original buttons.
+- "Add to Notes" no longer becomes active again after stopping delivery when the task is already in Notes.
+- Depositing during delivery no longer leaves the delivery button active.
+- Recipe card refreshes no longer cause an occasional crafting UI error.
+- Start/Stop and Deposit no longer reset the task note buttons.
+
 ## [5.7.13] - 2026-12-05
 
 ### Fixed

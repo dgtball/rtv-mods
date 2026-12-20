@@ -35,6 +35,9 @@ var _fade_from_index := -1
 var _fade_mats: Array = []
 var _fade_airs: Array = []
 
+func _init() -> void:
+	_last_index = -1
+
 func _get_sim() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null or tree.root == null:
@@ -50,8 +53,10 @@ func set_season(index: int, is_dynamic_run: bool = true, visuals: bool = true) -
 	var sim := _get_sim()
 	if sim == null:
 		return
-	_set_prop(sim, "season", SEASONS.vanilla_season(index))
+	var sim_before = sim.get("season")
+	_set_prop(sim, "season", 2 if index == 3 else 1)
 	var first := _last_index < 0
+	LOG.log("[VTK][season-diag] driver.set_season: idx=" + str(index) + " first=" + str(first) + " visuals=" + str(visuals) + " sim_before=" + str(sim_before) + " sim_after=" + str(sim.get("season")) + " last_index=" + str(_last_index) + " fade_active=" + str(_fade_active))
 	if not _visuals:
 		_cancel_fade()
 		_restore_foliage()
@@ -116,6 +121,7 @@ func _set_prop(obj: Object, name: String, value: Variant) -> void:
 # тонированы, а узел воздуха новый, поэтому его надо найти и покрасить заново.
 func on_world_ready() -> void:
 	_world = null
+	LOG.log("[VTK][season-diag] driver.on_world_ready: visuals=" + str(_visuals) + " last_index=" + str(_last_index) + " fade_active=" + str(_fade_active))
 	if not _visuals or _last_index < 0:
 		return
 	if _fade_active:
@@ -132,6 +138,11 @@ func restore() -> void:
 	_restore_air_all()
 	_last_index = -1
 	_world = null
+
+func reset_transition() -> void:
+	_cancel_fade()
+	_last_index = -1
+	LOG.log("[VTK][season-diag] driver.reset_transition")
 
 func _apply_tint(index: int) -> void:
 	if not _bound:
