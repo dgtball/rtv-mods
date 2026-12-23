@@ -1,6 +1,6 @@
 # SkyWatch
 
-**Version:** 0.1.0
+**Version:** 0.1.1
 
 A small HUD mod that adds a single line under the FPS counter: the current day,
 an icon for the weather, and (when you wear a watch) the time and the day of the

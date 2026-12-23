@@ -14,8 +14,8 @@ const MCM_DIR := "user://MCM/skywatch"
 
 # Дефолты (переопределяются MCM в Task 5): положение и размер шрифта.
 var _enabled := true
-var _pos_x := 25.0
-var _pos_y := -1.0            # -1 = авто: под ванильным FPS
+var _pos_x := 30.0
+var _pos_y := 90.0
 var _font_size := -1          # -1 = размер шрифта ванильного FPS
 
 var _hud: Control = null
@@ -26,6 +26,7 @@ var _tail_label: Label = null
 var _fps_size := 17           # фактический размер шрифта ванильного FPS
 var _icons: Dictionary = {}   # key -> Texture2D (или null, если файла нет)
 var _last_sig := ""
+var _live_cfg: ConfigFile = null
 
 
 static func mcm_val(cfg: ConfigFile, section: String, key: String, fallback: Variant) -> Variant:
@@ -99,20 +100,29 @@ func _apply_position() -> void:
 	_hbox.position = Vector2(_pos_x, y)
 
 
-# Шрифт, размер и цвет — от ванильного Label FPS (Lora): строка должна
-# выглядеть как продолжение HUD, а не как отдельный элемент.
+# Шрифт, размер и цвет — от ванильного Label "FPS:" (Lora): строка должна
+# выглядеть как продолжение HUD, а не как отдельный элемент. Берём именно
+# текстовую метку "FPS:", а не числовой Frames (у них может отличаться цвет/размер).
 func _fps_style(hud: Control) -> void:
 	var font: Font = null
 	var size := 17
 	var color := Color.WHITE
-	var frames := hud.get_node_or_null("Info/FPS/Frames")
-	if frames is Label:
-		var l := frames as Label
-		if l.get_theme_font("font") != null:
-			font = l.get_theme_font("font")
-		size = l.get_theme_font_size("font_size")
-		color = l.get_theme_color("font_color")
-	elif hud.theme != null and hud.theme.default_font != null:
+	var fps := hud.get_node_or_null("Info/FPS")
+	var src: Label = null
+	if fps != null:
+		var frames = fps.get_node_or_null("Frames")
+		for child in fps.get_children():
+			if child is Label and child != frames:
+				src = child as Label
+				break
+		if src == null and frames is Label:
+			src = frames as Label
+	if src != null:
+		if src.get_theme_font("font") != null:
+			font = src.get_theme_font("font")
+		size = src.get_theme_font_size("font_size")
+		color = src.get_theme_color("font_color")
+	elif hud != null and hud.theme != null and hud.theme.default_font != null:
 		font = hud.theme.default_font
 	for label: Label in [_day_label, _tail_label]:
 		if font != null:
@@ -196,32 +206,34 @@ func mcm_register() -> void:
 	if not ResourceLoader.exists(MCM_HELPERS):
 		mcm_apply(ConfigFile.new())
 		return
-	DirAccess.make_dir_recursive_absolute(MCM_DIR)
-	var schema := {
-		"01. General": {
-			"enabled": {"type": "Bool", "default": true},
-			"pos_x": {"type": "Int", "default": 25, "min": -1000, "max": 1000, "step": 1},
-			"pos_y": {"type": "Int", "default": -1, "min": -1, "max": 2000, "step": 1},
-			"font_size": {"type": "Int", "default": -1, "min": -1, "max": 32, "step": 1},
-		}
-	}
-	var cfg_path := MCM_DIR + "/config.ini"
 	var cfg := ConfigFile.new()
-	cfg.load(cfg_path)
-	# merge: keep known values, drop unknown keys, preserve Info
-	for section in schema.keys():
-		if not cfg.has_section(section):
-			continue
-		var wanted: Dictionary = schema[section]
-		for key in cfg.get_section_keys(section):
-			if not wanted.has(key):
-				cfg.erase_section_key(section, key)
-	for section in schema.keys():
-		var wanted: Dictionary = schema[section]
-		for key in wanted.keys():
-			var spec: Dictionary = wanted[key]
-			var val = mcm_val(cfg, section, key, spec.get("default"))
-			spec["value"] = val
+	var cat := "01. General"
+	cfg.set_value("Bool", "enabled", {"name": "Show SkyWatch line", "default": true, "value": true, "on_value_changed": "on_setting_changed", "category": cat, "menu_pos": 0, "tooltip": "Show the day/weather/time line under the FPS counter."})
+	cfg.set_value("Int", "pos_x", {"name": "Position X", "default": 30, "value": 30, "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": cat, "menu_pos": 1, "tooltip": "Horizontal position of the line."})
+	cfg.set_value("Int", "pos_y", {"name": "Position Y", "default": 90, "value": 90, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 2000, "step": 1, "category": cat, "menu_pos": 2, "tooltip": "Vertical position of the line. -1 places it just below the FPS counter."})
+	cfg.set_value("Int", "font_size", {"name": "Font size", "default": -1, "value": -1, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 32, "step": 1, "category": cat, "menu_pos": 3, "tooltip": "Font size of the line. -1 uses the same size as the FPS counter."})
+	cfg.set_value("Info", "version", "0.1.1")
+	cfg.set_value("Info", "author", "opencode")
+	DirAccess.make_dir_recursive_absolute(MCM_DIR)
+	var cfg_path := MCM_DIR + "/config.ini"
+	if FileAccess.file_exists(cfg_path):
+		var existing := ConfigFile.new()
+		if existing.load(cfg_path) == OK:
+			for s in existing.get_sections():
+				for k in existing.get_section_keys(s):
+					if cfg.has_section_key(s, k):
+						var d = cfg.get_value(s, k, {})
+						var u = existing.get_value(s, k, {})
+						if typeof(d) == TYPE_DICTIONARY and typeof(u) == TYPE_DICTIONARY and u.has("value"):
+							d["value"] = u["value"]
+							cfg.set_value(s, k, d)
+			for s in existing.get_sections():
+				var stale: Array = []
+				for k in existing.get_section_keys(s):
+					if not cfg.has_section_key(s, k):
+						stale.append(k)
+				for k in stale:
+					existing.erase_section_key(s, k)
 	cfg.save(cfg_path)
 	var mcm = load(MCM_HELPERS).new()
 	mcm.RegisterConfiguration("skywatch", "SkyWatch", MCM_DIR, "Day, weather and time line", Callable(self, "mcm_apply"), self)
@@ -232,10 +244,32 @@ func mcm_apply(cfg: ConfigFile) -> void:
 	if cfg == null:
 		cfg = ConfigFile.new()
 	_enabled = bool(mcm_val(cfg, "Bool", "enabled", true))
-	_pos_x = float(clamp(int(mcm_val(cfg, "Int", "pos_x", 25)), -1000, 1000))
-	_pos_y = float(clamp(int(mcm_val(cfg, "Int", "pos_y", -1)), -1, 2000))
+	_pos_x = float(clamp(int(mcm_val(cfg, "Int", "pos_x", 30)), -1000, 1000))
+	_pos_y = float(clamp(int(mcm_val(cfg, "Int", "pos_y", 90)), -1, 2000))
 	_font_size = int(clamp(int(mcm_val(cfg, "Int", "font_size", -1)), -1, 32))
 	if is_instance_valid(_hbox):
 		_hbox.visible = _enabled
 	_apply_position()
 	_apply_font_size()
+	_last_sig = ""
+
+
+func on_setting_changed(valueId: String, newValue, _menu) -> void:
+	var cfg_path := MCM_DIR + "/config.ini"
+	if _live_cfg == null:
+		_live_cfg = ConfigFile.new()
+		_live_cfg.load(cfg_path)
+	var found := false
+	for s in _live_cfg.get_sections():
+		if _live_cfg.has_section_key(s, valueId):
+			var d = _live_cfg.get_value(s, valueId, {})
+			if typeof(d) == TYPE_DICTIONARY:
+				d["value"] = newValue
+				_live_cfg.set_value(s, valueId, d)
+			else:
+				_live_cfg.set_value(s, valueId, newValue)
+			found = true
+			break
+	if not found:
+		return
+	mcm_apply(_live_cfg)

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] - 2026-12-23
+
+### Fixed
+- Settings now appear in the Mod Configuration Menu.
+- The line color and font size now match the FPS label.
+- Default position adjusted so the line sits below the FPS counter.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

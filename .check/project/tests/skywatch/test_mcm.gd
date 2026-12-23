@@ -38,6 +38,6 @@ func t_mcm_defaults() -> void:
 	var sw = SW.new()
 	sw.mcm_apply(ConfigFile.new())      # пустой конфиг, файла user:// нет
 	ck(sw._enabled == true, "enabled by default (Review Focus 5)")
-	ck(sw._pos_x == 25, "default x 25")
-	ck(sw._pos_y == -1, "default y auto")
+	ck(sw._pos_x == 30, "default x 30")
+	ck(sw._pos_y == 90, "default y 90")
 	ck(sw._font_size == -1, "default font size follows FPS")

@@ -80,13 +80,13 @@ func t_hud_hide() -> void:
 
 
 func t_render_and_position() -> void:
-	# Без Info/FPS: позиция падает на дефолт (x=25, y=45), стиль — фолбэки.
+	# Без Info/FPS: дефолтная позиция (x=30, y=90), стиль — фолбэки.
 	var hud := Control.new()
 	root.add_child(hud)
 	var sw = SW.new()
 	sw._attach(hud)
-	ck(sw._hbox.position.x == 25.0, "default x 25")
-	ck(sw._hbox.position.y == 45.0, "default y 45 without FPS node")
+	ck(sw._hbox.position.x == 30.0, "default x 30")
+	ck(sw._hbox.position.y == 90.0, "default y 90")
 	ck(sw._day_label.get_theme_font_size("font_size") == 17, "fallback font size 17")
 	sw._render("Day 5 - ", "rain", " - 18:35")
 	ck(sw._day_label.text == "Day 5 - ", "day label rendered")
