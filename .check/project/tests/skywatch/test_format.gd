@@ -17,6 +17,9 @@ func _init() -> void:
 	t_day()
 	t_time()
 	t_weekday()
+	t_icons()
+	t_watch_level()
+	t_tail()
 	print("")
 	if fails == 0:
 		print("SkyWatch tests passed")
@@ -45,3 +48,32 @@ func t_weekday() -> void:
 	ck(LF.weekday_abbr("Monday") == "MO", "monday")
 	ck(LF.weekday_abbr("Sunday") == "SU", "sunday")
 	ck(LF.weekday_abbr("") == "", "empty weekday")
+
+
+func t_icons() -> void:
+	ck(LF.icon_key("Neutral", false) == "Neutral", "neutral -> sun")
+	ck(LF.icon_key("Overcast", false) == "Overcast", "overcast -> clouds")
+	ck(LF.icon_key("Rain", false) == "rain", "summer rain -> rain")
+	ck(LF.icon_key("Rain", true) == "snow", "winter rain -> snow (Review Focus 3)")
+	ck(LF.icon_key("Storm", false) == "storm", "storm -> storm")
+	ck(LF.icon_key("Storm", true) == "storm", "winter storm unchanged")
+	ck(LF.icon_key("Wind", false) == "Wind", "wind")
+	ck(LF.icon_key("Aurora", false) == "Aurora", "aurora")
+	ck(LF.icon_key("Fog", false) == "Fog", "fog")
+	ck(LF.icon_key("Custom", false) == "Neutral", "custom degrades to sun")
+	ck(LF.icon_key("Rainn", false) == "Neutral", "unknown weather degrades to sun")
+	ck(LF.icon_key("", false) == "Neutral", "empty weather degrades to sun")
+
+
+func t_watch_level() -> void:
+	ck(LF.watch_level("") == 0, "no watch")
+	ck(LF.watch_level("Alarm_Clock") == 1, "alarm clock shows time only")
+	ck(LF.watch_level("Flashlight") == 1, "any other item in slot shows time")
+	ck(LF.watch_level("Watch_Tactical") == 2, "tactical watch shows weekday")
+
+
+func t_tail() -> void:
+	ck(LF.tail(0, 1835.0, "Monday") == "", "no watch -> no tail")
+	ck(LF.tail(1, 1835.0, "Monday") == " - 18:35", "time only")
+	ck(LF.tail(2, 1835.0, "Monday") == " - 18:35 - MO", "time + weekday")
+	ck(LF.tail(2, 0.0, "") == " - 00:00 - ", "tactical with empty weekday")
