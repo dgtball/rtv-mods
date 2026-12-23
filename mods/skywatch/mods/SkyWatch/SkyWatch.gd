@@ -110,31 +110,37 @@ func _apply_position() -> void:
 	_hbox.position = Vector2(_pos_x, y)
 
 
-# Шрифт, размер и цвет — от ванильной метки HUD (тот же блок Info, что и FPS/MAP).
-# Берём Map (надёжный Label в том же HUD), фолбэк — текстовая метка FPS, потом Frames.
+# Шрифт/размер/цвет — от ванильных меток HUD (тот же блок Info).
+# Цвет/шрифт берём с Map (надёжный белый Label), размер — с текстовой метки FPS
+# (или Frames), чтобы совпасть именно с надписью FPS.
 func _fps_style(hud: Control) -> void:
 	var font: Font = null
 	var size := 17
 	var color := Color.WHITE
-	var src: Label = null
+	var font_src: Label = null
+	var size_src: Label = null
 	var map_label := hud.get_node_or_null("Info/Map")
 	if map_label is Label:
-		src = map_label as Label
-	if src == null:
-		var fps := hud.get_node_or_null("Info/FPS")
-		if fps != null:
-			var frames = fps.get_node_or_null("Frames")
-			for child in fps.get_children():
-				if child is Label and child != frames:
-					src = child as Label
-					break
-			if src == null and frames is Label:
-				src = frames as Label
-	if src != null:
-		if src.get_theme_font("font") != null:
-			font = src.get_theme_font("font")
-		size = src.get_theme_font_size("font_size")
-		color = src.get_theme_color("font_color")
+		font_src = map_label as Label
+	var fps := hud.get_node_or_null("Info/FPS")
+	if fps != null:
+		var frames = fps.get_node_or_null("Frames")
+		for child in fps.get_children():
+			if child is Label and child != frames:
+				size_src = child as Label
+				break
+		if size_src == null and frames is Label:
+			size_src = frames as Label
+	if font_src == null:
+		font_src = size_src
+	if font_src != null:
+		if font_src.get_theme_font("font") != null:
+			font = font_src.get_theme_font("font")
+		color = font_src.get_theme_color("font_color")
+	if size_src != null:
+		size = size_src.get_theme_font_size("font_size")
+	elif font_src != null:
+		size = font_src.get_theme_font_size("font_size")
 	elif hud != null and hud.theme != null and hud.theme.default_font != null:
 		font = hud.theme.default_font
 	for label in _labels():
@@ -253,7 +259,7 @@ func mcm_register() -> void:
 	cfg.set_value("Int", "pos_x", {"name": "Position X", "default": 30, "value": 30, "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": cat, "menu_pos": 1, "tooltip": "Horizontal position of the line."})
 	cfg.set_value("Int", "pos_y", {"name": "Position Y", "default": 90, "value": 90, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 2000, "step": 1, "category": cat, "menu_pos": 2, "tooltip": "Vertical position of the line. -1 places it just below the FPS counter."})
 	cfg.set_value("Int", "font_size", {"name": "Font size", "default": -1, "value": -1, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 32, "step": 1, "category": cat, "menu_pos": 3, "tooltip": "Font size of the line. -1 uses the same size as the FPS counter."})
-	cfg.set_value("Info", "version", "0.1.2")
+	cfg.set_value("Info", "version", "0.1.3")
 	cfg.set_value("Info", "author", "opencode")
 	DirAccess.make_dir_recursive_absolute(MCM_DIR)
 	var cfg_path := MCM_DIR + "/config.ini"

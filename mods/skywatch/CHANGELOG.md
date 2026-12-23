@@ -1,4 +1,9 @@
-# Changelog
+﻿# Changelog
+
+## [0.1.3] - 2026-12-23
+
+### Fixed
+- Font size is now read from the FPS label; font and color from the HUD map label.
 
 ## [0.1.2] - 2026-12-23
 
