@@ -80,14 +80,14 @@ func t_hud_hide() -> void:
 
 
 func t_render_and_position() -> void:
-	# Без Info/FPS: дефолтная позиция (x=30, y=90), стиль — фолбэки.
+	# Без Info/FPS: дефолтная позиция (x=33, y=80), размер по умолчанию 15.
 	var hud := Control.new()
 	root.add_child(hud)
 	var sw = SW.new()
 	sw._attach(hud)
-	ck(sw._hbox.position.x == 30.0, "default x 30")
-	ck(sw._hbox.position.y == 90.0, "default y 90")
-	ck(sw._prefix_label.get_theme_font_size("font_size") == 17, "fallback font size 17")
+	ck(sw._hbox.position.x == 33.0, "default x 33")
+	ck(sw._hbox.position.y == 80.0, "default y 80")
+	ck(sw._prefix_label.get_theme_font_size("font_size") == 15, "default font size 15")
 	sw._render("rain", " MO, Day: 5", "clock", " 18:35")
 	ck(sw._middle_label.text == " MO, Day: 5", "middle label rendered")
 	ck(sw._time_label.text == " 18:35", "time label rendered")

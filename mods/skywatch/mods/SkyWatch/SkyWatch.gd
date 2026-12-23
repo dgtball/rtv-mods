@@ -14,9 +14,9 @@ const MCM_DIR := "user://MCM/skywatch"
 
 # Дефолты (переопределяются MCM в Task 5): положение и размер шрифта.
 var _enabled := true
-var _pos_x := 30.0
-var _pos_y := 90.0
-var _font_size := -1          # -1 = размер шрифта ванильного FPS
+var _pos_x := 33.0
+var _pos_y := 80.0
+var _font_size := 15          # -1 = размер шрифта ванильного FPS
 
 var _hud: Control = null
 var _hbox: HBoxContainer = null
@@ -256,10 +256,10 @@ func mcm_register() -> void:
 	var cfg := ConfigFile.new()
 	var cat := "01. General"
 	cfg.set_value("Bool", "enabled", {"name": "Show SkyWatch line", "default": true, "value": true, "on_value_changed": "on_setting_changed", "category": cat, "menu_pos": 0, "tooltip": "Show the day/weather/time line under the FPS counter."})
-	cfg.set_value("Int", "pos_x", {"name": "Position X", "default": 30, "value": 30, "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": cat, "menu_pos": 1, "tooltip": "Horizontal position of the line."})
-	cfg.set_value("Int", "pos_y", {"name": "Position Y", "default": 90, "value": 90, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 2000, "step": 1, "category": cat, "menu_pos": 2, "tooltip": "Vertical position of the line. -1 places it just below the FPS counter."})
-	cfg.set_value("Int", "font_size", {"name": "Font size", "default": -1, "value": -1, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 32, "step": 1, "category": cat, "menu_pos": 3, "tooltip": "Font size of the line. -1 uses the same size as the FPS counter."})
-	cfg.set_value("Info", "version", "0.1.3")
+	cfg.set_value("Int", "pos_x", {"name": "Position X", "default": 33, "value": 33, "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": cat, "menu_pos": 1, "tooltip": "Horizontal position of the line."})
+	cfg.set_value("Int", "pos_y", {"name": "Position Y", "default": 80, "value": 80, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 2000, "step": 1, "category": cat, "menu_pos": 2, "tooltip": "Vertical position of the line. -1 places it just below the FPS counter."})
+	cfg.set_value("Int", "font_size", {"name": "Font size", "default": 15, "value": 15, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 32, "step": 1, "category": cat, "menu_pos": 3, "tooltip": "Font size of the line. -1 uses the same size as the FPS counter."})
+	cfg.set_value("Info", "version", "0.1.4")
 	cfg.set_value("Info", "author", "opencode")
 	DirAccess.make_dir_recursive_absolute(MCM_DIR)
 	var cfg_path := MCM_DIR + "/config.ini"
@@ -290,9 +290,9 @@ func mcm_apply(cfg: ConfigFile) -> void:
 	if cfg == null:
 		cfg = ConfigFile.new()
 	_enabled = bool(mcm_val(cfg, "Bool", "enabled", true))
-	_pos_x = float(clamp(int(mcm_val(cfg, "Int", "pos_x", 30)), -1000, 1000))
-	_pos_y = float(clamp(int(mcm_val(cfg, "Int", "pos_y", 90)), -1, 2000))
-	_font_size = int(clamp(int(mcm_val(cfg, "Int", "font_size", -1)), -1, 32))
+	_pos_x = float(clamp(int(mcm_val(cfg, "Int", "pos_x", 33)), -1000, 1000))
+	_pos_y = float(clamp(int(mcm_val(cfg, "Int", "pos_y", 80)), -1, 2000))
+	_font_size = int(clamp(int(mcm_val(cfg, "Int", "font_size", 15)), -1, 32))
 	if is_instance_valid(_hbox):
 		_hbox.visible = _enabled
 	_apply_position()
