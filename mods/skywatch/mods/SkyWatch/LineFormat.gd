@@ -62,3 +62,42 @@ static func tail(level: int, time: float, weekday: String) -> String:
 	if level >= 2:
 		s += " - " + weekday_abbr(weekday)
 	return s
+
+
+# Снимок состояния Simulation в виде обычного словаря. null/не-узел -> {}.
+static func sim_state(sim: Node) -> Dictionary:
+	if sim == null:
+		return {}
+	var weekday := ""
+	if sim.has_method("Weekday"):
+		weekday = str(sim.call("Weekday"))
+	return {
+		"day": int(sim.get("day")),
+		"time": float(sim.get("time")),
+		"weather": str(sim.get("weather")),
+		"winter": int(sim.get("season")) == 2,
+		"weekday": weekday,
+	}
+
+
+# Уровень часов по содержимому панели Equipment (Time-слот = 19-й ребёнок,
+# индекс 18). Принимает сам узел Equipment; null/короткий/пустой слот -> 0.
+static func watch_level_of(equipment: Node) -> int:
+	if equipment == null:
+		return 0
+	if equipment.get_child_count() <= 18:
+		return 0
+	var slot := equipment.get_child(18)
+	if slot == null or slot.get_child_count() == 0:
+		return 0
+	var item := slot.get_child(0)
+	if item == null:
+		return 0
+	var slot_data = item.get("slotData")
+	if slot_data == null:
+		return 0
+	var item_data = slot_data.get("itemData")
+	if item_data == null:
+		return 0
+	var file := str(item_data.get("file"))
+	return watch_level(file)

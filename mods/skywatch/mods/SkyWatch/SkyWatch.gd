@@ -6,6 +6,8 @@ extends Node
 const LF = preload("res://mods/SkyWatch/LineFormat.gd")
 
 const HUD_PATH := "/root/Map/Core/UI/HUD"
+const SIMULATION := "/root/Simulation"
+const INTERFACE := "/root/Map/Core/UI/Interface"
 const ICON_DIR := "res://mods/SkyWatch/icons/"
 
 # Дефолты (переопределяются MCM в Task 5): положение и размер шрифта.
@@ -21,11 +23,17 @@ var _icon_rect: TextureRect = null
 var _tail_label: Label = null
 var _fps_size := 17           # фактический размер шрифта ванильного FPS
 var _icons: Dictionary = {}   # key -> Texture2D (или null, если файла нет)
+var _last_sig := ""
 
 
 func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_scan(get_tree().root)
+
+
+func _physics_process(_delta: float) -> void:
+	if Engine.get_physics_frames() % 100 == 0:
+		_tick()
 
 
 func _scan(node: Node) -> void:
@@ -111,6 +119,24 @@ func _apply_font_size() -> void:
 	for label: Label in [_day_label, _tail_label]:
 		label.add_theme_font_size_override("font_size", size)
 	_icon_rect.custom_minimum_size = Vector2(size, size)
+
+
+func _tick() -> void:
+	if _hbox == null or not _hbox.is_visible_in_tree() or not _enabled:
+		return
+	var sim := get_node_or_null(SIMULATION)
+	var st: Dictionary = LF.sim_state(sim)
+	if st.is_empty():
+		return
+	var iface := get_node_or_null(INTERFACE)
+	var eq: Node = iface.get_node_or_null("Equipment") if iface != null else null
+	var level := LF.watch_level_of(eq)
+	var tail_text := LF.tail(level, float(st.get("time", 0.0)), str(st.get("weekday", "")))
+	var sig := "%s|%s|%s|%s" % [str(st.get("day", 1)), str(st.get("weather", "Neutral")), str(level), tail_text]
+	if sig == _last_sig:
+		return
+	_last_sig = sig
+	_render(LF.day_text(int(st.get("day", 1))), LF.icon_key(str(st.get("weather", "Neutral")), bool(st.get("winter", false))), tail_text)
 
 
 func _render(day_text: String, icon_key: String, tail_text: String) -> void:
