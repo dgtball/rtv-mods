@@ -1,6 +1,20 @@
 # Changelog
 
+## [1.3.3] - 2026-12-06
+
+### Fixed
+- Fixed a rare case where an item without affixes could gain affixes from another dropped item of the same type.
+
+## [1.3.2] - 2026-12-06
+
+### Fixed
+- Carry capacity affixes now raise the inventory capacity shown on screen and used by the weight check.
+
 ## [1.3.1] - 2026-12-02
+
+### Fixed
+- Fixed the overweight warning playing repeatedly when carried weight was within bonus capacity.
+- Carry capacity affixes now raise the inventory capacity shown on screen and used by the weight check.
 
 ### Changed
 - Updated the affix reference in README.

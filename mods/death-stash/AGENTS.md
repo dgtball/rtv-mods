@@ -15,8 +15,8 @@ Mod that saves player loot on a non-permadeath death into a recoverable stash cr
 
 ## Runtime data / assets
 
-- Save file: `user://death_stash.json`.
-- Crate scene: `res://Assets/Crate_Military/Crate_Military.tscn`.
+- Save file: `user://death_stash_save.tres` (a `DeathStashState` resource holding `Array[SlotData]`).
+- Container scene: `res://Assets/Crate_Wood/Crate_Wood.tscn`; its meshes are hidden and replaced by a tombstone visual built at runtime from `mods/DeathStash/Tombstone.obj` + `TombstoneStone.webp` (model source: Sketchfab "Tombstone - Low poly (medieval)", CC0, https://sketchfab.com/3d-models/tombstone-low-poly-medieval-cc0-e50d6d4df6104b4880fdfd9b5111d1f9). The loader projects UVs triplanarly for the stone texture.
 - Marker pattern reused/adapted from `referens/CorpseMarker.vmz`.
 
 ## Behavior notes

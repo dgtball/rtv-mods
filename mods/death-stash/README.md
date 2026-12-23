@@ -1,6 +1,6 @@
 # Death Stash
 
-**Version:** 0.1.1
+**Version:** 0.3.4
 
 Recovers your belongings after a non-permadeath death.
 
@@ -8,8 +8,9 @@ Recovers your belongings after a non-permadeath death.
 
 - After you die with permadeath turned off, a stash appears at the place where you died so you can recover your belongings.
 - The stash holds your backpack, equipped items, and furniture in three separate tabs. The **Inventory** tab opens by default.
-- A marker shows where your death stash is.
-- In MCM you can choose whether to keep only the most recent stash (default) or keep all stashes.
+- **Take all** moves items from the current tab. On the **Equipment** tab it tries to equip items first; anything that can't be equipped goes to your inventory.
+- A marker shows where your death stash is and the day you died.
+- In MCM you can choose whether to keep only the most recent stash (default) or keep all stashes, and set the marker visibility/radius.
 
 ## Install
 

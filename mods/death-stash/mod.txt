@@ -1,7 +1,7 @@
 [mod]
 name="Death Stash"
 id="death-stash"
-version="0.1.1"
+version="0.3.4"
 
 [autoload]
 DeathStash="res://mods/DeathStash/DeathStash.gd"
@@ -9,3 +9,6 @@ DeathStash="res://mods/DeathStash/DeathStash.gd"
 [hooks]
 res://Scripts/Loader.gd = ResetCharacter
 res://Scripts/LootContainer.gd = Interact, Storage
+
+[updates]
+source="vostokmods:01a2600a-baac-72d0-9866-8dfd36752711"

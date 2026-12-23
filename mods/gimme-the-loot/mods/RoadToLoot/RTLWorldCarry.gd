@@ -35,29 +35,37 @@ func on_drop_pre(target) -> void:
 	if target == null or not ("slotData" in target) or target.slotData == null:
 		return
 	var sd = target.slotData
-	if sd.itemData == null or Store.tier(sd) <= 0:
+	if not ("itemData" in sd) or sd.itemData == null:
 		return
-	_drop_src = sd
+	# Always snapshot: vanilla Drop() mutates the spawned pickup's slotData in
+	# place, and that object may be a shared scene template. Post must detach
+	# every new drop node from it, even when there is no roll to carry.
 	_drop_file = str(sd.itemData.file)
 	_drop_ids = _id_set(_map())
+	if Store.tier(sd) > 0:
+		_drop_src = sd
 
 func on_drop_post(_target) -> void:
 	_stats_dirty()
-	if _drop_src == null:
-		return
-	var src = _drop_src
 	var file := _drop_file
+	var src = _drop_src
+	var ids := _drop_ids
 	_drop_src = null
 	_drop_file = ""
-	var ids := _drop_ids
 	_drop_ids = {}
+	if file == "":
+		return
 	var map := _map()
 	if map == null:
 		return
 	var carried := 0
 	for node in _new_children(map, ids, file):
-		if _carry_roll(src, node):
-			carried += 1
+		if src != null:
+			if _carry_roll(src, node):
+				carried += 1
+		else:
+			if _detach_drop(node):
+				carried += 1
 	if carried > 0:
 		_dbg("drop: carried " + str(carried) + " roll(s) onto the ground")
 
@@ -137,12 +145,66 @@ func _carry_roll(src, node) -> bool:
 		return false
 	if Store.tier(src) <= 0:
 		return false
+	var old = node.slotData
 	var fresh := SlotData.new()
-	fresh.Update(node.slotData)
+	fresh.Update(old)
 	if not Store.mirror(src, fresh):
 		return false
 	node.slotData = fresh
+	_scrub_template_rtl(old)
 	return true
+
+# No roll to carry: vanilla still mutated the scene's slotData in place, so
+# detach the pickup onto a private copy and scrub RTL meta from the template.
+func _detach_drop(node) -> bool:
+	if node == null or not ("slotData" in node) or node.slotData == null:
+		return false
+	var old = node.slotData
+	if not ("itemData" in old) or old.itemData == null:
+		return false
+	var fresh := SlotData.new()
+	fresh.Update(old)
+	node.slotData = fresh
+	_scrub_template_rtl(old)
+	return true
+
+# Clear RTL metadata from the slotData object itself. The itemData may be a
+# live reference shared with the dropped/ground item (vanilla Update() copies it
+# by reference), so never touch the original itemData. If the template points at
+# a rolled itemData, detach it to a clean private copy so sync() cannot re-stamp
+# the template from that live itemData on the next read.
+static func _scrub_template_rtl(slotData) -> void:
+	if slotData == null or not (slotData is Object):
+		return
+	var itemData = slotData.get("itemData") if "itemData" in slotData else null
+	if itemData != null and itemData is Resource and itemData.has_method("duplicate") and (itemData.has_meta("rtl_loot_tier") or itemData.has_meta("rtl_loot_affixes")):
+		var clean = itemData.duplicate()
+		if clean != null and clean is Object:
+			if clean.has_meta("rtl_loot_tier"):
+				clean.remove_meta("rtl_loot_tier")
+			if clean.has_meta("rtl_loot_affixes"):
+				clean.remove_meta("rtl_loot_affixes")
+			if clean.has_meta("rtl_uid"):
+				clean.remove_meta("rtl_uid")
+			if clean.has_meta("rtl_plate"):
+				clean.remove_meta("rtl_plate")
+			if "loot_tier" in clean:
+				clean.loot_tier = 0
+			if "loot_affixes" in clean:
+				clean.loot_affixes = []
+			slotData.itemData = clean
+	if slotData.has_meta("rtl_loot_tier"):
+		slotData.remove_meta("rtl_loot_tier")
+	if slotData.has_meta("rtl_loot_affixes"):
+		slotData.remove_meta("rtl_loot_affixes")
+	if slotData.has_meta("rtl_uid"):
+		slotData.remove_meta("rtl_uid")
+	if slotData.has_meta("rtl_plate"):
+		slotData.remove_meta("rtl_plate")
+	if "loot_tier" in slotData:
+		slotData.loot_tier = 0
+	if "loot_affixes" in slotData:
+		slotData.loot_affixes = []
 
 # A node with no usable slotData still takes a slot in the live list, so the
 # indexes pair_positions() returns keep pointing at the right node.

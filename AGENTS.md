@@ -27,6 +27,7 @@
 | `stop-spitting` | `StopSpitting` | `StopSpitting.vmz` | [AGENTS.md](mods/stop-spitting/AGENTS.md) |
 | `battery-extractor` | `BatteryExtractor` | `BatteryExtractor.vmz` | [AGENTS.md](mods/battery-extractor/AGENTS.md) |
 | `more-cat-food` | `MoreCatFood` | `MoreCatFood.vmz` | [AGENTS.md](mods/MoreCatFood/AGENTS.md) |
+| `skywatch` | `SkyWatch` | `SkyWatch.vmz` | [AGENTS.md](mods/skywatch/AGENTS.md) |
 
 Внутри папки мода лежит только:
 

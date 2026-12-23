@@ -28,6 +28,8 @@ const META_BATTERY_PRE := "rtl_battery_pre"
 const META_HELMET_WEAR_PRE := "rtl_helmet_wear_pre"
 const META_PLATE_WEAR_PRE := "rtl_plate_wear_pre"
 const META_CARRIER_UNBREAKABLE := "rtl_unbreakable_carrier_base"
+const META_BASE_CARRY := "rtl_base_carry"
+const META_CARRY_APPLIED := "rtl_carry_applied"
 
 const RECOIL_FIELDS := ["horizontalRecoil", "verticalRecoil", "kick"]
 
@@ -71,6 +73,7 @@ func setup(lib) -> void:
 	_lib.hook("character-_physics_process-post", Callable(self, "on_physics_process_post"), 1000)
 	if not _vitality_owned:
 		_lib.hook("character-health-post", Callable(self, "on_health_post"), 1000)
+	_lib.hook("interface-updatestats-pre", Callable(self, "on_updatestats_pre"), 1000)
 	_lib.hook("interface-updatestats-post", Callable(self, "on_updatestats_post"), 1000)
 	_lib.hook("interface-platecheck-pre", Callable(self, "on_platecheck_pre"), 1000)
 	_lib.hook("interface-platecheck-post", Callable(self, "on_platecheck_post"), 1000)
@@ -279,7 +282,31 @@ func on_health_post(delta) -> void:
 
 # --- capacity, insulation, sprint ----------------------------------------
 
-func on_updatestats_post(update_labels) -> void:
+func on_updatestats_pre(_updateLabels = null) -> void:
+	var iface = _caller()
+	if iface == null:
+		return
+	var current := float(iface.baseCarryWeight)
+	var applied = iface.get_meta(META_CARRY_APPLIED) if iface.has_meta(META_CARRY_APPLIED) else null
+	# The bonus stays baked into baseCarryWeight for every later vanilla pass,
+	# including a reentrant UpdateStats that starts while the outer one awaits a
+	# physics frame and therefore never reaches this hook. Restoring the base in
+	# post would let such a pass overwrite the capacity back to the vanilla sum.
+	var base := current
+	if applied != null and absf(current - float(applied)) < 0.00001:
+		base = float(iface.get_meta(META_BASE_CARRY)) if iface.has_meta(META_BASE_CARRY) else current
+	var bonus := Stats.capacity_bonus(totals_from_equipment(iface.get("equipment")))
+	if bonus > 0.0:
+		iface.baseCarryWeight = base + bonus
+		iface.set_meta(META_BASE_CARRY, base)
+		iface.set_meta(META_CARRY_APPLIED, base + bonus)
+	elif iface.has_meta(META_CARRY_APPLIED):
+		# Affixes are gone: put the vanilla base back once, then forget the pair.
+		iface.baseCarryWeight = base
+		iface.set_meta(META_BASE_CARRY, base)
+		iface.remove_meta(META_CARRY_APPLIED)
+
+func on_updatestats_post(updateLabels) -> void:
 	var iface = _caller()
 	if iface == null:
 		return
@@ -288,24 +315,22 @@ func on_updatestats_post(update_labels) -> void:
 	_aim_dirty = true
 	_gadget_dirty = true
 	_totals = totals_from_equipment(iface.get("equipment"))
-	_apply_capacity(iface, update_labels)
+	_apply_capacity(iface, updateLabels)
 	_apply_insulation(iface)
 	_apply_sprint()
 	_apply_walk()
 
-func _apply_capacity(iface, update_labels) -> void:
-	var bonus := Stats.capacity_bonus(_totals)
-	if bonus <= 0.0:
+func _apply_capacity(iface, updateLabels) -> void:
+	var capacity := float(iface.currentInventoryCapacity)
+	if capacity <= 0.0:
 		return
-	var capacity := float(iface.currentInventoryCapacity) + bonus
-	iface.currentInventoryCapacity = capacity
 	var weight := float(iface.currentInventoryWeight)
 	var data = _game_data(iface)
 	var character = iface.get("character")
 	if data != null and character != null and weight <= capacity:
 		if data.get("overweight") == true:
 			character.Overweight(false)
-	if not update_labels or capacity <= 0.0:
+	if not updateLabels:
 		return
 	var percentage := weight / capacity
 	iface.inventoryWeightPercentage = percentage
@@ -1079,6 +1104,8 @@ func _controller() -> Variant:
 	return scene.get_node_or_null(CONTROLLER_PATH)
 
 func _scene() -> Variant:
+	if not is_inside_tree():
+		return null
 	var tree := get_tree()
 	if tree == null:
 		return null
