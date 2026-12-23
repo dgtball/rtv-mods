@@ -9,6 +9,8 @@ const HUD_PATH := "/root/Map/Core/UI/HUD"
 const SIMULATION := "/root/Simulation"
 const INTERFACE := "/root/Map/Core/UI/Interface"
 const ICON_DIR := "res://mods/SkyWatch/icons/"
+const MCM_HELPERS := "res://ModConfigurationMenu/Scripts/Doink Oink/MCM_Helpers.tres"
+const MCM_DIR := "user://MCM/skywatch"
 
 # Дефолты (переопределяются MCM в Task 5): положение и размер шрифта.
 var _enabled := true
@@ -26,9 +28,19 @@ var _icons: Dictionary = {}   # key -> Texture2D (или null, если файл
 var _last_sig := ""
 
 
+static func mcm_val(cfg: ConfigFile, section: String, key: String, fallback: Variant) -> Variant:
+	if not cfg.has_section_key(section, key):
+		return fallback
+	var raw = cfg.get_value(section, key, fallback)
+	if raw is Dictionary and raw.has("value"):
+		return raw["value"]
+	return raw
+
+
 func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_scan(get_tree().root)
+	mcm_register()
 
 
 func _physics_process(_delta: float) -> void:
@@ -64,6 +76,7 @@ func _attach(hud: Control) -> void:
 	_hbox.add_child(_icon_rect)
 	_hbox.add_child(_tail_label)
 	_hbox.position = Vector2(_pos_x, _default_y(hud))
+	_hbox.visible = _enabled
 	hud.add_child(_hbox)
 	_fps_style(hud)
 	_apply_position()
@@ -106,10 +119,10 @@ func _fps_style(hud: Control) -> void:
 			label.add_theme_font_override("font", font)
 		label.add_theme_color_override("font_color", color)
 	_fps_size = size
-	if _font_size < 0:
-		for label: Label in [_day_label, _tail_label]:
-			label.add_theme_font_size_override("font_size", size)
-	_icon_rect.custom_minimum_size = Vector2(size, size)
+	var eff := _effective_font_size()
+	for label: Label in [_day_label, _tail_label]:
+		label.add_theme_font_size_override("font_size", eff)
+	_icon_rect.custom_minimum_size = Vector2(eff, eff)
 
 
 func _apply_font_size() -> void:
@@ -171,3 +184,58 @@ func _icon(key: String) -> Texture2D:
 			tex = ImageTexture.create_from_image(img)
 	_icons[key] = tex
 	return tex
+
+
+func _effective_font_size() -> int:
+	if _font_size >= 0:
+		return _font_size
+	return _fps_size
+
+
+func mcm_register() -> void:
+	if not ResourceLoader.exists(MCM_HELPERS):
+		mcm_apply(ConfigFile.new())
+		return
+	DirAccess.make_dir_recursive_absolute(MCM_DIR)
+	var schema := {
+		"01. General": {
+			"enabled": {"type": "Bool", "default": true},
+			"pos_x": {"type": "Int", "default": 25, "min": -1000, "max": 1000, "step": 1},
+			"pos_y": {"type": "Int", "default": -1, "min": -1, "max": 2000, "step": 1},
+			"font_size": {"type": "Int", "default": -1, "min": -1, "max": 32, "step": 1},
+		}
+	}
+	var cfg_path := MCM_DIR + "/config.ini"
+	var cfg := ConfigFile.new()
+	cfg.load(cfg_path)
+	# merge: keep known values, drop unknown keys, preserve Info
+	for section in schema.keys():
+		if not cfg.has_section(section):
+			continue
+		var wanted: Dictionary = schema[section]
+		for key in cfg.get_section_keys(section):
+			if not wanted.has(key):
+				cfg.erase_section_key(section, key)
+	for section in schema.keys():
+		var wanted: Dictionary = schema[section]
+		for key in wanted.keys():
+			var spec: Dictionary = wanted[key]
+			var val = mcm_val(cfg, section, key, spec.get("default"))
+			spec["value"] = val
+	cfg.save(cfg_path)
+	var mcm = load(MCM_HELPERS).new()
+	mcm.RegisterConfiguration("skywatch", "SkyWatch", MCM_DIR, "Day, weather and time line", Callable(self, "mcm_apply"), self)
+	mcm_apply(cfg)
+
+
+func mcm_apply(cfg: ConfigFile) -> void:
+	if cfg == null:
+		cfg = ConfigFile.new()
+	_enabled = bool(mcm_val(cfg, "Bool", "enabled", true))
+	_pos_x = float(clamp(int(mcm_val(cfg, "Int", "pos_x", 25)), -1000, 1000))
+	_pos_y = float(clamp(int(mcm_val(cfg, "Int", "pos_y", -1)), -1, 2000))
+	_font_size = int(clamp(int(mcm_val(cfg, "Int", "font_size", -1)), -1, 32))
+	if is_instance_valid(_hbox):
+		_hbox.visible = _enabled
+	_apply_position()
+	_apply_font_size()
