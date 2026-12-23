@@ -4,16 +4,23 @@ extends RefCounted
 # тестируется headless.
 
 
-# Текст дня с хвостовым разделителем перед иконкой: "Day 1 - ".
-static func day_text(day: int) -> String:
-	return "Day %d - " % day
+# Середина строки: " MO, Day: 1" (тактические часы, есть день недели)
+# или " Day: 1" (без дня недели).
+static func middle_text(weekday: String, day: int, show_weekday: bool) -> String:
+	if show_weekday:
+		return " %s, Day: %d" % [weekday_abbr(weekday), day]
+	return " Day: %d" % day
 
 
 # Время как в ванильном Interface.DisplayTime(): HHMM -> "HH:MM",
 # минуты округляются вниз до 5, часы по модулю 24.
 static func format_time(time: float) -> String:
-	var hours := int(time / 100.0) % 24
+	var hours := int(time / 100.0)
 	var minutes := int(floor(float(int(time) % 100) / 5.0) * 5)
+	if minutes >= 60:
+		minutes = 0
+		hours += 1
+	hours = hours % 24
 	return "%02d:%02d" % [hours, minutes]
 
 
@@ -54,14 +61,21 @@ static func watch_level(item_file: String) -> int:
 	return 1
 
 
-# Хвост строки после иконки: "" | " - 18:35" | " - 18:35 - MO".
-static func tail(level: int, time: float, weekday: String) -> String:
+# Иконка часов: "" (нет), "clock" (обычные), "watch" (тактические).
+static func clock_icon_key(level: int) -> String:
+	match level:
+		1:
+			return "clock"
+		2:
+			return "watch"
+	return ""
+
+
+# Время для хвоста строки: "" без часов, иначе " HH:MM".
+static func time_tail(level: int, time: float) -> String:
 	if level <= 0:
 		return ""
-	var s := " - " + format_time(time)
-	if level >= 2:
-		s += " - " + weekday_abbr(weekday)
-	return s
+	return " " + format_time(time)
 
 
 # Снимок состояния Simulation в виде обычного словаря. null/не-узел -> {}.

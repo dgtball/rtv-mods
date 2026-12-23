@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.2] - 2026-12-23
+
+### Changed
+- Reworked the HUD line format to show weather, day number, and (with a watch) a clock icon and the time.
+
+### Fixed
+- The time could display an invalid minute value.
+- Settings were not showing up in the Mod Configuration Menu.
+- The line color and font size now match the HUD label.
+
 ## [0.1.1] - 2026-12-23
 
 ### Fixed

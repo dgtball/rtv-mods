@@ -20,9 +20,11 @@ var _font_size := -1          # -1 = размер шрифта ванильно�
 
 var _hud: Control = null
 var _hbox: HBoxContainer = null
-var _day_label: Label = null
-var _icon_rect: TextureRect = null
-var _tail_label: Label = null
+var _prefix_label: Label = null
+var _weather_icon: TextureRect = null
+var _middle_label: Label = null
+var _clock_icon: TextureRect = null
+var _time_label: Label = null
 var _fps_size := 17           # фактический размер шрифта ванильного FPS
 var _icons: Dictionary = {}   # key -> Texture2D (или null, если файла нет)
 var _last_sig := ""
@@ -64,18 +66,26 @@ func _attach(hud: Control) -> void:
 	if hud == null or is_instance_valid(_hbox):
 		return
 	_hud = hud
-	_day_label = Label.new()
-	_day_label.text = "Day 1 - "
-	_icon_rect = TextureRect.new()
-	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_tail_label = Label.new()
-	_tail_label.text = ""
+	_prefix_label = Label.new()
+	_prefix_label.text = "Weather: "
+	_weather_icon = TextureRect.new()
+	_weather_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_weather_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_middle_label = Label.new()
+	_middle_label.text = " Day: 1"
+	_clock_icon = TextureRect.new()
+	_clock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_clock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_clock_icon.visible = false
+	_time_label = Label.new()
+	_time_label.text = ""
 	_hbox = HBoxContainer.new()
 	_hbox.add_theme_constant_override("separation", 0)
-	_hbox.add_child(_day_label)
-	_hbox.add_child(_icon_rect)
-	_hbox.add_child(_tail_label)
+	_hbox.add_child(_prefix_label)
+	_hbox.add_child(_weather_icon)
+	_hbox.add_child(_middle_label)
+	_hbox.add_child(_clock_icon)
+	_hbox.add_child(_time_label)
 	_hbox.position = Vector2(_pos_x, _default_y(hud))
 	_hbox.visible = _enabled
 	hud.add_child(_hbox)
@@ -100,23 +110,26 @@ func _apply_position() -> void:
 	_hbox.position = Vector2(_pos_x, y)
 
 
-# Шрифт, размер и цвет — от ванильного Label "FPS:" (Lora): строка должна
-# выглядеть как продолжение HUD, а не как отдельный элемент. Берём именно
-# текстовую метку "FPS:", а не числовой Frames (у них может отличаться цвет/размер).
+# Шрифт, размер и цвет — от ванильной метки HUD (тот же блок Info, что и FPS/MAP).
+# Берём Map (надёжный Label в том же HUD), фолбэк — текстовая метка FPS, потом Frames.
 func _fps_style(hud: Control) -> void:
 	var font: Font = null
 	var size := 17
 	var color := Color.WHITE
-	var fps := hud.get_node_or_null("Info/FPS")
 	var src: Label = null
-	if fps != null:
-		var frames = fps.get_node_or_null("Frames")
-		for child in fps.get_children():
-			if child is Label and child != frames:
-				src = child as Label
-				break
-		if src == null and frames is Label:
-			src = frames as Label
+	var map_label := hud.get_node_or_null("Info/Map")
+	if map_label is Label:
+		src = map_label as Label
+	if src == null:
+		var fps := hud.get_node_or_null("Info/FPS")
+		if fps != null:
+			var frames = fps.get_node_or_null("Frames")
+			for child in fps.get_children():
+				if child is Label and child != frames:
+					src = child as Label
+					break
+			if src == null and frames is Label:
+				src = frames as Label
 	if src != null:
 		if src.get_theme_font("font") != null:
 			font = src.get_theme_font("font")
@@ -124,24 +137,30 @@ func _fps_style(hud: Control) -> void:
 		color = src.get_theme_color("font_color")
 	elif hud != null and hud.theme != null and hud.theme.default_font != null:
 		font = hud.theme.default_font
-	for label: Label in [_day_label, _tail_label]:
+	for label in _labels():
 		if font != null:
 			label.add_theme_font_override("font", font)
 		label.add_theme_color_override("font_color", color)
 	_fps_size = size
 	var eff := _effective_font_size()
-	for label: Label in [_day_label, _tail_label]:
+	for label in _labels():
 		label.add_theme_font_size_override("font_size", eff)
-	_icon_rect.custom_minimum_size = Vector2(eff, eff)
+	_weather_icon.custom_minimum_size = Vector2(eff, eff)
+	_clock_icon.custom_minimum_size = Vector2(eff, eff)
 
 
 func _apply_font_size() -> void:
-	if not is_instance_valid(_day_label):
+	if not is_instance_valid(_prefix_label):
 		return
 	var size := _font_size if _font_size >= 0 else _fps_size
-	for label: Label in [_day_label, _tail_label]:
+	for label in _labels():
 		label.add_theme_font_size_override("font_size", size)
-	_icon_rect.custom_minimum_size = Vector2(size, size)
+	_weather_icon.custom_minimum_size = Vector2(size, size)
+	_clock_icon.custom_minimum_size = Vector2(size, size)
+
+
+func _labels() -> Array:
+	return [_prefix_label, _middle_label, _time_label]
 
 
 func _tick() -> void:
@@ -154,28 +173,46 @@ func _tick() -> void:
 	var iface := get_node_or_null(INTERFACE)
 	var eq: Node = iface.get_node_or_null("Equipment") if iface != null else null
 	var level := LF.watch_level_of(eq)
-	var tail_text := LF.tail(level, float(st.get("time", 0.0)), str(st.get("weekday", "")))
-	var sig := "%s|%s|%s|%s" % [str(st.get("day", 1)), str(st.get("weather", "Neutral")), str(level), tail_text]
+	var weekday := str(st.get("weekday", ""))
+	var day := int(st.get("day", 1))
+	var time := float(st.get("time", 0.0))
+	var weather := str(st.get("weather", "Neutral"))
+	var winter := bool(st.get("winter", false))
+	var middle := LF.middle_text(weekday, day, level >= 2)
+	var clock_key := LF.clock_icon_key(level)
+	var ttext := LF.time_tail(level, time)
+	var sig := "%s|%s|%s|%s|%s" % [str(day), weather, middle, clock_key, ttext]
 	if sig == _last_sig:
 		return
 	_last_sig = sig
-	_render(LF.day_text(int(st.get("day", 1))), LF.icon_key(str(st.get("weather", "Neutral")), bool(st.get("winter", false))), tail_text)
+	_render(LF.icon_key(weather, winter), middle, clock_key, ttext)
 
 
-func _render(day_text: String, icon_key: String, tail_text: String) -> void:
-	if not is_instance_valid(_day_label):
+func _render(weather_key: String, middle: String, clock_key: String, time_text: String) -> void:
+	if not is_instance_valid(_middle_label):
 		return
-	_day_label.text = day_text
-	_tail_label.text = tail_text
-	_set_icon(icon_key)
+	_middle_label.text = middle
+	_time_label.text = time_text
+	_set_weather_icon(weather_key)
+	_set_clock_icon(clock_key)
 
 
-func _set_icon(key: String) -> void:
+func _set_weather_icon(key: String) -> void:
 	var tex := _icon(key)
 	if tex == null and key != "Neutral":
 		tex = _icon("Neutral")
 	if tex != null:
-		_icon_rect.texture = tex
+		_weather_icon.texture = tex
+
+
+func _set_clock_icon(key: String) -> void:
+	if key == "":
+		_clock_icon.visible = false
+		_clock_icon.texture = null
+		return
+	var tex := _icon(key)
+	_clock_icon.texture = tex
+	_clock_icon.visible = tex != null
 
 
 # Иконка лениво и один раз. Godot 4 не имеет ресурс-лоадера для сырого PNG
@@ -206,13 +243,17 @@ func mcm_register() -> void:
 	if not ResourceLoader.exists(MCM_HELPERS):
 		mcm_apply(ConfigFile.new())
 		return
+	var mcm = load(MCM_HELPERS)
+	if mcm == null or not mcm.has_method("RegisterConfiguration"):
+		mcm_apply(ConfigFile.new())
+		return
 	var cfg := ConfigFile.new()
 	var cat := "01. General"
 	cfg.set_value("Bool", "enabled", {"name": "Show SkyWatch line", "default": true, "value": true, "on_value_changed": "on_setting_changed", "category": cat, "menu_pos": 0, "tooltip": "Show the day/weather/time line under the FPS counter."})
 	cfg.set_value("Int", "pos_x", {"name": "Position X", "default": 30, "value": 30, "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": cat, "menu_pos": 1, "tooltip": "Horizontal position of the line."})
 	cfg.set_value("Int", "pos_y", {"name": "Position Y", "default": 90, "value": 90, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 2000, "step": 1, "category": cat, "menu_pos": 2, "tooltip": "Vertical position of the line. -1 places it just below the FPS counter."})
 	cfg.set_value("Int", "font_size", {"name": "Font size", "default": -1, "value": -1, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 32, "step": 1, "category": cat, "menu_pos": 3, "tooltip": "Font size of the line. -1 uses the same size as the FPS counter."})
-	cfg.set_value("Info", "version", "0.1.1")
+	cfg.set_value("Info", "version", "0.1.2")
 	cfg.set_value("Info", "author", "opencode")
 	DirAccess.make_dir_recursive_absolute(MCM_DIR)
 	var cfg_path := MCM_DIR + "/config.ini"
@@ -235,7 +276,6 @@ func mcm_register() -> void:
 				for k in stale:
 					existing.erase_section_key(s, k)
 	cfg.save(cfg_path)
-	var mcm = load(MCM_HELPERS).new()
 	mcm.RegisterConfiguration("skywatch", "SkyWatch", MCM_DIR, "Day, weather and time line", Callable(self, "mcm_apply"), self)
 	mcm_apply(cfg)
 

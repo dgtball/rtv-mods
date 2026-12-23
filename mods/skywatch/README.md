@@ -1,17 +1,16 @@
 # SkyWatch
 
-**Version:** 0.1.1
+**Version:** 0.1.2
 
-A small HUD mod that adds a single line under the FPS counter: the current day,
-an icon for the weather, and (when you wear a watch) the time and the day of the
-week.
+A small HUD mod that adds a single line under the FPS counter with the weather,
+day number, and (when you wear a watch) the time.
 
 ## What it shows
 
-- Always: `Day N` and a weather icon (clear, overcast, rain, snow in winter,
-  storm, wind, aurora, fog).
-- With any watch equipped in the watch slot: the time is added (`HH:MM`, 24-hour).
-- With a Tactical Watch: the day of the week is added too.
+- Always: `Weather: [icon] Day: N` (weather icon: clear, overcast, rain, snow in
+  winter, storm, wind, aurora, fog).
+- With any watch equipped: a clock icon and the time are added (`HH:MM`, 24-hour).
+- With a Tactical Watch: the day of the week is also shown and the watch icon changes.
 - No watch means no time and no day of the week, just like the game's own clock.
 
 The line uses the same font and color as the FPS counter and hides together with

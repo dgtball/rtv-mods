@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 
 const LF = preload("res://mods/SkyWatch/LineFormat.gd")
 
@@ -14,11 +14,12 @@ func ck(cond: bool, msg: String) -> void:
 
 
 func _init() -> void:
-	t_day()
 	t_time()
 	t_weekday()
 	t_icons()
 	t_watch_level()
+	t_clock_icon()
+	t_middle()
 	t_tail()
 	print("")
 	if fails == 0:
@@ -29,11 +30,6 @@ func _init() -> void:
 		quit(1)
 
 
-func t_day() -> void:
-	ck(LF.day_text(1) == "Day 1 - ", "day 1")
-	ck(LF.day_text(42) == "Day 42 - ", "day 42")
-
-
 func t_time() -> void:
 	ck(LF.format_time(1835.0) == "18:35", "18:35")
 	ck(LF.format_time(1839.0) == "18:35", "minutes round down to 5")
@@ -42,6 +38,8 @@ func t_time() -> void:
 	ck(LF.format_time(2357.0) == "23:55", "late evening rounds down")
 	ck(LF.format_time(2400.0) == "00:00", "2400 wraps to 00:00")
 	ck(LF.format_time(905.0) == "09:05", "single-digit hour")
+	ck(LF.format_time(165.0) == "02:00", "raw minutes overflow carries hour")
+	ck(LF.format_time(160.0) == "02:00", "raw 60 minutes carries hour")
 
 
 func t_weekday() -> void:
@@ -72,8 +70,20 @@ func t_watch_level() -> void:
 	ck(LF.watch_level("Watch_Tactical") == 2, "tactical watch shows weekday")
 
 
+func t_clock_icon() -> void:
+	ck(LF.clock_icon_key(0) == "", "no watch -> no clock icon")
+	ck(LF.clock_icon_key(1) == "clock", "normal watch -> clock")
+	ck(LF.clock_icon_key(2) == "watch", "tactical watch -> watch icon")
+
+
+func t_middle() -> void:
+	ck(LF.middle_text("Monday", 1, false) == " Day: 1", "no weekday")
+	ck(LF.middle_text("Monday", 1, true) == " MO, Day: 1", "with weekday")
+	ck(LF.middle_text("", 5, true) == " , Day: 5", "tactical but empty weekday")
+
+
 func t_tail() -> void:
-	ck(LF.tail(0, 1835.0, "Monday") == "", "no watch -> no tail")
-	ck(LF.tail(1, 1835.0, "Monday") == " - 18:35", "time only")
-	ck(LF.tail(2, 1835.0, "Monday") == " - 18:35 - MO", "time + weekday")
-	ck(LF.tail(2, 0.0, "") == " - 00:00 - ", "tactical with empty weekday")
+	ck(LF.time_tail(0, 1835.0) == "", "no watch -> no time")
+	ck(LF.time_tail(1, 1835.0) == " 18:35", "normal watch -> time")
+	ck(LF.time_tail(2, 1835.0) == " 18:35", "tactical watch -> time")
+	ck(LF.time_tail(2, 0.0) == " 00:00", "midnight")
