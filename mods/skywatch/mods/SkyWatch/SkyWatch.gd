@@ -66,18 +66,19 @@ func _attach(hud: Control) -> void:
 	if hud == null or is_instance_valid(_hbox):
 		return
 	_hud = hud
-	_prefix_label = Label.new()
+	var src := _style_source(hud)
+	_prefix_label = _make_text_label(src)
 	_prefix_label.text = "Weather: "
 	_weather_icon = TextureRect.new()
 	_weather_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_weather_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_middle_label = Label.new()
+	_middle_label = _make_text_label(src)
 	_middle_label.text = " Day: 1"
 	_clock_icon = TextureRect.new()
 	_clock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_clock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_clock_icon.visible = false
-	_time_label = Label.new()
+	_time_label = _make_text_label(src)
 	_time_label.text = ""
 	_hbox = HBoxContainer.new()
 	_hbox.add_theme_constant_override("separation", 0)
@@ -101,6 +102,44 @@ func _default_y(hud: Control) -> float:
 	return 45.0
 
 
+func _style_source(hud: Control) -> Label:
+	if hud == null:
+		return null
+	var map_label := hud.get_node_or_null("Info/Map")
+	if map_label is Label:
+		return map_label as Label
+	var fps := hud.get_node_or_null("Info/FPS")
+	if fps != null:
+		var frames = fps.get_node_or_null("Frames")
+		for child in fps.get_children():
+			if child is Label and child != frames:
+				return child as Label
+		if frames is Label:
+			return frames as Label
+	return null
+
+
+func _make_text_label(src: Label) -> Label:
+	var l: Label = null
+	if src != null:
+		l = src.duplicate() as Label
+		for c in l.get_children():
+			c.free()
+	else:
+		l = Label.new()
+	l.text = ""
+	l.visible = true
+	l.position = Vector2.ZERO
+	l.custom_minimum_size = Vector2.ZERO
+	l.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	l.size_flags_horizontal = Control.SIZE_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# Как в WeatherDurationHUD: чёрная обводка для читаемости на HUD.
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 4)
+	return l
+
+
 func _apply_position() -> void:
 	if not is_instance_valid(_hbox):
 		return
@@ -111,29 +150,11 @@ func _apply_position() -> void:
 
 
 # Стиль — от ванильной метки HUD/Info/Map (как WeatherDurationHUD: duplicate Map).
-# Копируем font/цвет/обводку/тень целиком, чтобы совпасть с HUD визуально.
+# Метки создаются дубликатом в _attach, здесь только размер и фолбэк без шаблона.
 func _fps_style(hud: Control) -> void:
-	var src: Label = null
-	var map_label := hud.get_node_or_null("Info/Map")
-	if map_label is Label:
-		src = map_label as Label
-	if src == null:
-		var fps := hud.get_node_or_null("Info/FPS")
-		if fps != null:
-			var frames = fps.get_node_or_null("Frames")
-			for child in fps.get_children():
-				if child is Label and child != frames:
-					src = child as Label
-					break
-			if src == null and frames is Label:
-				src = frames as Label
+	var src := _style_source(hud)
 	if src != null:
 		_fps_size = src.get_theme_font_size("font_size")
-		for label in _labels():
-			_copy_label_style(label, src)
-			# Как в WeatherDurationHUD: чёрная обводка для читаемости на HUD.
-			label.add_theme_color_override("font_outline_color", Color.BLACK)
-			label.add_theme_constant_override("outline_size", 4)
 	elif hud != null and hud.theme != null and hud.theme.default_font != null:
 		for label in _labels():
 			label.add_theme_font_override("font", hud.theme.default_font)
@@ -145,19 +166,6 @@ func _fps_style(hud: Control) -> void:
 		label.add_theme_font_size_override("font_size", eff)
 	_weather_icon.custom_minimum_size = Vector2(eff, eff)
 	_clock_icon.custom_minimum_size = Vector2(eff, eff)
-
-
-func _copy_label_style(dst: Label, src: Label) -> void:
-	var font = src.get_theme_font("font")
-	if font != null:
-		dst.add_theme_font_override("font", font)
-	dst.add_theme_color_override("font_color", src.get_theme_color("font_color"))
-	dst.add_theme_color_override("font_outline_color", src.get_theme_color("font_outline_color"))
-	dst.add_theme_constant_override("outline_size", src.get_theme_constant("outline_size"))
-	dst.add_theme_color_override("font_shadow_color", src.get_theme_color("font_shadow_color"))
-	dst.add_theme_constant_override("shadow_offset_x", src.get_theme_constant("shadow_offset_x"))
-	dst.add_theme_constant_override("shadow_offset_y", src.get_theme_constant("shadow_offset_y"))
-	dst.add_theme_constant_override("shadow_outline_size", src.get_theme_constant("shadow_outline_size"))
 
 
 func _apply_font_size() -> void:
@@ -264,7 +272,7 @@ func mcm_register() -> void:
 	cfg.set_value("Int", "pos_x", {"name": "Position X", "default": 33, "value": 33, "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": cat, "menu_pos": 1, "tooltip": "Horizontal position of the line."})
 	cfg.set_value("Int", "pos_y", {"name": "Position Y", "default": 80, "value": 80, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 2000, "step": 1, "category": cat, "menu_pos": 2, "tooltip": "Vertical position of the line. -1 places it just below the FPS counter."})
 	cfg.set_value("Int", "font_size", {"name": "Font size", "default": 15, "value": 15, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 32, "step": 1, "category": cat, "menu_pos": 3, "tooltip": "Font size of the line. -1 uses the same size as the FPS counter."})
-	cfg.set_value("Info", "version", "0.1.5")
+	cfg.set_value("Info", "version", "0.1.6")
 	cfg.set_value("Info", "author", "opencode")
 	DirAccess.make_dir_recursive_absolute(MCM_DIR)
 	var cfg_path := MCM_DIR + "/config.ini"

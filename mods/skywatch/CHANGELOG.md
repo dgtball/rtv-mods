@@ -1,5 +1,10 @@
 ﻿# Changelog
 
+## [0.1.6] - 2026-12-23
+
+### Fixed
+- HUD labels are duplicated from the map label for full visual fidelity.
+
 ## [0.1.5] - 2026-12-23
 
 ### Fixed
