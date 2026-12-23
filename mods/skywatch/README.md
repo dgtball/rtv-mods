@@ -1,6 +1,6 @@
 # SkyWatch
 
-**Version:** 0.1.6
+**Version:** 0.2.0
 
 A small HUD mod that adds a single line under the FPS counter with the weather,
 day number, and (when you wear a watch) the time.
@@ -16,14 +16,10 @@ day number, and (when you wear a watch) the time.
 The line uses the same font and color as the FPS counter and hides together with
 the HUD (for example when the inventory is open).
 
-## Settings
+## Position and style
 
-Settings are available in the Mod Configuration Menu (MCM). MCM is optional: the
-mod works with its defaults without it.
-
-- Enable or disable the line.
-- Horizontal and vertical position on screen.
-- Font size (`-1` = same as the FPS counter).
+The line is placed under the FPS counter and uses the same HUD label style as the
+map/FPS line. No configuration needed.
 
 ## Install
 

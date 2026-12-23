@@ -1,4 +1,4 @@
-extends Node
+﻿extends Node
 # SkyWatch: строка дня/погоды под ванильной FPS-строкой HUD.
 # Подход без хуков: слушаем добавление узлов и прикрепляем свой HBox
 # в корень HUD — гашение при HUD.hide() наследуется автоматически.
@@ -9,14 +9,10 @@ const HUD_PATH := "/root/Map/Core/UI/HUD"
 const SIMULATION := "/root/Simulation"
 const INTERFACE := "/root/Map/Core/UI/Interface"
 const ICON_DIR := "res://mods/SkyWatch/icons/"
-const MCM_HELPERS := "res://ModConfigurationMenu/Scripts/Doink Oink/MCM_Helpers.tres"
-const MCM_DIR := "user://MCM/skywatch"
 
-# Дефолты (переопределяются MCM в Task 5): положение и размер шрифта.
-var _enabled := true
-var _pos_x := 33.0
-var _pos_y := 80.0
-var _font_size := 15          # -1 = размер шрифта ванильного FPS
+const POS_X := 33.0
+const POS_Y := 80.0
+const FONT_SIZE := 15
 
 var _hud: Control = null
 var _hbox: HBoxContainer = null
@@ -28,22 +24,11 @@ var _time_label: Label = null
 var _fps_size := 17           # фактический размер шрифта ванильного FPS
 var _icons: Dictionary = {}   # key -> Texture2D (или null, если файла нет)
 var _last_sig := ""
-var _live_cfg: ConfigFile = null
-
-
-static func mcm_val(cfg: ConfigFile, section: String, key: String, fallback: Variant) -> Variant:
-	if not cfg.has_section_key(section, key):
-		return fallback
-	var raw = cfg.get_value(section, key, fallback)
-	if raw is Dictionary and raw.has("value"):
-		return raw["value"]
-	return raw
 
 
 func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_scan(get_tree().root)
-	mcm_register()
 
 
 func _physics_process(_delta: float) -> void:
@@ -87,19 +72,9 @@ func _attach(hud: Control) -> void:
 	_hbox.add_child(_middle_label)
 	_hbox.add_child(_clock_icon)
 	_hbox.add_child(_time_label)
-	_hbox.position = Vector2(_pos_x, _default_y(hud))
-	_hbox.visible = _enabled
+	_hbox.position = Vector2(POS_X, POS_Y)
 	hud.add_child(_hbox)
-	_fps_style(hud)
-	_apply_position()
-	_apply_font_size()
-
-
-func _default_y(hud: Control) -> float:
-	var fps := hud.get_node_or_null("Info/FPS")
-	if fps is Control:
-		return fps.position.y + fps.size.y + 2.0
-	return 45.0
+	_apply_style(hud)
 
 
 func _style_source(hud: Control) -> Label:
@@ -134,48 +109,21 @@ func _make_text_label(src: Label) -> Label:
 	l.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	l.size_flags_horizontal = Control.SIZE_FILL
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	# Как в WeatherDurationHUD: чёрная обводка для читаемости на HUD.
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 4)
+	# Обводку убираем: дублируем стиль MAP как есть, без лишнего контура.
+	l.add_theme_constant_override("outline_size", 0)
 	return l
 
 
-func _apply_position() -> void:
-	if not is_instance_valid(_hbox):
-		return
-	var y := _pos_y
-	if y < 0.0:
-		y = _default_y(_hud)
-	_hbox.position = Vector2(_pos_x, y)
-
-
 # Стиль — от ванильной метки HUD/Info/Map (как WeatherDurationHUD: duplicate Map).
-# Метки создаются дубликатом в _attach, здесь только размер и фолбэк без шаблона.
-func _fps_style(hud: Control) -> void:
-	var src := _style_source(hud)
-	if src != null:
-		_fps_size = src.get_theme_font_size("font_size")
-	elif hud != null and hud.theme != null and hud.theme.default_font != null:
+func _apply_style(hud: Control) -> void:
+	if hud != null and hud.theme != null and hud.theme.default_font != null and _style_source(hud) == null:
 		for label in _labels():
 			label.add_theme_font_override("font", hud.theme.default_font)
 			label.add_theme_color_override("font_color", Color.WHITE)
-			label.add_theme_color_override("font_outline_color", Color.BLACK)
-			label.add_theme_constant_override("outline_size", 4)
-	var eff := _effective_font_size()
 	for label in _labels():
-		label.add_theme_font_size_override("font_size", eff)
-	_weather_icon.custom_minimum_size = Vector2(eff, eff)
-	_clock_icon.custom_minimum_size = Vector2(eff, eff)
-
-
-func _apply_font_size() -> void:
-	if not is_instance_valid(_prefix_label):
-		return
-	var size := _font_size if _font_size >= 0 else _fps_size
-	for label in _labels():
-		label.add_theme_font_size_override("font_size", size)
-	_weather_icon.custom_minimum_size = Vector2(size, size)
-	_clock_icon.custom_minimum_size = Vector2(size, size)
+		label.add_theme_font_size_override("font_size", FONT_SIZE)
+	_weather_icon.custom_minimum_size = Vector2(FONT_SIZE, FONT_SIZE)
+	_clock_icon.custom_minimum_size = Vector2(FONT_SIZE, FONT_SIZE)
 
 
 func _labels() -> Array:
@@ -183,7 +131,7 @@ func _labels() -> Array:
 
 
 func _tick() -> void:
-	if _hbox == null or not _hbox.is_visible_in_tree() or not _enabled:
+	if _hbox == null or not _hbox.is_visible_in_tree():
 		return
 	var sim := get_node_or_null(SIMULATION)
 	var st: Dictionary = LF.sim_state(sim)
@@ -250,85 +198,3 @@ func _icon(key: String) -> Texture2D:
 			tex = ImageTexture.create_from_image(img)
 	_icons[key] = tex
 	return tex
-
-
-func _effective_font_size() -> int:
-	if _font_size >= 0:
-		return _font_size
-	return _fps_size
-
-
-func mcm_register() -> void:
-	if not ResourceLoader.exists(MCM_HELPERS):
-		mcm_apply(ConfigFile.new())
-		return
-	var mcm = load(MCM_HELPERS)
-	if mcm == null or not mcm.has_method("RegisterConfiguration"):
-		mcm_apply(ConfigFile.new())
-		return
-	var cfg := ConfigFile.new()
-	var cat := "01. General"
-	cfg.set_value("Bool", "enabled", {"name": "Show SkyWatch line", "default": true, "value": true, "on_value_changed": "on_setting_changed", "category": cat, "menu_pos": 0, "tooltip": "Show the day/weather/time line under the FPS counter."})
-	cfg.set_value("Int", "pos_x", {"name": "Position X", "default": 33, "value": 33, "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": cat, "menu_pos": 1, "tooltip": "Horizontal position of the line."})
-	cfg.set_value("Int", "pos_y", {"name": "Position Y", "default": 80, "value": 80, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 2000, "step": 1, "category": cat, "menu_pos": 2, "tooltip": "Vertical position of the line. -1 places it just below the FPS counter."})
-	cfg.set_value("Int", "font_size", {"name": "Font size", "default": 15, "value": 15, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 32, "step": 1, "category": cat, "menu_pos": 3, "tooltip": "Font size of the line. -1 uses the same size as the FPS counter."})
-	cfg.set_value("Info", "version", "0.1.6")
-	cfg.set_value("Info", "author", "opencode")
-	DirAccess.make_dir_recursive_absolute(MCM_DIR)
-	var cfg_path := MCM_DIR + "/config.ini"
-	if FileAccess.file_exists(cfg_path):
-		var existing := ConfigFile.new()
-		if existing.load(cfg_path) == OK:
-			for s in existing.get_sections():
-				for k in existing.get_section_keys(s):
-					if cfg.has_section_key(s, k):
-						var d = cfg.get_value(s, k, {})
-						var u = existing.get_value(s, k, {})
-						if typeof(d) == TYPE_DICTIONARY and typeof(u) == TYPE_DICTIONARY and u.has("value"):
-							d["value"] = u["value"]
-							cfg.set_value(s, k, d)
-			for s in existing.get_sections():
-				var stale: Array = []
-				for k in existing.get_section_keys(s):
-					if not cfg.has_section_key(s, k):
-						stale.append(k)
-				for k in stale:
-					existing.erase_section_key(s, k)
-	cfg.save(cfg_path)
-	mcm.RegisterConfiguration("skywatch", "SkyWatch", MCM_DIR, "Day, weather and time line", Callable(self, "mcm_apply"), self)
-	mcm_apply(cfg)
-
-
-func mcm_apply(cfg: ConfigFile) -> void:
-	if cfg == null:
-		cfg = ConfigFile.new()
-	_enabled = bool(mcm_val(cfg, "Bool", "enabled", true))
-	_pos_x = float(clamp(int(mcm_val(cfg, "Int", "pos_x", 33)), -1000, 1000))
-	_pos_y = float(clamp(int(mcm_val(cfg, "Int", "pos_y", 80)), -1, 2000))
-	_font_size = int(clamp(int(mcm_val(cfg, "Int", "font_size", 15)), -1, 32))
-	if is_instance_valid(_hbox):
-		_hbox.visible = _enabled
-	_apply_position()
-	_apply_font_size()
-	_last_sig = ""
-
-
-func on_setting_changed(valueId: String, newValue, _menu) -> void:
-	var cfg_path := MCM_DIR + "/config.ini"
-	if _live_cfg == null:
-		_live_cfg = ConfigFile.new()
-		_live_cfg.load(cfg_path)
-	var found := false
-	for s in _live_cfg.get_sections():
-		if _live_cfg.has_section_key(s, valueId):
-			var d = _live_cfg.get_value(s, valueId, {})
-			if typeof(d) == TYPE_DICTIONARY:
-				d["value"] = newValue
-				_live_cfg.set_value(s, valueId, d)
-			else:
-				_live_cfg.set_value(s, valueId, newValue)
-			found = true
-			break
-	if not found:
-		return
-	mcm_apply(_live_cfg)

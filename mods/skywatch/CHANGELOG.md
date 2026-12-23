@@ -1,5 +1,10 @@
 ﻿# Changelog
 
+## [0.2.0] - 2026-12-23
+
+### Changed
+- Removed the outline and the Mod Configuration Menu settings; the line uses fixed HUD defaults.
+
 ## [0.1.6] - 2026-12-23
 
 ### Fixed
