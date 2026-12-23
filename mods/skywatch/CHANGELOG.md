@@ -1,5 +1,10 @@
 ﻿# Changelog
 
+## [0.1.5] - 2026-12-23
+
+### Fixed
+- HUD line style now copies the map label style (including outline) so it matches the in-game HUD.
+
 ## [0.1.3] - 2026-12-23
 
 ### Fixed

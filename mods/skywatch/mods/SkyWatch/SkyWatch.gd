@@ -110,49 +110,54 @@ func _apply_position() -> void:
 	_hbox.position = Vector2(_pos_x, y)
 
 
-# Шрифт/размер/цвет — от ванильных меток HUD (тот же блок Info).
-# Цвет/шрифт берём с Map (надёжный белый Label), размер — с текстовой метки FPS
-# (или Frames), чтобы совпасть именно с надписью FPS.
+# Стиль — от ванильной метки HUD/Info/Map (как WeatherDurationHUD: duplicate Map).
+# Копируем font/цвет/обводку/тень целиком, чтобы совпасть с HUD визуально.
 func _fps_style(hud: Control) -> void:
-	var font: Font = null
-	var size := 17
-	var color := Color.WHITE
-	var font_src: Label = null
-	var size_src: Label = null
+	var src: Label = null
 	var map_label := hud.get_node_or_null("Info/Map")
 	if map_label is Label:
-		font_src = map_label as Label
-	var fps := hud.get_node_or_null("Info/FPS")
-	if fps != null:
-		var frames = fps.get_node_or_null("Frames")
-		for child in fps.get_children():
-			if child is Label and child != frames:
-				size_src = child as Label
-				break
-		if size_src == null and frames is Label:
-			size_src = frames as Label
-	if font_src == null:
-		font_src = size_src
-	if font_src != null:
-		if font_src.get_theme_font("font") != null:
-			font = font_src.get_theme_font("font")
-		color = font_src.get_theme_color("font_color")
-	if size_src != null:
-		size = size_src.get_theme_font_size("font_size")
-	elif font_src != null:
-		size = font_src.get_theme_font_size("font_size")
+		src = map_label as Label
+	if src == null:
+		var fps := hud.get_node_or_null("Info/FPS")
+		if fps != null:
+			var frames = fps.get_node_or_null("Frames")
+			for child in fps.get_children():
+				if child is Label and child != frames:
+					src = child as Label
+					break
+			if src == null and frames is Label:
+				src = frames as Label
+	if src != null:
+		_fps_size = src.get_theme_font_size("font_size")
+		for label in _labels():
+			_copy_label_style(label, src)
+			# Как в WeatherDurationHUD: чёрная обводка для читаемости на HUD.
+			label.add_theme_color_override("font_outline_color", Color.BLACK)
+			label.add_theme_constant_override("outline_size", 4)
 	elif hud != null and hud.theme != null and hud.theme.default_font != null:
-		font = hud.theme.default_font
-	for label in _labels():
-		if font != null:
-			label.add_theme_font_override("font", font)
-		label.add_theme_color_override("font_color", color)
-	_fps_size = size
+		for label in _labels():
+			label.add_theme_font_override("font", hud.theme.default_font)
+			label.add_theme_color_override("font_color", Color.WHITE)
+			label.add_theme_color_override("font_outline_color", Color.BLACK)
+			label.add_theme_constant_override("outline_size", 4)
 	var eff := _effective_font_size()
 	for label in _labels():
 		label.add_theme_font_size_override("font_size", eff)
 	_weather_icon.custom_minimum_size = Vector2(eff, eff)
 	_clock_icon.custom_minimum_size = Vector2(eff, eff)
+
+
+func _copy_label_style(dst: Label, src: Label) -> void:
+	var font = src.get_theme_font("font")
+	if font != null:
+		dst.add_theme_font_override("font", font)
+	dst.add_theme_color_override("font_color", src.get_theme_color("font_color"))
+	dst.add_theme_color_override("font_outline_color", src.get_theme_color("font_outline_color"))
+	dst.add_theme_constant_override("outline_size", src.get_theme_constant("outline_size"))
+	dst.add_theme_color_override("font_shadow_color", src.get_theme_color("font_shadow_color"))
+	dst.add_theme_constant_override("shadow_offset_x", src.get_theme_constant("shadow_offset_x"))
+	dst.add_theme_constant_override("shadow_offset_y", src.get_theme_constant("shadow_offset_y"))
+	dst.add_theme_constant_override("shadow_outline_size", src.get_theme_constant("shadow_outline_size"))
 
 
 func _apply_font_size() -> void:
@@ -259,7 +264,7 @@ func mcm_register() -> void:
 	cfg.set_value("Int", "pos_x", {"name": "Position X", "default": 33, "value": 33, "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": cat, "menu_pos": 1, "tooltip": "Horizontal position of the line."})
 	cfg.set_value("Int", "pos_y", {"name": "Position Y", "default": 80, "value": 80, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 2000, "step": 1, "category": cat, "menu_pos": 2, "tooltip": "Vertical position of the line. -1 places it just below the FPS counter."})
 	cfg.set_value("Int", "font_size", {"name": "Font size", "default": 15, "value": 15, "on_value_changed": "on_setting_changed", "minRange": -1, "maxRange": 32, "step": 1, "category": cat, "menu_pos": 3, "tooltip": "Font size of the line. -1 uses the same size as the FPS counter."})
-	cfg.set_value("Info", "version", "0.1.4")
+	cfg.set_value("Info", "version", "0.1.5")
 	cfg.set_value("Info", "author", "opencode")
 	DirAccess.make_dir_recursive_absolute(MCM_DIR)
 	var cfg_path := MCM_DIR + "/config.ini"

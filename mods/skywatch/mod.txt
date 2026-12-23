@@ -1,7 +1,7 @@
 [mod]
 name="SkyWatch"
 id="skywatch"
-version="0.1.4"
+version="0.1.5"
 
 [autoload]
 SkyWatch="res://mods/SkyWatch/SkyWatch.gd"
