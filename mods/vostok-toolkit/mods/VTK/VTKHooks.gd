@@ -65,6 +65,7 @@ var _craft_loaded: bool = false
 var _pending_craft_key: String = ""
 var _craft_recipe_list: Node = null
 var _sweep_at: int = 0
+var _note_group_open: Dictionary = {}
 
 var _gd_node = null
 
@@ -2034,17 +2035,26 @@ func _make_collapsible_block(title: String, children: Array, separation := 6, bl
 	for c in children:
 		if c != null and is_instance_valid(c):
 			content.add_child(c)
-	toggle.pressed.connect(_on_block_toggled.bind(toggle, content))
 	var wrap := Notes.wrap_note_block(panel)
 	if block_name != "":
 		wrap.name = block_name
 	wrap.set_meta("vtk_note_toggle", toggle)
 	wrap.set_meta("vtk_note_content", content)
+	wrap.set_meta("vtk_note_key", block_name)
+	var open := bool(_note_group_open.get(block_name, false)) if block_name != "" else false
+	_apply_block_open(toggle, content, open)
+	toggle.pressed.connect(_on_block_toggled.bind(toggle, content, block_name))
 	return wrap
 
-func _on_block_toggled(toggle: Button, content: Container) -> void:
-	content.visible = not content.visible
-	toggle.text = "Hide" if content.visible else "Show"
+func _apply_block_open(toggle: Button, content: Container, open: bool) -> void:
+	content.visible = open
+	toggle.text = "Hide" if open else "Show"
+
+func _on_block_toggled(toggle: Button, content: Container, block_name: String = "") -> void:
+	var open := not content.visible
+	_apply_block_open(toggle, content, open)
+	if block_name != "":
+		_note_group_open[block_name] = open
 
 # Переносит карточки заметок в блоки по трейдерам (одна группа на трейдера).
 func _rebuild_note_groups(list) -> void:

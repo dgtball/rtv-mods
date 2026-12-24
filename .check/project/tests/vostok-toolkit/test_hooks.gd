@@ -730,8 +730,10 @@ func _run() -> void:
 	t_newgame_resets_craft_pins()
 	t_death_and_load_keep_craft_pins()
 	t_note_groups_keep_collapse_state()
+	t_note_group_open_state_survives_vanilla_clear()
 	t_rebuild_note_groups_ignores_queued_blocks()
 	t_craft_notes_block_ignores_queued_block()
+	t_craft_block_open_state_survives_vanilla_clear()
 	t_craft_notes_block_is_not_rebuilt_when_unchanged()
 	t_recipe_cards_use_recipe_list_signal()
 	t_equip_container_double_click()
@@ -2536,6 +2538,38 @@ func t_note_groups_keep_collapse_state() -> void:
 	list.free()
 	h.free()
 
+func t_note_group_open_state_survives_vanilla_clear() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var list := VBoxContainer.new()
+	root.add_child(list)
+	var a := FakeNoteCard.new()
+	a.taskData = {"name": "A", "trader": "Doctor"}
+	list.add_child(a)
+	h._rebuild_note_groups(list)
+	var group = list.get_node_or_null("VTKNotesBlock_Doctor")
+	var toggle = group.get_meta("vtk_note_toggle")
+	toggle.pressed.emit() # Show
+
+	# vanilla InitializeNotes clears children and adds fresh cards
+	for c in list.get_children():
+		c.queue_free()
+	var fresh := FakeNoteCard.new()
+	fresh.taskData = {"name": "A2", "trader": "Doctor"}
+	list.add_child(fresh)
+	h._rebuild_note_groups(list)
+
+	var new_group = list.get_node_or_null("VTKNotesBlock_Doctor")
+	ck(new_group != null, "группа пересоздана после очистки vanilla")
+	if new_group != null:
+		var content = new_group.get_meta("vtk_note_content")
+		var new_toggle = new_group.get_meta("vtk_note_toggle") as Button
+		ck(content.visible, "раскрытое состояние пережило очистку vanilla")
+		ck(new_toggle.text == "Hide", "кнопка Hide после очистки vanilla")
+
+	list.free()
+	h.free()
+
 # Ванильный InitializeNotes делает queue_free() всем детям notesList и добавляет
 # новые карточки. Старые VTK-группы в этот момент "живые", но уже в очереди на
 # удаление — переиспользовать их нельзя, иначе свежие карточки уйдут вместе с ними.
@@ -2597,6 +2631,37 @@ func t_craft_notes_block_ignores_queued_block() -> void:
 	ck(block != null, "craft-блок пересоздан после очистки vanilla")
 	if block != null:
 		ck(not block.is_queued_for_deletion(), "новый craft-блок не в очереди на удаление")
+
+	iface.free()
+	h.free()
+
+func t_craft_block_open_state_survives_vanilla_clear() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var iface := FakeNotesIface.new()
+	root.add_child(iface)
+	iface.notesList = VBoxContainer.new()
+	iface.add_child(iface.notesList)
+	h._craft_state = {"recipes": {"k": {"key": "k", "name": "Item", "output_name": "Out",
+		"inputs": [{"name": "Wood", "need": 1, "set_aside": 0}]}}}
+	h._craft_loaded = true
+
+	h._render_craft_notes(iface)
+	var block = iface.notesList.get_node_or_null("VTKCraftNotesBlock")
+	var toggle = block.get_meta("vtk_note_toggle")
+	toggle.pressed.emit() # Show
+
+	for c in iface.notesList.get_children():
+		c.queue_free()
+	h._render_craft_notes(iface)
+
+	var new_block = iface.notesList.get_node_or_null("VTKCraftNotesBlock")
+	ck(new_block != null, "craft-блок пересоздан после очистки")
+	if new_block != null:
+		var content = new_block.get_meta("vtk_note_content") as Control
+		var new_toggle = new_block.get_meta("vtk_note_toggle") as Button
+		ck(content.visible, "раскрытие Crafts пережило очистку vanilla")
+		ck(new_toggle.text == "Hide", "кнопка Hide у Crafts после очистки")
 
 	iface.free()
 	h.free()

@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.8.2.3] - 2026-12-24
+
+### Fixed
+
+- Notes groups keep their open or closed state when the Notes list refreshes.
+
 ## [5.8.2.2] - 2026-12-24
 
 ### Changed
