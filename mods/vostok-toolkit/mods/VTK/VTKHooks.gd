@@ -328,6 +328,7 @@ func _on_compiler_spawn() -> void:
 # LoadWorld no longer restores permadeath. Sync the live value and patch the saved
 # world so the chosen difficulty survives regardless of hook order.
 func _on_newgame_post(difficulty, season) -> void:
+	_craft_reset_for_new_run()
 	_traders_cache = null
 	_traders_cached = false	# Граница забега: счёт и атрибуции прошлого забега не должны дотянуться
 	# до нового, когда HUD был выключен в момент рестарта (сцену считывает
@@ -1934,6 +1935,16 @@ func _craft_ensure() -> void:
 func _craft_save() -> void:
 	_craft_ensure()
 	CraftNotes.save_state(_craft_state)
+
+# Новая игра / permadeath-рестарт (_loader.NewGame) начинают забег заново:
+# закреплённые рецепты прошлого забега не должны всплывать в Notes.
+func _craft_reset_for_new_run(path: String = CraftNotes.SAVE_PATH) -> void:
+	_craft_state = CraftNotes.empty_state()
+	_craft_loaded = true
+	_pending_craft_key = ""
+	CraftNotes.save_state(_craft_state, path)
+	_refresh_craft_notes()
+	_refresh_recipe_pin_buttons()
 
 func _craft_is_pinned(key: String) -> bool:
 	_craft_ensure()

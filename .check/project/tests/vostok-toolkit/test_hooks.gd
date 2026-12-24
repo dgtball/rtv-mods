@@ -2,6 +2,7 @@ extends SceneTree
 
 const Hooks = preload("res://mods/VTK/VTKHooks.gd")
 const KC = preload("res://mods/VTK/VTKKillCounter.gd")
+const CraftNotes = preload("res://mods/VTK/VTKCraftNotes.gd")
 
 var fails := 0
 
@@ -685,6 +686,8 @@ func _run() -> void:
 	t_context_take_slot()
 	t_context_take_partial_slot()
 	t_context_grid_defers_to_vanilla()
+	t_newgame_resets_craft_pins()
+	t_death_and_load_keep_craft_pins()
 	t_equip_container_double_click()
 	t_equip_container_context()
 	t_equip_container_drag()
@@ -2397,4 +2400,55 @@ func t_player_name() -> void:
 	v2.free()
 	v3.free()
 	player.free()
+	h.queue_free()
+
+# Новая игра и permadeath-рестарт проходят через Loader.NewGame: на этой границе
+# craft-пины обязаны очищаться, а при обычной смерти и загрузке сейва — нет.
+class CraftResetSpy extends TestHooks:
+	var resets := 0
+
+	func _craft_reset_for_new_run(_path: String = "user://MCM/vostok-toolkit/VTKCraftPins.json") -> void:
+		resets += 1
+
+func t_newgame_resets_craft_pins() -> void:
+	var h := CraftResetSpy.new()
+	root.add_child(h)
+	h._on_newgame_post(3, 1)
+	ck(h.resets == 1, "новая игра сбрасывает craft-пины")
+
+	var path := "user://vtk_test_craft_pins.json"
+	var plain := TestHooks.new()
+	root.add_child(plain)
+	plain._craft_state = {"recipes": {"res://Recipes/A.tres": {"key": "res://Recipes/A.tres"}}}
+	plain._craft_loaded = true
+	plain._pending_craft_key = "res://Recipes/A.tres"
+	plain._craft_reset_for_new_run(path)
+	var saved := CraftNotes.load_state(path)
+	ck(saved.get("recipes", {}).is_empty(), "файл пинов очищен")
+	ck(plain._craft_state.get("recipes", {}).is_empty(), "состояние пинов очищено")
+	ck(plain._pending_craft_key == "", "отложенная отпинка сброшена")
+
+	plain.free()
+	h.queue_free()
+
+func t_death_and_load_keep_craft_pins() -> void:
+	var h := CraftResetSpy.new()
+	root.add_child(h)
+	var death := Node.new()
+	death.name = "Death"
+	root.add_child(death)
+	var lib := FakeLib2.new()
+	lib._caller = death
+	h._lib = lib
+	h._craft_state = {"recipes": {"res://Recipes/A.tres": {"key": "res://Recipes/A.tres"}}}
+	h._craft_loaded = true
+	h._pending_craft_key = "res://Recipes/A.tres"
+
+	h._on_death_ready()
+	h._on_loadcharacter_post()
+	ck(h.resets == 0, "обычная смерть и загрузка не сбрасывают пины")
+	ck(h._craft_state.get("recipes", {}).size() == 1, "пины сохранились после смерти и загрузки")
+	ck(h._pending_craft_key == "res://Recipes/A.tres", "отложенная отпинка сохранилась")
+
+	death.free()
 	h.queue_free()
