@@ -50,6 +50,10 @@ class FakeHookLib extends Node:
 		ids.append(id)
 		return id
 
+class CompleteTaskIface extends Node:
+	var notesList = null
+	var taskList = null
+
 func t_task_note_removed_on_complete() -> void:
 	var ldr := FakeLoaderNotes.new()
 	ldr.name = "Loader"
@@ -57,16 +61,31 @@ func t_task_note_removed_on_complete() -> void:
 	var h = TestHooks.new()
 	root.add_child(h)
 
+	var map := Node.new(); map.name = "Map"; root.add_child(map)
+	var core := Node.new(); core.name = "Core"; map.add_child(core)
+	var ui := Node.new(); ui.name = "UI"; core.add_child(ui)
+	var iface := CompleteTaskIface.new(); iface.name = "Interface"; ui.add_child(iface)
+	iface.notesList = Control.new(); iface.add_child(iface.notesList)
+	iface.taskList = Control.new(); iface.add_child(iface.taskList)
+
 	var note := {"name": "Duty Calls", "trader": "Doctor"}
 	ldr.notes = [note]
+	var card := FakeTaskNoteCard.new()
+	card.taskData = note
+	card.noted = true
+	iface.taskList.add_child(card)
 
 	h._on_task_completed({"name": "Other", "trader": "Doctor"})
 	ck(ldr.saved.is_empty(), "чужая задача заметку не трогает")
+	ck(card.noted, "чужая задача не сбрасывает Added у карточки")
 
 	h._on_task_completed(note)
 	ck(ldr.saved.size() == 1 and ldr.saved[0][1] == false, "сдача задачи удаляет заметку")
 	ck(not ldr.notes.has(note), "заметка убрана из списка")
+	ck(not card.noted, "сдача задачи снимает noted у карточки в Tasks")
+	ck(card.updates == 1, "кнопки карточки обновлены после сдачи")
 
+	map.free()
 	ldr.free()
 	h.queue_free()
 
@@ -522,6 +541,7 @@ func _run() -> void:
 	t_completed_note_card_is_dropped()
 	t_completed_note_drops_open_card()
 	t_startinput_renders_only_target()
+	t_startinput_syncs_notes_once()
 	t_traders_read_once_per_pass()
 	t_ledger_from_resource()
 	t_gc_ledger_once()
@@ -2025,6 +2045,60 @@ func t_startinput_renders_only_target() -> void:
 	ck(h.drawn.size() == 1, "StartInput рисует одну карточку, а не весь список")
 	if h.drawn.size() == 1:
 		ck(h.drawn[0] == a, "рисуется именно карточка-цель")
+
+	iface.free()
+	h.queue_free()
+
+# StartInput синхронизирует noted один раз на проход и приглушает Deposit
+# только у нецелевых карточек, без отложенного полного прохода по задачам.
+class StartNotesSpy extends TestHooks:
+	var read_calls := 0
+	var drawn: Array = []
+
+	func _load_task_notes() -> Array:
+		read_calls += 1
+		return []
+
+	func _render_task_card(_iface, card, _traders = null) -> void:
+		drawn.append(card)
+
+class DepositTaskCard extends Control:
+	var taskData = null
+	var noted := false
+
+	func UpdateNoteButtons() -> void:
+		pass
+
+func _deposit_card(td) -> DepositTaskCard:
+	var card := DepositTaskCard.new()
+	card.taskData = td
+	var margin := Control.new(); margin.name = "Margin"; card.add_child(margin)
+	var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+	var buttons := Control.new(); buttons.name = "Buttons"; elems.add_child(buttons)
+	var dep := Button.new(); dep.name = "VTKDepositButton"; buttons.add_child(dep)
+	return card
+
+func t_startinput_syncs_notes_once() -> void:
+	var h := StartNotesSpy.new()
+	root.add_child(h)
+	var iface := TaskIface.new()
+	root.add_child(iface)
+	iface.taskList = GridContainer.new()
+	iface.add_child(iface.taskList)
+	var lib := FakeLib2.new()
+	lib._caller = iface
+	h._lib = lib
+	var a := _deposit_card({"name": "A", "trader": "Doctor"})
+	var b := _deposit_card({"name": "B", "trader": "Doctor"})
+	iface.taskList.add_child(a)
+	iface.taskList.add_child(b)
+	iface.inputTarget = a
+
+	h._on_tasks_startinput(a)
+	ck(h.read_calls <= 1, "StartInput читает список заметок не более одного раза")
+	ck(h.drawn.size() == 1 and h.drawn[0] == a, "StartInput рисует только цель")
+	ck(not a.get_node("Margin/Elements/Buttons/VTKDepositButton").disabled, "Deposit у цели активен")
+	ck(b.get_node("Margin/Elements/Buttons/VTKDepositButton").disabled, "Deposit у остальных карточек выключен")
 
 	iface.free()
 	h.queue_free()

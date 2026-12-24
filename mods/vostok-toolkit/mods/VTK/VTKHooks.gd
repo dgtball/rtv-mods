@@ -1219,12 +1219,14 @@ func _on_task_completed(task_data) -> void:
 	if task_data == null:
 		return
 	_clear_ledger_key(task_data)
+	var notes := _load_task_notes()
 	var ldr = get_node_or_null(Paths.LOADER)
-	if ldr != null and ldr.has_method("LoadTaskNotes") and ldr.has_method("SaveTaskNotes"):
-		var inst = Notes.find_note(ldr.call("LoadTaskNotes"), task_data)
+	if ldr != null and ldr.has_method("SaveTaskNotes"):
+		var inst = Notes.find_note(notes, task_data)
 		if inst != null:
 			ldr.call("SaveTaskNotes", inst, false)
 	_drop_open_note_card(task_data)
+	_sync_task_notes(get_node_or_null(Paths.INTERFACE), notes)
 
 # Карточка сданной задачи в уже построенном списке Notes. Ищем по данным
 # задачи (имя + торговец), как find_note, чтобы не зависеть от порядка списка.
@@ -1244,48 +1246,56 @@ func _drop_open_note_card(task_data) -> void:
 # списка предметов на ряд иконок. Страховка для задач, сданных в обход
 # Trader.CompleteTask, и заметок из сессий до установки мода.
 func _on_notes_rendered(_result = null) -> void:
-	# [DEBUG-NOTESFPS] Полное время перерисовки Notes: если вкладка открыта,
-	# а счётчик растёт каждый кадр, причина просадки здесь.
-	var t0 := Time.get_ticks_usec()
-	_perf_notes += 1
 	var iface = _lib._caller if _lib else null
 	if iface == null or not is_instance_valid(iface):
 		return
 	var list = iface.get("notesList")
 	if list == null or not (list is Node):
 		return
+	var notes := _load_task_notes()
 	var ldr = get_node_or_null(Paths.LOADER)
-	var notes = []
-	if ldr != null and ldr.has_method("LoadTaskNotes"):
-		notes = ldr.call("LoadTaskNotes")
-		_sync_task_notes(iface, notes)
+	_sync_task_notes(iface, notes)
 	var traders = _traders()
 	_prune_note_cards(_live_note_cards(list), notes, Notes.completed_lists(traders), ldr, _ledger_from(traders))
 	_render_craft_notes(iface)
 	_rebuild_note_groups(list)
 	_scan_recipe_cards()
-	_perf_notes_us += Time.get_ticks_usec() - t0
+
+# Единственный источник списка заметок: один вызов Loader.LoadTaskNotes на
+# проход. Не-массив (нет сейва / чужая ошибка) трактуем как пустой список.
+func _load_task_notes() -> Array:
+	var ldr = get_node_or_null(Paths.LOADER)
+	if ldr == null or not ldr.has_method("LoadTaskNotes"):
+		return []
+	var notes = ldr.call("LoadTaskNotes")
+	return notes if notes is Array else []
 
 # Add to Notes/Remove перестраивают только notesList, а карточка в taskList
 # остаётся с прежним флагом noted. Без синхронизации Selected() после Start
 # Delivery возвращал кнопку Add to Notes. Цикл вынесен из _on_notes_rendered,
 # чтобы его можно было проверить headless, не читая user://Traders.tres.
-func _sync_task_notes(iface, notes) -> void:
+func _sync_card_note(card, notes: Array) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	var task_data = card.get("taskData")
+	if task_data == null:
+		return
+	var noted := Notes.find_note(notes, task_data) != null
+	if bool(card.get("noted")) == noted:
+		return
+	card.set("noted", noted)
+	if card.has_method("UpdateNoteButtons"):
+		card.call("UpdateNoteButtons")
+
+func _sync_task_notes(iface, notes = null) -> void:
 	if iface == null or not is_instance_valid(iface):
 		return
 	var tasks = iface.get("taskList")
 	if tasks == null or not (tasks is Node):
 		return
+	var list: Array = notes if notes != null else _load_task_notes()
 	for card in _live_children(tasks):
-		var task_data = card.get("taskData")
-		if task_data == null:
-			continue
-		var noted := Notes.find_note(notes, task_data) != null
-		if bool(card.get("noted")) == noted:
-			continue
-		card.set("noted", noted)
-		if card.has_method("UpdateNoteButtons"):
-			card.call("UpdateNoteButtons")
+		_sync_card_note(card, list)
 
 # Сданные заметки: данные уже почищены при сдаче задачи, но ваниль построила
 # карточки до post-хука, поэтому строку надо убрать здесь же - иначе она
@@ -1471,30 +1481,29 @@ func _on_tasks_rendered() -> void:
 
 func _on_tasks_startinput(target) -> void:
 	var iface = _lib._caller if _lib else null
-	var td = null
-	if target != null and is_instance_valid(target) and target is Node:
-		td = target.get("taskData")
-	_notes_diag("startinput-post", td, target if target is Node else null)
-	# StartInput toggles active task (Start/Stop). After Stop vanilla may rebuild
-	# the task list and reset the Add button even when the note is already saved.
 	if iface == null or not is_instance_valid(iface) or target == null or not (target is Node):
-		call_deferred("_on_tasks_rendered")
 		return
 	_render_task_card(iface, target, _traders())
-	call_deferred("_sync_task_note_button", target, td)
-	# Vanilla can rebuild/reset task UI after Start/Stop; resync on next frame.
-	call_deferred("_on_tasks_rendered")
+	_sync_task_notes(iface)
+	var tasks = iface.get("taskList")
+	if tasks == null or not (tasks is Node):
+		return
+	for card in _live_children(tasks):
+		if card == target:
+			continue
+		var btn := _find_deposit_button(card)
+		if btn != null:
+			btn.disabled = true
 
 func _render_all_tasks(iface) -> void:
-	# [DEBUG-NOTESFPS] Сколько раз за секунду VTK перерисовывает Tasks.
-	_perf_tasks += 1
 	var list = iface.get("taskList")
 	if list == null or not (list is Node):
 		return
-	# Traders.tres - файл на диске: читаем один раз на проход, а не на карточку.
+	# Traders.tres и пользовательские заметки читаем по одному разу на проход.
 	var traders = _traders()
+	var notes := _load_task_notes()
 	for card in _live_children(list):
-		_perf_cards += 1 # [DEBUG-NOTESFPS]
+		_sync_card_note(card, notes)
 		_render_task_card(iface, card, traders)
 
 func _card_completed(card, traders = null) -> bool:
@@ -1506,30 +1515,6 @@ func _card_completed(card, traders = null) -> bool:
 	var tr = traders if traders != null else _traders()
 	return Notes.is_completed(task_data, Notes.completed_lists(tr))
 
-func _ensure_task_input_hook(card) -> void:
-	# [DEBUG-NOTESFPS] (kept: not perf-related) Re-sync Add/Notes button after
-	# vanilla Start/Stop toggles. Stop goes through ResetInput() (no StartInput
-	# hook), and Default()/Selected() rebuild buttons from task.noted which vanilla
-	# never sets on Add. A deferred resync restores the real "noted" state.
-	if card == null or not is_instance_valid(card):
-		return
-	if card.has_meta("_vtk_input_hooked"):
-		return
-	var btn = card.get_node_or_null("Margin/Elements/Buttons/Input")
-	if btn == null:
-		btn = card.find_child("Input", true, false)
-	if btn == null or not (btn is BaseButton):
-		return
-	if not (btn as BaseButton).toggled.is_connected(_on_task_input_toggled):
-		(btn as BaseButton).toggled.connect(_on_task_input_toggled.bind(card))
-	card.set_meta("_vtk_input_hooked", true)
-
-func _on_task_input_toggled(_toggled_on: bool, card) -> void:
-	if card == null or not is_instance_valid(card):
-		return
-	var td = card.get("taskData")
-	call_deferred("_sync_task_note_button", card, td)
-
 func _untoggle_task_input(card) -> void:
 	if card == null or not is_instance_valid(card):
 		return
@@ -1539,33 +1524,6 @@ func _untoggle_task_input(card) -> void:
 	if btn != null and btn is BaseButton and (btn as BaseButton).button_pressed:
 		(btn as BaseButton).set_pressed_no_signal(false)
 
-func _sync_task_note_button(card, task_data) -> void:
-	if card == null or not is_instance_valid(card) or task_data == null:
-		return
-	var ldr = get_node_or_null(Paths.LOADER)
-	if ldr == null or not ldr.has_method("LoadTaskNotes"):
-		return
-	var notes = ldr.call("LoadTaskNotes")
-	var in_notes := typeof(notes) == TYPE_ARRAY and Notes.find_note(notes, task_data) != null
-	var ab = card.get_node_or_null("Margin/Elements/Buttons/Add")
-	if ab == null:
-		ab = card.find_child("Add", true, false)
-	if ab == null or not is_instance_valid(ab):
-		return
-	if in_notes:
-		if ab is Button:
-			(ab as Button).text = "Added"
-		if ab is BaseButton:
-			(ab as BaseButton).disabled = true
-		if ab is CanvasItem:
-			(ab as CanvasItem).visible = true
-	else:
-		# Keep vanilla Start/Stop flow from looking like "Add" was never used.
-		if ab is Button and str((ab as Button).text) == "Added":
-			(ab as Button).text = "Add to Notes"
-			if ab is BaseButton:
-				(ab as BaseButton).disabled = false
-
 func _render_task_card(iface, card, traders = null) -> void:
 	if card == null or not is_instance_valid(card):
 		return
@@ -1573,8 +1531,6 @@ func _render_task_card(iface, card, traders = null) -> void:
 	var task_data = card.get("taskData")
 	if grid == null or not (grid is Node) or task_data == null:
 		return
-	_ensure_task_input_hook(card)
-	_sync_task_note_button(card, task_data)
 	# Одиночные вызовы (клик по Deposit/Complete) приходят без traders:
 	# файл читается здесь один раз и отдаётся дальше, а не дважды.
 	var tr = traders if traders != null else _traders()
