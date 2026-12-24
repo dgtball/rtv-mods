@@ -30,7 +30,10 @@ class FakeLoaderNotes extends Node:
 
 	func SaveTaskNotes(task, add: bool) -> void:
 		saved.append([task, add])
-		if not add and notes.has(task):
+		if add:
+			if not notes.has(task):
+				notes.append(task)
+		elif notes.has(task):
 			notes.erase(task)
 
 class FakeNoteCard extends Node:
@@ -236,10 +239,13 @@ class FakeDepGrid extends Control:
 class FakeDepIface extends Node:
 	var inputTarget = null
 	var inventoryGrid = null
+	var notesList = null
 	var reset_calls := 0
 	var start_calls := 0
 	var complete_calls := 0
+	var initialize_notes_calls := 0
 	var completed_task = null
+	var input_pressed_at_start := false
 
 	func ResetInput() -> void:
 		reset_calls += 1
@@ -248,16 +254,36 @@ class FakeDepIface extends Node:
 	func StartInput(target) -> void:
 		start_calls += 1
 		inputTarget = target
+		var btn = target.get_node_or_null("Margin/Elements/Buttons/Input")
+		input_pressed_at_start = btn != null and btn.button_pressed
 
 	func Complete(data) -> void:
 		complete_calls += 1
 		completed_task = data
 
+	func InitializeNotes() -> void:
+		initialize_notes_calls += 1
+
 class FakeDepCard extends Node:
 	var interface = null
 	var taskData = null
 	var inputGrid = null
+	var noted := false
 	var completed_calls := 0
+
+	func _init() -> void:
+		var margin := Control.new(); margin.name = "Margin"; add_child(margin)
+		var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+		var buttons := Control.new(); buttons.name = "Buttons"; elems.add_child(buttons)
+		var input_btn := Button.new()
+		input_btn.name = "Input"
+		input_btn.toggle_mode = true
+		input_btn.button_pressed = true
+		input_btn.text = "Stop Delivery"
+		buttons.add_child(input_btn)
+
+	func input_button() -> Button:
+		return get_node("Margin/Elements/Buttons/Input")
 
 	func CanComplete() -> void:
 		pass
@@ -280,6 +306,7 @@ class DepositHooks extends "res://mods/VTK/VTKHooks.gd":
 	var persisted: Array = []
 	var persist_ok := true
 	var ledger_data: Dictionary = {}
+	var completed_override := false
 
 	func _ledger() -> Dictionary:
 		return ledger_data
@@ -287,6 +314,9 @@ class DepositHooks extends "res://mods/VTK/VTKHooks.gd":
 	func _ledger_set(data: Dictionary) -> bool:
 		persisted.append(data)
 		return persist_ok
+
+	func _card_completed(_card, _traders = null) -> bool:
+		return completed_override
 
 	func _render_task_card(_iface, _card, _traders = null) -> void:
 		pass
@@ -423,6 +453,99 @@ func t_deposit_stackable_keeps_rest() -> void:
 	f["card"].free()
 	f["iface"].free()
 
+func _deposit_loader(notes: Array = []) -> FakeLoaderNotes:
+	var ldr := FakeLoaderNotes.new()
+	ldr.name = "Loader"
+	ldr.notes = notes
+	root.add_child(ldr)
+	return ldr
+
+# Частичный вклад выходит из доставки через ResetInput(), а не через
+# Task._on_input_toggled(false): зажатая кнопка Start оставалась активной.
+func t_deposit_partial_untoggles_input() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture()
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["iface"].reset_calls == 1, "частичный вклад: ResetInput вызван")
+	ck(not f["card"].input_button().button_pressed, "частичный вклад: кнопка Start отпущена")
+	ck(f["card"].input_button().text == "Start Delivery", "частичный вклад: подпись Start Delivery")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Добавили депозит, но не успели нажать Add to Notes: незавершённая задача
+# сама попадает в заметки, чтобы прогресс не потерялся.
+func t_deposit_partial_auto_adds_note() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var ldr := _deposit_loader()
+	var f := _deposit_fixture()
+
+	h._on_deposit_pressed(f["card"])
+	ck(ldr.saved.size() == 1 and ldr.saved[0][1] == true,
+		"частичный вклад: задача добавлена в заметки")
+	if ldr.saved.size() > 0:
+		ck(ldr.saved[0][0] == f["card"].taskData, "частичный вклад: добавлена именно эта задача")
+	ck(f["iface"].initialize_notes_calls == 1, "частичный вклад: Notes перестроен")
+	ck(ldr.notes.size() == 1, "частичный вклад: заметка есть в списке")
+
+	h._on_deposit_pressed(f["card"])
+	ck(ldr.saved.size() == 1, "повторный вклад: заметка не дублируется")
+	ck(f["iface"].initialize_notes_calls == 1, "повторный вклад: Notes не перестраивается заново")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+	ldr.free()
+
+func t_deposit_final_does_not_auto_add_note() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var ldr := _deposit_loader()
+	var f := _deposit_fixture(3)
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["iface"].complete_calls == 1, "финальный вклад: задача завершена")
+	ck(ldr.saved.is_empty(), "финальный вклад: заметка не добавляется")
+	ck(not f["card"].input_button().button_pressed, "финальный вклад: кнопка Start отпущена")
+	ck(not f["iface"].input_pressed_at_start, "финальный вклад: Start отпущен до StartInput")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+	ldr.free()
+
+func t_deposit_does_not_auto_add_completed_task() -> void:
+	var h := DepositHooks.new()
+	h.completed_override = true
+	root.add_child(h)
+	var ldr := _deposit_loader()
+	var f := _deposit_fixture()
+
+	h._on_deposit_pressed(f["card"])
+	ck(ldr.saved.is_empty(), "уже сданная задача: заметка не добавляется")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+	ldr.free()
+
+func t_finish_card_untoggles_input() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture()
+
+	h._finish_card(f["iface"], f["card"], f["card"].taskData)
+	ck(not f["card"].input_button().button_pressed, "_finish_card: Start отпущен")
+	ck(not f["iface"].input_pressed_at_start, "_finish_card: Start отпущен до StartInput")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
 # Add to Notes и Remove перестраивают только список Notes. Карточка задачи
 # остаётся с прежним флагом noted, поэтому после Start Delivery ванильный
 # Selected() -> UpdateNoteButtons() снова показывал активную кнопку Add to Notes.
@@ -529,6 +652,11 @@ func _run() -> void:
 	t_deposit_final_completes_task()
 	t_deposit_magazine_with_ammo()
 	t_deposit_stackable_keeps_rest()
+	t_deposit_partial_untoggles_input()
+	t_deposit_partial_auto_adds_note()
+	t_deposit_final_does_not_auto_add_note()
+	t_deposit_does_not_auto_add_completed_task()
+	t_finish_card_untoggles_input()
 	t_notes_sync_marks_task_added()
 	t_weapon_name_from_weapondata()
 	t_ironman_restart_restores_difficulty()

@@ -1521,7 +1521,11 @@ func _untoggle_task_input(card) -> void:
 	var btn = card.get_node_or_null("Margin/Elements/Buttons/Input")
 	if btn == null:
 		btn = card.find_child("Input", true, false)
-	if btn != null and btn is BaseButton and (btn as BaseButton).button_pressed:
+	if btn == null or not (btn is BaseButton):
+		return
+	if btn is Button:
+		(btn as Button).text = "Start Delivery"
+	if (btn as BaseButton).button_pressed:
 		(btn as BaseButton).set_pressed_no_signal(false)
 
 func _render_task_card(iface, card, traders = null) -> void:
@@ -1725,23 +1729,38 @@ func _on_deposit_pressed(card) -> void:
 		return
 	var next_ledger: Dictionary = committed.get("ledger", {})
 	var covered := VTKDeposits.is_covered(VTKDeposits.coverage(next_ledger, key, slots))
-	_notes_diag("deposit-before-consume", task_data, card)
 	_consume(take)
-	_refresh_notes_for(iface, task_data)
 	if covered:
 		# Последние предметы: Deposit сразу запускает Complete, второй клик не нужен.
-		_notes_diag("deposit-after", task_data, card)
 		_finish_card(iface, card, task_data)
 		return
 	# Часть предметов: Deposit работает как Stop Delivery и выходит из доставки.
+	if not _auto_note_deposited_task(iface, card, task_data, _traders()):
+		_refresh_notes_for(iface, task_data)
+	_untoggle_task_input(card)
 	if iface.has_method("ResetInput"):
 		iface.call("ResetInput")
 	_render_task_card(iface, card)
-	_notes_diag("deposit-after", task_data, card)
+
+# Частичный вклад означает, что задача ещё не сдана: если игрок не добавил её
+# в Notes вручную, делаем это за него, чтобы прогресс депозита не пропал.
+func _auto_note_deposited_task(iface, card, task_data, traders = null) -> bool:
+	var ldr = get_node_or_null(Paths.LOADER)
+	if ldr == null or not ldr.has_method("SaveTaskNotes"):
+		return false
+	if _card_completed(card, traders):
+		return false
+	if Notes.find_note(_load_task_notes(), task_data) != null:
+		return false
+	ldr.call("SaveTaskNotes", task_data, true)
+	if iface != null and is_instance_valid(iface) and iface.has_method("InitializeNotes"):
+		iface.call("InitializeNotes")
+	return true
 
 func _finish_card(iface, card, task_data) -> void:
 	# Ванильный путь завершения: StartInput ставит inputTarget=card, Complete сам
 	# делает CompleteTask/UpdateTraderInfo/DestroyInputItems/GetOutputItems/ResetInput.
+	_untoggle_task_input(card)
 	if iface.has_method("StartInput"):
 		iface.call("StartInput", card)
 	if card.has_method("Completed"):
@@ -1749,46 +1768,6 @@ func _finish_card(iface, card, task_data) -> void:
 	if iface.has_method("Complete"):
 		iface.call("Complete", task_data)
 	_render_task_card(iface, card)
-
-func _notes_diag(label: String, task_data = null, card: Node = null) -> void:
-	var ldr = get_node_or_null(Paths.LOADER)
-	var in_notes := false
-	var notes_count := -1
-	if ldr != null and ldr.has_method("LoadTaskNotes") and task_data != null:
-		var notes = ldr.call("LoadTaskNotes")
-		if typeof(notes) == TYPE_ARRAY:
-			notes_count = notes.size()
-			in_notes = Notes.find_note(notes, task_data) != null
-	var tname := ""
-	var ttrader := ""
-	if task_data != null:
-		tname = str(task_data.get("name"))
-		ttrader = str(task_data.get("trader"))
-	var add_state := ""
-	var remove_state := ""
-	if card != null and is_instance_valid(card):
-		var ab = card.get_node_or_null("Margin/Elements/Buttons/Add")
-		if ab == null:
-			ab = card.find_child("Add", true, false)
-		if ab != null and is_instance_valid(ab):
-			if ab is CanvasItem:
-				add_state += " add_visible=" + str((ab as CanvasItem).visible)
-			if ab is BaseButton:
-				add_state += " add_disabled=" + str((ab as BaseButton).disabled)
-			if ab is Button:
-				add_state += " add_text=\"" + str((ab as Button).text) + "\""
-		var rb = card.get_node_or_null("Margin/Elements/Buttons/Remove")
-		if rb == null:
-			rb = card.find_child("Remove", true, false)
-		if rb != null and is_instance_valid(rb) and rb is CanvasItem:
-			remove_state += " remove_visible=" + str((rb as CanvasItem).visible)
-	var it_name := ""
-	var iface = get_node_or_null(Paths.INTERFACE)
-	if iface != null and is_instance_valid(iface):
-		var it = iface.get("inputTarget")
-		if it != null and is_instance_valid(it) and it is Node:
-			it_name = str((it as Node).name)
-	Log.log("[VTK][notes-diag] " + label + " task=" + ttrader + ":" + tname + " in_notes=" + str(in_notes) + " notes=" + str(notes_count) + add_state + remove_state + " inputTarget=" + it_name)
 
 func _complete_card(card) -> bool:
 	if card == null or not is_instance_valid(card) or not _card_covered(card):
@@ -1799,7 +1778,6 @@ func _complete_card(card) -> bool:
 	var task_data = card.get("taskData")
 	if task_data == null:
 		return false
-	_notes_diag("task-complete-before-startinput", task_data, card)
 	_finish_card(iface, card, task_data)
 	return true
 
