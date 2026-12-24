@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.8.2.2] - 2026-12-24
+
+### Changed
+
+- Trader and Crafts groups in Notes start collapsed by default.
+
+### Fixed
+
+- The Deposit button no longer stays visible after completing a task.
+- Notes from other traders no longer disappear after switching tabs.
+
 ## [5.8.2.1] - 2026-12-24
 
 ### Fixed

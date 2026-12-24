@@ -1695,6 +1695,10 @@ func _finish_card(iface, card, task_data) -> void:
 	# Ванильный путь завершения: StartInput ставит inputTarget=card, Complete сам
 	# делает CompleteTask/UpdateTraderInfo/DestroyInputItems/GetOutputItems/ResetInput.
 	_untoggle_task_input(card)
+	var deposit_btn := _find_deposit_button(card)
+	if deposit_btn != null:
+		deposit_btn.visible = false
+		deposit_btn.disabled = true
 	if iface.has_method("StartInput"):
 		iface.call("StartInput", card)
 	if card.has_method("Completed"):
@@ -1717,6 +1721,10 @@ func _complete_card(card) -> bool:
 
 func _on_task_complete_pressed() -> void:
 	var card = _lib._caller if _lib else null
+	var deposit_btn := _find_deposit_button(card)
+	if deposit_btn != null:
+		deposit_btn.visible = false
+		deposit_btn.disabled = true
 	if not _complete_card(card):
 		return
 	if _lib != null:
@@ -2005,7 +2013,7 @@ func _make_collapsible_block(title: String, children: Array, separation := 6, bl
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	var toggle := Button.new()
-	toggle.text = "Hide"
+	toggle.text = "Show"
 	toggle.focus_mode = Control.FOCUS_NONE
 	toggle.toggle_mode = false
 	toggle.add_theme_font_size_override("font_size", 12)
@@ -2021,6 +2029,7 @@ func _make_collapsible_block(title: String, children: Array, separation := 6, bl
 	block.add_child(header)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", separation)
+	content.visible = false
 	block.add_child(content)
 	for c in children:
 		if c != null and is_instance_valid(c):
@@ -2062,13 +2071,16 @@ func _rebuild_note_groups(list) -> void:
 		keep[block_name] = true
 		var block: Node = list.get_node_or_null(block_name)
 		var content: Container = null
-		if block != null and is_instance_valid(block) and block.has_meta("vtk_note_content"):
+		if block != null and is_instance_valid(block) and not block.is_queued_for_deletion() and block.has_meta("vtk_note_content"):
 			content = block.get_meta("vtk_note_content") as Container
-		if block == null or not is_instance_valid(block) or content == null or not is_instance_valid(content):
+		if block == null or not is_instance_valid(block) or block.is_queued_for_deletion() or content == null or not is_instance_valid(content):
 			if block != null and is_instance_valid(block):
-				if block.get_parent() == list:
-					list.remove_child(block)
-				block.queue_free()
+				if block.is_queued_for_deletion():
+					block.name = str(block.name) + "_old"
+				else:
+					if block.get_parent() == list:
+						list.remove_child(block)
+					block.queue_free()
 			block = _make_collapsible_block(str(trader), [], 6, block_name)
 			list.add_child(block)
 			content = block.get_meta("vtk_note_content") as Container
@@ -2101,6 +2113,9 @@ func _render_craft_notes(iface) -> void:
 	_craft_ensure()
 	var recipes = _craft_state.get("recipes", {})
 	var existing: Node = list.get_node_or_null("VTKCraftNotesBlock")
+	if existing != null and is_instance_valid(existing) and existing.is_queued_for_deletion():
+		existing.name = "VTKCraftNotesBlock_old"
+		existing = null
 	if typeof(recipes) != TYPE_DICTIONARY or recipes.is_empty():
 		if existing != null and is_instance_valid(existing):
 			existing.queue_free()
