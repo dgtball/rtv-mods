@@ -77,7 +77,7 @@ func t_task_note_removed_on_complete() -> void:
 # interface-initializetasks-post (void, ждал args+_result) и
 # interface-startinput-post: _on_tasks_startinput() брал лишний _result, и
 # кнопка Deposit не включалась.
-# Словарь ниже - полный список всех 25 колбэков: новый хук добавляется сюда же,
+# Словарь ниже - полный список всех 26 колбэков: новый хук добавляется сюда же,
 # иначе он тихо выпадет из проверки арности. _on_notes_rendered держит 1 из-за
 # дефолта _result = null (X1, 5.3.5).
 func t_post_callback_arity() -> void:
@@ -85,7 +85,6 @@ func t_post_callback_arity() -> void:
 	root.add_child(h)
 	var expected := {
 		"_on_tasks_startinput": 1,
-		"_on_tasks_resetinput": 0,
 		"_on_tasks_rendered": 0,
 		"_on_notes_rendered": 1,
 		"_on_context_update_post": 1,
@@ -1976,7 +1975,7 @@ func t_hook_handles_are_counted() -> void:
 	root.add_child(lib)
 	h._lib = lib
 	h._do_register()
-	ck(lib.names.size() == 32, "регистрируются все 32 хука")
+	ck(lib.names.size() == 29, "регистрируются все 29 хуков")
 	ck(h._hook_ids.size() == lib.names.size(), "каждый hook() кладёт хэндл в _hook_ids")
 	var seen := {}
 	for id in h._hook_ids:
@@ -1986,8 +1985,10 @@ func t_hook_handles_are_counted() -> void:
 	for n in lib.names:
 		uniq[n] = true
 	ck(uniq.size() == lib.names.size(), "имена хуков не повторяются")
+	for gone in ["interface-resetinput-post", "task-_on_add_pressed-post", "task-_on_remove_pressed-post"]:
+		ck(not uniq.has(gone), "избыточный хук %s не регистрируется" % gone)
 	h._do_register()
-	ck(lib.names.size() == 32, "повторный _do_register не регистрирует хуки заново")
+	ck(lib.names.size() == 29, "повторный _do_register не регистрирует хуки заново")
 	h.queue_free()
 	lib.queue_free()
 

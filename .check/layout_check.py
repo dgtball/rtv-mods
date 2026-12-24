@@ -47,7 +47,7 @@ HOOK_RE = re.compile(r'_lib\.hook\("([^"]+)"')
 # Если VTKHooks.gd переименуют, hook_requirements вернёт пусто, и проход молча
 # отчитается "HOOKS: 0" вместо провала - ровно тот тихий отказ, ради которого
 # он заведён. Счётчик - единственная страховка от этого.
-HOOK_COUNT = 32
+HOOK_COUNT = 29
 # Префикс имени хука -> файл ванильного скрипта. Единственная ручная часть:
 # неизвестный префикс - провал, иначе новый хук выпал бы из проверки молча.
 HOOK_CLASS = {
@@ -232,6 +232,9 @@ HOOKS_GONE = [
     "_on_menu_pressed",
     "_on_quit_pressed",
     "_death_restart_btn",
+    "_on_tasks_resetinput",
+    "_on_task_add_pressed_post",
+    "_on_task_remove_pressed_post",
 ]
 
 # Палитра живёт в одном файле: литерал Color("#...") вне VTKSurface - ошибка

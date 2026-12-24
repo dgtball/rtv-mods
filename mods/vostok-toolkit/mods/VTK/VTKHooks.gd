@@ -9,7 +9,7 @@ var _registered: bool = false
 const OBSERVER_CONTRACT := 1
 var _lib = null
 var _kill_count: int = 0
-# Хэндлы всех 27 хуков: единственный источник цифры в логе регистрации.
+# Хэндлы всех 29 хуков: единственный источник цифры в логе регистрации.
 var _hook_ids: Array[int] = []
 
 const KC = preload("res://mods/VTK/VTKKillCounter.gd")
@@ -284,10 +284,7 @@ func _do_register() -> void:
 	_hook_ids.append(_lib.hook("interface-initializenotes-post", _on_notes_rendered))
 	_hook_ids.append(_lib.hook("interface-initializetasks-post", _on_tasks_rendered))
 	_hook_ids.append(_lib.hook("interface-startinput-post", _on_tasks_startinput))
-	_hook_ids.append(_lib.hook("interface-resetinput-post", _on_tasks_resetinput))
 	_hook_ids.append(_lib.hook("task-_on_complete_pressed", _on_task_complete_pressed))
-	_hook_ids.append(_lib.hook("task-_on_add_pressed-post", _on_task_add_pressed_post))
-	_hook_ids.append(_lib.hook("task-_on_remove_pressed-post", _on_task_remove_pressed_post))
 	_hook_ids.append(_lib.hook("loader-newgame-post", _on_newgame_post))
 	_hook_ids.append(_lib.hook("compiler-spawn-post", _on_compiler_spawn))
 	_hook_ids.append(_lib.hook("death-_ready-post", _on_death_ready))
@@ -1488,13 +1485,6 @@ func _on_tasks_startinput(target) -> void:
 	# Vanilla can rebuild/reset task UI after Start/Stop; resync on next frame.
 	call_deferred("_on_tasks_rendered")
 
-func _on_tasks_resetinput() -> void:
-	# Stop delivery and other flows call Interface.ResetInput() directly (not
-	# StartInput), which runs Task.Default() and resets the Add button from the
-	# stale task.noted field. Resync all visible task cards on next frame.
-	_notes_diag("resetinput-post", null, null)
-	call_deferred("_on_tasks_rendered")
-
 func _render_all_tasks(iface) -> void:
 	# [DEBUG-NOTESFPS] Сколько раз за секунду VTK перерисовывает Tasks.
 	_perf_tasks += 1
@@ -1843,23 +1833,6 @@ func _notes_diag(label: String, task_data = null, card: Node = null) -> void:
 		if it != null and is_instance_valid(it) and it is Node:
 			it_name = str((it as Node).name)
 	Log.log("[VTK][notes-diag] " + label + " task=" + ttrader + ":" + tname + " in_notes=" + str(in_notes) + " notes=" + str(notes_count) + add_state + remove_state + " inputTarget=" + it_name)
-
-func _on_task_add_pressed_post() -> void:
-	var task = _lib._caller if _lib else null
-	if task == null or not is_instance_valid(task):
-		return
-	var td = task.get("taskData")
-	_sync_task_note_button(task, td)
-	_notes_diag("task-add-post", td, task)
-
-func _on_task_remove_pressed_post() -> void:
-	var task = _lib._caller if _lib else null
-	if task == null or not is_instance_valid(task):
-		return
-	var td = task.get("taskData")
-	_sync_task_note_button(task, td)
-	_notes_diag("task-remove-post", td, task)
-
 
 func _complete_card(card) -> bool:
 	if card == null or not is_instance_valid(card) or not _card_covered(card):
