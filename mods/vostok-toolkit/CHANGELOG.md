@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.8.2.1] - 2026-12-24
+
+### Fixed
+
+- Depositing part of a task's items no longer leaves the Start Delivery button active.
+- A task is added to Notes automatically after a partial deposit if it was not there yet.
+- Pinned crafting recipes are cleared only when starting a new game.
+
 ## [5.8.2] - 2026-12-20
 
 ### Added
