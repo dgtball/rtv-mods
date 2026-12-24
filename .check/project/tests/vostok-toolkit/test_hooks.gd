@@ -42,6 +42,7 @@ class FakeNoteCard extends Node:
 
 class FakeNotesIface extends Node:
 	var notesList = null
+	var recipeList = null
 
 # Заглушка RTVModLib: считает вызовы и отдаёт различимые хэндлы, как настоящий.
 class FakeHookLib extends Node:
@@ -688,6 +689,9 @@ func _run() -> void:
 	t_context_grid_defers_to_vanilla()
 	t_newgame_resets_craft_pins()
 	t_death_and_load_keep_craft_pins()
+	t_note_groups_keep_collapse_state()
+	t_craft_notes_block_is_not_rebuilt_when_unchanged()
+	t_recipe_cards_use_recipe_list_signal()
 	t_equip_container_double_click()
 	t_equip_container_context()
 	t_equip_container_drag()
@@ -2452,3 +2456,104 @@ func t_death_and_load_keep_craft_pins() -> void:
 
 	death.free()
 	h.queue_free()
+
+func t_note_groups_keep_collapse_state() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var list := VBoxContainer.new()
+	root.add_child(list)
+	var a := FakeNoteCard.new()
+	a.taskData = {"name": "A", "trader": "Doctor"}
+	list.add_child(a)
+	var b := FakeNoteCard.new()
+	b.taskData = {"name": "B", "trader": "Doctor"}
+	list.add_child(b)
+
+	h._rebuild_note_groups(list)
+	var group = list.get_node_or_null("VTKNotesBlock_Doctor")
+	ck(group != null, "группа по трейдеру создана")
+	if group == null:
+		list.free()
+		h.free()
+		return
+	var toggle = group.get_meta("vtk_note_toggle")
+	var content = group.get_meta("vtk_note_content")
+	toggle.pressed.emit()
+	ck(not content.visible, "кнопка Hide скрывает содержимое")
+
+	var c := FakeNoteCard.new()
+	c.taskData = {"name": "C", "trader": "Doctor"}
+	list.add_child(c)
+	h._rebuild_note_groups(list)
+	ck(list.get_node_or_null("VTKNotesBlock_Doctor") == group, "группа не пересоздана при обновлении")
+	ck(not content.visible, "состояние Hide/Show сохраняется")
+	ck(content.get_child_count() == 3, "все три карточки перенесены в группу")
+
+	list.free()
+	h.free()
+
+func t_craft_notes_block_is_not_rebuilt_when_unchanged() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var iface := FakeNotesIface.new()
+	root.add_child(iface)
+	iface.notesList = VBoxContainer.new()
+	iface.add_child(iface.notesList)
+	h._craft_state = {"recipes": {"k": {"key": "k", "name": "Item", "output_name": "Out",
+		"inputs": [{"name": "Wood", "need": 1, "set_aside": 0}]}}}
+	h._craft_loaded = true
+
+	h._render_craft_notes(iface)
+	var block = iface.notesList.get_node_or_null("VTKCraftNotesBlock")
+	ck(block != null, "блок Crafts создан")
+	if block == null:
+		iface.free()
+		h.free()
+		return
+	h._render_craft_notes(iface)
+	ck(iface.notesList.get_node_or_null("VTKCraftNotesBlock") == block,
+		"без изменения пинов блок не пересоздаётся")
+
+	h._craft_state = {"recipes": {"k": {"key": "k", "name": "Item", "output_name": "Out",
+		"inputs": [{"name": "Wood", "need": 1, "set_aside": 1}]}}}
+	h._render_craft_notes(iface)
+	ck(iface.notesList.get_node_or_null("VTKCraftNotesBlock") != block,
+		"при изменении пина блок пересоздаётся")
+
+	iface.free()
+	h.free()
+
+class FakeRecipeCard extends Control:
+	var recipeData = null
+
+func t_recipe_cards_use_recipe_list_signal() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var global_connected := false
+	for c in node_added.get_connections():
+		if c["callable"].get_object() == h:
+			global_connected = true
+	ck(not global_connected, "глобальный tree.node_added не используется")
+
+	var map := Node.new(); map.name = "Map"; root.add_child(map)
+	var core := Node.new(); core.name = "Core"; map.add_child(core)
+	var ui := Node.new(); ui.name = "UI"; core.add_child(ui)
+	var iface := FakeNotesIface.new(); iface.name = "Interface"; ui.add_child(iface)
+	iface.notesList = VBoxContainer.new(); iface.add_child(iface.notesList)
+	var recipes := VBoxContainer.new(); recipes.name = "recipeList"; iface.add_child(recipes)
+	iface.recipeList = recipes
+	h._ensure_craft_node_added()
+	ck(h.get("_craft_recipe_list") == recipes, "подписка держится на recipeList")
+
+	var card := FakeRecipeCard.new()
+	card.recipeData = {"resource_path": "res://Recipes/A.tres", "name": "A"}
+	var margin := Control.new(); margin.name = "Margin"; card.add_child(margin)
+	var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+	var content := Control.new(); content.name = "Content"; elems.add_child(content)
+	var buttons := GridContainer.new(); buttons.name = "Buttons"; content.add_child(buttons)
+	recipes.add_child(card)
+	ck(card.find_child("VTKPinButton", true, false) != null,
+		"Pin-кнопка инъектируется при появлении карточки в recipeList")
+
+	map.free()
+	h.free()

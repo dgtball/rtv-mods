@@ -63,25 +63,8 @@ var _blasts: Array = []
 var _craft_state: Dictionary = {}
 var _craft_loaded: bool = false
 var _pending_craft_key: String = ""
-var _craft_node_added: bool = false
-var _craft_scan_queued: bool = false
+var _craft_recipe_list: Node = null
 var _sweep_at: int = 0
-
-# [DEBUG-NOTESFPS] Временные счётчики для диагностики просадки с открытой
-# вкладкой Notes. Печатаются только при включённом Debug log, раз в 2 секунды,
-# и обнуляются после каждого отчёта. Удалить вместе с диагностикой.
-const PERF_REPORT_SEC := 2.0
-var _perf_t: float = 0.0
-var _perf_node_added: int = 0
-var _perf_node_pass: int = 0
-var _perf_node_craft: int = 0
-var _perf_scan: int = 0
-var _perf_scan_us: int = 0
-var _perf_notes: int = 0
-var _perf_notes_us: int = 0
-var _perf_tasks: int = 0
-var _perf_cards: int = 0
-var _perf_augment: int = 0
 
 var _gd_node = null
 
@@ -144,54 +127,6 @@ func _process(delta: float) -> void:
 		if _season_driver != null:
 			_season_driver.tick(delta)
 		_thaw_frozen_food(delta)
-	# [DEBUG-NOTESFPS] Отчёт только при Debug log; без галочки — несколько
-	# прибавлений к int за кадр и никакого вывода.
-	if Log.enabled:
-		_perf_report(delta)
-
-func _perf_report(delta: float) -> void:
-	_perf_t += delta
-	if _perf_t < PERF_REPORT_SEC:
-		return
-	var span := _perf_t
-	_perf_t = 0.0
-	var iface = _resolve_interface()
-	var notes_on := false
-	var craft_on := false
-	var tasks_on := false
-	var supply_on := false
-	if iface != null and is_instance_valid(iface):
-		var nu = iface.get("notesUI")
-		var cu = iface.get("craftingUI")
-		var tu = iface.get("tasksUI")
-		var su = iface.get("supplyUI")
-		notes_on = nu != null and nu is CanvasItem and (nu as CanvasItem).visible
-		craft_on = cu != null and cu is CanvasItem and (cu as CanvasItem).visible
-		tasks_on = tu != null and tu is CanvasItem and (tu as CanvasItem).visible
-		supply_on = su != null and su is CanvasItem and (su as CanvasItem).visible
-	Log.log("[VTK][perf][DEBUG-NOTESFPS] fps=" + str(Engine.get_frames_per_second()) \
-		+ " ui(notes=" + str(notes_on) + ",craft=" + str(craft_on) \
-		+ ",tasks=" + str(tasks_on) + ",supply=" + str(supply_on) \
-		+ ",paused=" + str(get_tree().paused) + ")" \
-		+ " per_s node_added=" + str(_perf_node_added / span) \
-		+ " pass=" + str(_perf_node_pass / span) \
-		+ " craft=" + str(_perf_node_craft / span) \
-		+ " scan=" + str(_perf_scan / span) \
-		+ " notes=" + str(_perf_notes / span) \
-		+ " tasks=" + str(_perf_tasks / span) \
-		+ " cards=" + str(_perf_cards / span) \
-		+ " augment=" + str(_perf_augment / span) \
-		+ " us_total scan=" + str(_perf_scan_us) + " notes=" + str(_perf_notes_us))
-	_perf_node_added = 0
-	_perf_node_pass = 0
-	_perf_node_craft = 0
-	_perf_scan = 0
-	_perf_scan_us = 0
-	_perf_notes = 0
-	_perf_notes_us = 0
-	_perf_tasks = 0
-	_perf_cards = 0
-	_perf_augment = 0
 
 func set_equip_enabled(on: bool) -> void:
 	_equip_on = on
@@ -1260,7 +1195,7 @@ func _on_notes_rendered(_result = null) -> void:
 	_prune_note_cards(_live_note_cards(list), notes, Notes.completed_lists(traders), ldr, _ledger_from(traders))
 	_render_craft_notes(iface)
 	_rebuild_note_groups(list)
-	_scan_recipe_cards()
+	_ensure_craft_node_added()
 
 # Единственный источник списка заметок: один вызов Loader.LoadTaskNotes на
 # проход. Не-массив (нет сейва / чужая ошибка) трактуем как пустой список.
@@ -1315,7 +1250,6 @@ func _prune_note_cards(cards: Array, notes: Array, completed: Dictionary, ldr, l
 				ldr.call("SaveTaskNotes", note, false)
 			card.queue_free()
 			continue
-		_perf_augment += 1 # [DEBUG-NOTESFPS]
 		Notes.augment_note(card, _notes_cov_map(task_data, ledger))
 
 const DEPOSITS_META := "vtk_deposits"
@@ -1468,7 +1402,6 @@ func _refresh_notes_for(iface, task_data) -> void:
 			continue
 		var td = card.get("taskData")
 		if td != null and _key_of(td) == key:
-			_perf_augment += 1 # [DEBUG-NOTESFPS]
 			Notes.augment_note(card, cov)
 
 func _on_tasks_rendered() -> void:
@@ -1864,62 +1797,29 @@ func _on_restart_pressed(gd, ironman: bool) -> void:
 # --- Craft notes (pinned recipes) ---------------------------------------------
 
 func _ensure_craft_node_added() -> void:
-	var tree := get_tree()
-	if tree == null:
-		return
-	if not _craft_node_added:
-		if not tree.node_added.is_connected(_on_craft_node_added):
-			tree.node_added.connect(_on_craft_node_added)
-		_craft_node_added = true
-		Log.log("[VTK] craft-notes: node_added connected")
-	_scan_recipe_cards()
-
-func _queue_craft_scan() -> void:
-	if _craft_scan_queued:
-		return
-	_craft_scan_queued = true
-	call_deferred("_run_craft_scan")
-
-func _run_craft_scan() -> void:
-	_craft_scan_queued = false
-	_scan_recipe_cards()
-
-func _scan_recipe_cards() -> void:
-	# [DEBUG-NOTESFPS] Время одного прохода по карточкам рецептов.
-	var t0 := Time.get_ticks_usec()
-	_perf_scan += 1
 	var iface = get_node_or_null(Paths.INTERFACE)
 	if iface == null or not is_instance_valid(iface):
 		return
 	var list = iface.get("recipeList")
 	if list == null or not (list is Node):
 		return
-	for c in (list as Node).get_children():
+	if _craft_recipe_list != list:
+		if _craft_recipe_list != null and is_instance_valid(_craft_recipe_list):
+			if _craft_recipe_list.child_entered_tree.is_connected(_on_recipe_card_added):
+				_craft_recipe_list.child_entered_tree.disconnect(_on_recipe_card_added)
+		_craft_recipe_list = list
+		if not list.child_entered_tree.is_connected(_on_recipe_card_added):
+			list.child_entered_tree.connect(_on_recipe_card_added)
+	for c in list.get_children():
 		_try_inject_recipe_pin_button(c)
-	_perf_scan_us += Time.get_ticks_usec() - t0
 
-func _on_craft_node_added(node: Node) -> void:
-	# [DEBUG-NOTESFPS] Считаем весь поток node_added, чтобы увидеть, не залипает
-	# ли мод на каждом узле сцены во время боя.
-	_perf_node_added += 1
-	if node == null or not is_instance_valid(node):
-		return
-	if not (node is Control) or not node.has_method("Initialize"):
-		return
-	_perf_node_pass += 1
-	var iface = get_node_or_null(Paths.INTERFACE)
-	if iface == null or not is_instance_valid(iface):
-		return
-	var list = iface.get("recipeList")
-	if list == null or not (list is Node) or node.get_parent() != list:
-		return
-	_perf_node_craft += 1
-	_queue_craft_scan()
+func _on_recipe_card_added(node: Node) -> void:
+	_try_inject_recipe_pin_button(node)
 
 func _try_inject_recipe_pin_button(node) -> void:
 	if node == null or not is_instance_valid(node):
 		return
-	if not (node is Node) or not (node as Node).is_inside_tree():
+	if not (node is Node):
 		return
 	var recipe = node.get("recipeData")
 	if recipe == null:
@@ -2095,7 +1995,7 @@ func _live_note_cards(list, depth := 0) -> Array:
 
 # Блок с заголовком и кнопкой Show/Hide (как у рецептов в Crafting): заголовок
 # остаётся видимым, содержимое скрывается/показывается кнопкой.
-func _make_collapsible_block(title: String, children: Array, separation := 6) -> Node:
+func _make_collapsible_block(title: String, children: Array, separation := 6, block_name: String = "") -> Node:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Notes.apply_note_block_style(panel)
@@ -2126,7 +2026,12 @@ func _make_collapsible_block(title: String, children: Array, separation := 6) ->
 		if c != null and is_instance_valid(c):
 			content.add_child(c)
 	toggle.pressed.connect(_on_block_toggled.bind(toggle, content))
-	return Notes.wrap_note_block(panel)
+	var wrap := Notes.wrap_note_block(panel)
+	if block_name != "":
+		wrap.name = block_name
+	wrap.set_meta("vtk_note_toggle", toggle)
+	wrap.set_meta("vtk_note_content", content)
+	return wrap
 
 func _on_block_toggled(toggle: Button, content: Container) -> void:
 	content.visible = not content.visible
@@ -2134,18 +2039,13 @@ func _on_block_toggled(toggle: Button, content: Container) -> void:
 
 # Переносит карточки заметок в блоки по трейдерам (одна группа на трейдера).
 func _rebuild_note_groups(list) -> void:
+	if list == null or not (list is Node):
+		return
 	var cards := _live_note_cards(list)
 	for c in cards:
 		if c != null and is_instance_valid(c) and c.get_parent() != null:
 			c.get_parent().remove_child(c)
-	for c in _live_children(list):
-		if c == null or not is_instance_valid(c):
-			continue
-		if c.get("taskData") != null:
-			continue
-		if str(c.name) == "VTKCraftNotesBlock":
-			continue
-		c.queue_free()
+
 	var order: Array = []
 	var groups: Dictionary = {}
 	for c in cards:
@@ -2155,13 +2055,42 @@ func _rebuild_note_groups(list) -> void:
 			groups[trader] = []
 			order.append(trader)
 		groups[trader].append(c)
+
+	var keep: Dictionary = {}
 	for trader in order:
-		var content := VBoxContainer.new()
-		content.add_theme_constant_override("separation", 6)
+		var block_name := "VTKNotesBlock_" + str(trader)
+		keep[block_name] = true
+		var block: Node = list.get_node_or_null(block_name)
+		var content: Container = null
+		if block != null and is_instance_valid(block) and block.has_meta("vtk_note_content"):
+			content = block.get_meta("vtk_note_content") as Container
+		if block == null or not is_instance_valid(block) or content == null or not is_instance_valid(content):
+			if block != null and is_instance_valid(block):
+				if block.get_parent() == list:
+					list.remove_child(block)
+				block.queue_free()
+			block = _make_collapsible_block(str(trader), [], 6, block_name)
+			list.add_child(block)
+			content = block.get_meta("vtk_note_content") as Container
+		for child in _live_children(content):
+			content.remove_child(child)
 		for c in groups[trader]:
 			content.add_child(c)
-		var block := _make_collapsible_block(trader, [content])
-		list.add_child(block)
+
+	for c in _live_children(list):
+		if c == null or not is_instance_valid(c):
+			continue
+		var n := str(c.name)
+		if n == "VTKCraftNotesBlock":
+			continue
+		if n.begins_with("VTKNotesBlock_"):
+			if not keep.has(n):
+				c.queue_free()
+			continue
+		# Старые свободные карточки/мусор от предыдущей схемы.
+		if c.get("taskData") != null:
+			continue
+		c.queue_free()
 
 func _render_craft_notes(iface) -> void:
 	if iface == null or not is_instance_valid(iface):
@@ -2169,20 +2098,31 @@ func _render_craft_notes(iface) -> void:
 	var list = iface.get("notesList")
 	if list == null or not (list is Node):
 		return
-	for child in list.get_children():
-		if child != null and is_instance_valid(child) and str(child.name) == "VTKCraftNotesBlock":
-			if child.get_parent() == list:
-				list.remove_child(child)
-			child.queue_free()
 	_craft_ensure()
 	var recipes = _craft_state.get("recipes", {})
+	var existing: Node = list.get_node_or_null("VTKCraftNotesBlock")
 	if typeof(recipes) != TYPE_DICTIONARY or recipes.is_empty():
+		if existing != null and is_instance_valid(existing):
+			existing.queue_free()
 		return
-	var craft_cards := []
-	for k in recipes.keys():
-		var pin: Dictionary = CraftNotes.normalize_pin(recipes[k])
+
+	var keys: Array = recipes.keys()
+	keys.sort()
+	var pins: Array = []
+	for k in keys:
+		pins.append(CraftNotes.normalize_pin(recipes[k]))
+	var sig := JSON.stringify(pins)
+	if existing != null and is_instance_valid(existing) and str(existing.get_meta("vtk_craft_sig", "")) == sig:
+		return
+	if existing != null and is_instance_valid(existing):
+		if existing.get_parent() == list:
+			list.remove_child(existing)
+		existing.queue_free()
+
+	var craft_cards: Array = []
+	for pin in pins:
 		craft_cards.append(Notes.build_craft_card(pin, Callable(self, "_craft_toggle_slot"), Callable(self, "_craft_unpin")))
-	var block := _make_collapsible_block("Crafts", craft_cards, 12)
-	block.name = "VTKCraftNotesBlock"
+	var block: Node = _make_collapsible_block("Crafts", craft_cards, 12, "VTKCraftNotesBlock")
+	block.set_meta("vtk_craft_sig", sig)
 	list.add_child(block)
 	list.move_child(block, 0)
