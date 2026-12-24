@@ -2,6 +2,7 @@ extends Node
 const NPC_ID = "jcm-freeze.npc"
 const VEHICLES_ID = "jcm-freeze.vehicles"
 const TIME_ID = "jcm-freeze.time"
+const PAUSE_ID = "jcm-freeze.pause"
 const TIME_TAB = "World"
 const TIME_SPEED_MIN := 1.0
 const TIME_SPEED_MAX := 10.0
@@ -61,6 +62,8 @@ var _heli_audio: Array = []
 var _heli_seen: Dictionary = {}
 var _police_audio: Array = []
 var _police_seen: Dictionary = {}
+var _bus_audio: Array = []
+var _bus_seen: Dictionary = {}
 func _ready() -> void:
 	if not Engine.has_meta("RTVModLib"):
 		push_warning("[Freeze] RTVModLib is not available; addon disabled")
@@ -86,6 +89,9 @@ func _on_lib_ready() -> void:
 	_npc_on = _jcm.is_enabled(NPC_ID)
 	_jcm.register_toggle(VEHICLES_ID, "AI", "Freeze Vehicle", false, _on_vehicles_toggled)
 	_vehicles_on = _jcm.is_enabled(VEHICLES_ID)
+	_jcm.register_toggle(PAUSE_ID, TIME_TAB, "Pause Time", false, _on_pause_toggled)
+	_jcm.set_enabled(PAUSE_ID, false)
+	_paused = false
 	_jcm.register_toggle(TIME_ID, TIME_TAB, "Time Scale", false, _on_time_scale_toggled)
 	_time_on = _jcm.is_enabled(TIME_ID)
 	_register_hooks()
@@ -97,6 +103,7 @@ func _register_hooks() -> void:
 	_try_hook("btr-_physics_process", _on_btr_process)
 	_try_hook("helicopter-_physics_process", _on_heli_process)
 	_try_hook("police-_physics_process", _on_police_process)
+	_try_hook("bus-_physics_process", _on_bus_process)
 	_try_hook("simulation-_process", _on_simulation_process)
 func _try_hook(name: String, cb: Callable) -> void:
 	var id = _lib.hook(name, cb)
@@ -111,10 +118,17 @@ func _on_vehicles_toggled(enabled: bool) -> void:
 		_restore_btr()
 		_restore_heli()
 		_restore_police()
+		_restore_bus()
+	_toast("Vehicles frozen" if enabled else "Vehicles unfrozen")
 func _on_time_scale_toggled(enabled: bool) -> void:
 	_time_on = enabled
 	_refresh_time_hint()
 	_refresh_speed_controls()
+func _on_pause_toggled(enabled: bool) -> void:
+	if _paused == enabled:
+		return
+	_paused = enabled
+	_toast("Time paused" if enabled else "Time resumed")
 func _toast(message: String, color: Color = Color.CYAN) -> void:
 	var loader = get_node_or_null("/root/Loader")
 	if loader != null and loader.has_method("Message"):
@@ -217,6 +231,23 @@ func _restore_police() -> void:
 	_restore_players(_police_audio)
 	_police_audio.clear()
 	_police_seen.clear()
+func _on_bus_process(_delta) -> void:
+	if _vehicles_on:
+		_silence_bus()
+		_lib.skip_super()
+func _silence_bus() -> void:
+	var bus = _lib._caller
+	if bus == null or not is_instance_valid(bus):
+		return
+	var key = bus.get_instance_id()
+	if _bus_seen.has(key):
+		return
+	_bus_seen[key] = true
+	_grab_players(bus, ["Audio/Idle", "Audio/Drive", "Audio/Road"], _bus_audio)
+func _restore_bus() -> void:
+	_restore_players(_bus_audio)
+	_bus_audio.clear()
+	_bus_seen.clear()
 func _restore_players(bag: Array) -> void:
 	for rec in bag:
 		var player = rec["node"]
@@ -241,17 +272,17 @@ func _input(event: InputEvent) -> void:
 	if _hotkey_pressed(event, "freezeNpcKey", _mcm.key_freeze_npc):
 		_jcm.set_enabled(NPC_ID, not _jcm.is_enabled(NPC_ID))
 		return
-	if not _time_on:
-		return
 	if event is InputEventKey:
 		var key_ev := event as InputEventKey
-		var back := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_back)
-		var forward := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_forward)
 		var pause := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_pause)
 		if pause and pause_combo(key_ev.ctrl_pressed, key_ev.shift_pressed, key_ev.alt_pressed, key_ev.meta_pressed):
-			_paused = not _paused
+			_jcm.set_enabled(PAUSE_ID, not _jcm.is_enabled(PAUSE_ID))
 			get_viewport().set_input_as_handled()
 			return
+		if not _time_on:
+			return
+		var back := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_back)
+		var forward := matches_key(key_ev.physical_keycode, key_ev.keycode, _mcm.key_time_forward)
 		if back or forward:
 			var amount := step_hhmm(key_ev.shift_pressed, key_ev.ctrl_pressed, key_ev.alt_pressed, key_ev.meta_pressed)
 			if amount > 0:
@@ -382,5 +413,6 @@ func _time_hint_text() -> String:
 	text += "Shift + Back or Forward - 10 hours\n"
 	text += "Ctrl + Back or Forward - 1 day\n"
 	text += "Ctrl+Shift + Pause key  - freezes / unfreezes time\n"
+	text += "Pause Time toggle  - same as the pause key\n"
 	text += "Keys can be changed in MCM"
 	return text

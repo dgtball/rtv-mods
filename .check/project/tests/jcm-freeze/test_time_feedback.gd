@@ -106,6 +106,7 @@ func _init() -> void:
 	t_ctrl_shift_time_key_is_silent()
 	t_no_ui_is_safe()
 	t_no_loader_is_safe()
+	t_vehicle_toggle_toast()
 	print("")
 	if fails == 0:
 		print("Freeze time feedback tests passed")
@@ -319,4 +320,19 @@ func t_no_loader_is_safe() -> void:
 	m._input(key_event(KEY_PERIOD))
 	ck(jcm.add_calls == [100.0], "time step survives a missing Loader")
 	ck(ui.refresh_count == 1, "JCM labels refresh without Loader")
+	drop_stage(parts)
+
+func t_vehicle_toggle_toast() -> void:
+	var parts = make_stage()
+	var m: Node = parts[0]
+	var loader = parts[4]
+	m._on_vehicles_toggled(true)
+	ck(loader.messages == ["Vehicles frozen"], "freezing vehicles shows a toast")
+	m._on_vehicles_toggled(false)
+	ck(loader.messages == ["Vehicles frozen", "Vehicles unfrozen"], "unfreezing vehicles shows a toast")
+	var cyan := true
+	for c in loader.colors:
+		if c != Color.CYAN:
+			cyan = false
+	ck(cyan, "vehicle toasts use cyan")
 	drop_stage(parts)

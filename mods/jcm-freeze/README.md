@@ -1,6 +1,6 @@
 # Freeze for JCM
 
-**Version:** 1.4.5
+**Version:** 1.5.0
 
 An addon for **JCM (JuuZo's Cheat Menu)** that freezes the game's moving
 pieces on demand — NPCs, vehicles, and in-game time. Useful for screenshots,
