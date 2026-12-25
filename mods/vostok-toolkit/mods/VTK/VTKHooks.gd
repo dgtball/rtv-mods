@@ -109,6 +109,7 @@ func reset_kills() -> void:
 func _process(delta: float) -> void:
 	if not _registered:
 		_try_register()
+	_maybe_ensure_craft_subscription()
 	# Смена сцены редка, lookup по MENU_DYNAMIC_SELECT оправдан только на ней.
 	# restore раньше звали лишь новый забег и загрузка сейва: выход в меню из
 	# Dynamic-забега оставлял сезонную тонировку в общих материалах (§7.3-5 —
@@ -1804,6 +1805,12 @@ func _on_restart_pressed(gd, ironman: bool) -> void:
 	Log.log("[VTK] Restart: loading " + start_map + " ironman=" + str(ironman))
 
 # --- Craft notes (pinned recipes) ---------------------------------------------
+
+func _maybe_ensure_craft_subscription() -> void:
+	# recipeList появляется позже _ready(); повторяем, пока не подпишемся.
+	if _craft_recipe_list != null and is_instance_valid(_craft_recipe_list):
+		return
+	_ensure_craft_node_added()
 
 func _ensure_craft_node_added() -> void:
 	var iface = get_node_or_null(Paths.INTERFACE)

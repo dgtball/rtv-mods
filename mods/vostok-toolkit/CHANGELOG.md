@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.8.2.4] - 2026-12-25
+
+### Fixed
+
+- The Pin to Notes button on crafting recipes no longer fails to appear.
+
 ## [5.8.2.3] - 2026-12-24
 
 ### Fixed
