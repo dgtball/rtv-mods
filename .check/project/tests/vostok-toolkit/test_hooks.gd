@@ -736,6 +736,7 @@ func _run() -> void:
 	t_craft_block_open_state_survives_vanilla_clear()
 	t_craft_notes_block_is_not_rebuilt_when_unchanged()
 	t_craft_subscription_lazy_recovers()
+	t_recipe_pin_injected_after_late_recipe_data()
 	t_recipe_cards_use_recipe_list_signal()
 	t_equip_container_double_click()
 	t_equip_container_context()
@@ -2728,6 +2729,33 @@ func t_craft_subscription_lazy_recovers() -> void:
 	var buttons := GridContainer.new(); buttons.name = "Buttons"; content.add_child(buttons)
 	recipes.add_child(card)
 	ck(card.find_child("VTKPinButton", true, false) != null, "Pin появляется после ленивой подписки")
+
+	map.free()
+	h.free()
+
+func t_recipe_pin_injected_after_late_recipe_data() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var map := Node.new(); map.name = "Map"; root.add_child(map)
+	var core := Node.new(); core.name = "Core"; map.add_child(core)
+	var ui := Node.new(); ui.name = "UI"; core.add_child(ui)
+	var iface := FakeNotesIface.new(); iface.name = "Interface"; ui.add_child(iface)
+	iface.notesList = VBoxContainer.new(); iface.add_child(iface.notesList)
+	var recipes := VBoxContainer.new(); recipes.name = "recipeList"; iface.add_child(recipes)
+	iface.recipeList = recipes
+	h._ensure_craft_node_added()
+
+	# vanilla: add_child first, Initialize() sets recipeData after
+	var card := FakeRecipeCard.new()
+	var margin := Control.new(); margin.name = "Margin"; card.add_child(margin)
+	var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+	var content := Control.new(); content.name = "Content"; elems.add_child(content)
+	var buttons := GridContainer.new(); buttons.name = "Buttons"; content.add_child(buttons)
+	recipes.add_child(card)
+	card.recipeData = {"resource_path": "res://Recipes/B.tres", "name": "B"}
+
+	h._maybe_ensure_craft_subscription()
+	ck(card.find_child("VTKPinButton", true, false) != null, "Pin появляется после позднего recipeData")
 
 	map.free()
 	h.free()

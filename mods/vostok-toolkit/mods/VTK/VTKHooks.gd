@@ -1807,9 +1807,8 @@ func _on_restart_pressed(gd, ironman: bool) -> void:
 # --- Craft notes (pinned recipes) ---------------------------------------------
 
 func _maybe_ensure_craft_subscription() -> void:
-	# recipeList появляется позже _ready(); повторяем, пока не подпишемся.
-	if _craft_recipe_list != null and is_instance_valid(_craft_recipe_list):
-		return
+	# recipeList появляется позже _ready(); повторяем и пересканируем, потому что
+	# vanilla добавляет карточку в список до Initialize() (recipeData ещё null).
 	_ensure_craft_node_added()
 
 func _ensure_craft_node_added() -> void:
@@ -1830,6 +1829,13 @@ func _ensure_craft_node_added() -> void:
 		_try_inject_recipe_pin_button(c)
 
 func _on_recipe_card_added(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	# vanilla: add_child() -> Initialize(recipeData) -> Default(); на момент сигнала
+	# recipeData ещё не выставлен, поэтому инъекцию откладываем на следующий кадр.
+	if node.get("recipeData") == null:
+		call_deferred("_try_inject_recipe_pin_button", node)
+		return
 	_try_inject_recipe_pin_button(node)
 
 func _try_inject_recipe_pin_button(node) -> void:
