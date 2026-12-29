@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.0] - 2026-12-24
+
+### Added
+- Freeze Vehicle now also stops the trader bus; its engine, drive and road sounds are silenced while frozen and return on unfreeze.
+- "Pause Time" toggle on JCM's World tab.
+- Freezing or unfreezing vehicles and pausing or resuming time now show a notification.
+
+### Changed
+- The pause hotkey now works even when Time Scale is off.
+- Paused time never survives a restart: the game always starts with time running.
+
 ## [1.4.5] - 2026-12-15
 
 ### Added

@@ -74,6 +74,7 @@ func t_hint_text() -> void:
 	expected += "Shift + Back or Forward - 10 hours\n"
 	expected += "Ctrl + Back or Forward - 1 day\n"
 	expected += "Ctrl+Shift + Pause key  - freezes / unfreezes time\n"
+	expected += "Pause Time toggle  - same as the pause key\n"
 	expected += "Keys can be changed in MCM"
 	ck(m._time_hint_text() == expected, "hint uses the approved wording")
 	drop_stage(parts)
