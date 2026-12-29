@@ -28,6 +28,7 @@
 | `battery-extractor` | `BatteryExtractor` | `BatteryExtractor.vmz` | [AGENTS.md](mods/battery-extractor/AGENTS.md) |
 | `more-cat-food` | `MoreCatFood` | `MoreCatFood.vmz` | [AGENTS.md](mods/MoreCatFood/AGENTS.md) |
 | `any-weapon-slots` | `AnyWeaponSlots` | `AnyWeaponSlots.vmz` | [AGENTS.md](mods/any-weapon-slots/AGENTS.md) |
+| `skywatch` | `SkyWatch` | `SkyWatch.vmz` | [AGENTS.md](mods/skywatch/AGENTS.md) |
 
 Внутри папки мода лежит только:
 
