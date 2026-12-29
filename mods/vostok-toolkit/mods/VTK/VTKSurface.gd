@@ -124,6 +124,13 @@ static func lock_icon(size: int, color: Color) -> Texture2D:
 		% [size, size, hex, hex]
 	return svg_texture(svg)
 
+static func phone_icon(size: int, color: Color) -> Texture2D:
+	var hex := color.to_html(false)
+	var svg := ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 24">' \
+		+ '<path fill="#%s" d="M6.6 10.8a15.5 15.5 0 0 0 6.6 6.6l2.2-2.2c.3-.3.8-.4 1.2-.2 1 .4 2.1.7 3.2.7.7 0 1.2.5 1.2 1.2V20c0 .7-.5 1.2-1.2 1.2C10.4 21.2 2.8 13.6 2.8 4.2 2.8 3.5 3.3 3 4 3h3.3c.7 0 1.2.5 1.2 1.2 0 1.1.2 2.2.7 3.2.1.4 0 .9-.3 1.2l-2.3 2.2Z"/></svg>') \
+		% [size, size, hex]
+	return svg_texture(svg)
+
 static func surface(state: String = "normal", accent: bool = false,
 		danger: bool = false, strong: bool = false,
 		ml: int = 14, mr: int = 14, mt: int = 9, mb: int = 11) -> StyleBoxTexture:

@@ -59,6 +59,7 @@ var game_data: Resource = null
 var _gold: Color = VTKSurface.GOLD
 
 var _key_ui_toggle: int = ConfigRec.DEFAULTS["key_ui_toggle"]
+var _key_hud_toggle: int = ConfigRec.DEFAULTS["key_hud_toggle"]
 var _panel_open: bool = false
 # Первое открытие после сборки оболочки (или смены языка) делает полный
 # проход по страницам; дальше страницы живут собранными, а на открытии
@@ -173,11 +174,14 @@ func _init_later() -> void:
 	_editor = Editor.new(self)
 	_build_ui()
 	_features._ensure_hooks()
-	_mcm.register(_features, Callable(self, "_rebuild_ui"), Callable(self, "_set_key_ui_toggle"))
+	_mcm.register(_features, Callable(self, "_rebuild_ui"), Callable(self, "_set_key_ui_toggle"), Callable(self, "_set_key_hud_toggle"))
 	Log.log("[VTK] UI init done")
 
 func _set_key_ui_toggle(v: int) -> void:
 	_key_ui_toggle = v
+
+func _set_key_hud_toggle(v: int) -> void:
+	_key_hud_toggle = v
 
 # Перерисовка рейла и превью одним заходом: этим Callable VTKSetsRail
 # обновляет список сетов и превью после выбора/бинда.
@@ -192,6 +196,13 @@ func _is_toggle_event(event: InputEvent) -> bool:
 	if _key_ui_toggle == 0:
 		return false
 	return event.keycode == _key_ui_toggle or event.physical_keycode == _key_ui_toggle
+
+func _is_hud_toggle_event(event: InputEvent) -> bool:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return false
+	if _key_hud_toggle == 0:
+		return false
+	return event.keycode == _key_hud_toggle or event.physical_keycode == _key_hud_toggle
 
 func set_panel_open(open: bool) -> void:
 	_panel_open = open
@@ -239,6 +250,10 @@ func _input(event: InputEvent) -> void:
 			if get_tree().current_scene == null:
 				return
 			set_panel_open(not visible)
+			return
+		if _is_hud_toggle_event(event):
+			if _features != null and _features.has_method("toggle_hud_visible"):
+				_features.toggle_hud_visible()
 			return
 		if get_viewport().gui_get_focus_control() is LineEdit:
 			return
@@ -451,7 +466,6 @@ func _build_ui() -> void:
 	close.custom_minimum_size = Vector2(40, 40)
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close.add_theme_font_size_override("font_size", 12)
-	close.tooltip_text = Loc.txt("Close") + " (Esc)"
 	VTKSurface.style_button(close, false, false, 8, 8, 8, 8)
 	close.pressed.connect(func(): set_panel_open(false))
 	_attach_motion(close)

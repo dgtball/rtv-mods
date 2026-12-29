@@ -1,5 +1,98 @@
 # Changelog
 
+## [5.8.4] - 2026-12-29
+
+### Fixed
+
+- VTK kill counter, SkyWatch and kill feed now sit under mod panels, like the vanilla HUD, instead of covering them.
+- Driver teleport now places you at the next bus stop on his route so you can board the bus when it pulls up.
+
+## [5.8.3.15] - 2026-12-29
+
+### Changed
+
+- Renamed the remote trade state label to "Call" and removed the tooltip on trade buttons.
+- Teleporting to Hunter or Driver now waits for their event to start and places you right next to the trader.
+
+## [5.8.3.14] - 2026-12-29
+
+### Fixed
+
+- Remote trade windows now show the trader's goods instead of an empty grid.
+- Remote calls are limited to the game's actual trader schedule: traders appear on their unlock days, Driver on Wednesdays, Hunter on Saturdays with enough reputation, and stationary traders are away between days 30 and 40.
+
+## [5.8.3.13] - 2026-12-28
+
+### Changed
+
+- Remote trader trade can now be opened from another map when you have a VIRVE radio.
+
+## [5.8.3.12] - 2026-12-28
+
+### Added
+
+- Added a remote trade button next to each trader in Teleport.
+- Remote trader trade is available when you have a VIRVE radio and the trader is active.
+
+## [5.8.3.11] - 2026-12-28
+
+### Added
+
+- Added Driver to the trader teleport list on Highway.
+
+### Fixed
+
+- Hunter teleport and remote trade now work for any of his Nomad Gatherings spawn points.
+- Hunter and Driver teleport/remote trade are unavailable when the trader is not active.
+
+## [5.8.3.10] - 2026-12-28
+
+### Added
+
+- Added Hunter to the trader teleport list on Village.
+- Added a button to open Hunter's trade window without walking up to him while Nomad Gatherings is active.
+
+## [5.8.3.8] - 2026-12-28
+
+### Fixed
+
+- Kill counter and SkyWatch now use the exact same font, size and styling as the game's HUD info.
+- Changing the kill feed font size no longer changes the counter or SkyWatch.
+- HUD styling is applied even when the game HUD becomes available after the mod loads.
+
+## [5.8.3.6] - 2026-12-28
+
+### Fixed
+
+- HUD is now hidden while a location is loading and no longer shows over the loading screen.
+- SkyWatch no longer flickers when opening the map or menu and in shelter.
+- SkyWatch text now uses the configured HUD font size, matching the counter and game info.
+
+### Changed
+
+- SkyWatch now stays visible in shelter, showing day and time without the weather segment.
+
+## [5.8.3.5] - 2026-12-27
+
+### Added
+
+- Added a SkyWatch HUD line showing weather, day, and time.
+- Added a hotkey to show or hide the VTK HUD (default F2).
+
+### Changed
+
+- Kill counter now uses the same HUD style as the top-left game info, with the format `Killed / Enemies / Nomads`.
+- Kill counter and SkyWatch share HUD position settings; kill feed has its own position settings.
+- Kill feed distance is shown with a bullet separator.
+- HUD and kill feed settings were reorganized.
+
+### Fixed
+
+- SkyWatch line stays below the visible MAP/FPS rows and no longer overlaps the kill feed in the default top-left layout.
+- SkyWatch line is hidden in shelter.
+- VTK HUD is hidden during location loading and when the vanilla HUD is hidden.
+
+
 ## [5.8.2.5] - 2026-12-25
 
 ### Fixed

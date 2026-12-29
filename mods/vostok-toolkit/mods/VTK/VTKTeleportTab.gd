@@ -197,6 +197,123 @@ func _reflow_tp() -> void:
 	_tp_cards[2].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tp_flow.add_child(_tp_cards[2])
 
+func _tp_call_button(enabled: bool, callback: Callable) -> Control:
+	var btn := PanelContainer.new()
+	btn.custom_minimum_size = Vector2(34, 34)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color8(51, 40, 31) if enabled else Color8(38, 31, 26)
+	bg.border_color = VTKSurface.GOLD if enabled else Color8(74, 61, 49)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		bg.set_border_width(side, 1)
+		bg.set_corner_radius(side, 4)
+	bg.content_margin_left = 7
+	bg.content_margin_right = 7
+	bg.content_margin_top = 7
+	bg.content_margin_bottom = 7
+	btn.add_theme_stylebox_override("panel", bg)
+	var icon := TextureRect.new()
+	icon.texture = VTKSurface.phone_icon(18, VTKSurface.GOLD if enabled else VTKSurface.GOLD_OFF)
+	icon.custom_minimum_size = Vector2(18, 18)
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(icon)
+	if enabled:
+		var cb := callback
+		btn.gui_input.connect(func(ev: InputEvent):
+			var mb := ev as InputEventMouseButton
+			if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				btn.accept_event()
+				if cb.is_valid():
+					cb.call())
+	return btn
+
+
+func _tp_trader_row(entry: Dictionary, travel: Node, in_tutorial: bool, has_virve: bool) -> Control:
+	var tname := String(entry.get("name", ""))
+	var note := Loc.txt("in the tutorial") if in_tutorial else ""
+	var row := PanelContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.add_theme_stylebox_override("panel", _tp_row_style(false))
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	row.add_child(hb)
+
+	var marker := Vector2(16, float(ThemeDB.fallback_font.get_height(16)))
+	var nm := Label.new()
+	nm.text = tname
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.add_theme_font_size_override("font_size", 14)
+	nm.add_theme_color_override("font_color", VTKSurface.INK if not in_tutorial else VTKSurface.INK_OFF)
+	hb.add_child(nm)
+
+	var trader_active: bool = bool(travel.call("is_trader_active", tname))
+	var scheduled: bool = bool(travel.call("trader_available_by_schedule", tname))
+	var can_call: bool = has_virve and scheduled and not in_tutorial
+	if not in_tutorial and not scheduled:
+		var nt1 := Label.new()
+		nt1.text = "not here"
+		nt1.add_theme_font_size_override("font_size", 10)
+		nt1.add_theme_color_override("font_color", VTKSurface.BROWN)
+		nt1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(nt1)
+	elif not in_tutorial and not has_virve:
+		var nt2 := Label.new()
+		nt2.text = "need VIRVE"
+		nt2.add_theme_font_size_override("font_size", 10)
+		nt2.add_theme_color_override("font_color", VTKSurface.BROWN)
+		nt2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(nt2)
+	elif not in_tutorial and not trader_active:
+		var nt := Label.new()
+		nt.text = "Call"
+		nt.add_theme_font_size_override("font_size", 10)
+		nt.add_theme_color_override("font_color", VTKSurface.BROWN)
+		nt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(nt)
+	elif note != "":
+		var nt3 := Label.new()
+		nt3.text = note
+		nt3.add_theme_font_size_override("font_size", 10)
+		nt3.add_theme_color_override("font_color", VTKSurface.BROWN)
+		nt3.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(nt3)
+
+	var tn := tname
+	hb.add_child(_tp_call_button(can_call, func(): travel.open_trader_window(tn)))
+
+	if not in_tutorial:
+		var go := Label.new()
+		go.text = "▸"
+		go.add_theme_font_size_override("font_size", 16)
+		go.add_theme_color_override("font_color", VTKSurface.GOLD)
+		go.custom_minimum_size = marker
+		go.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(go)
+		hover.call(row, func(hv: bool) -> StyleBox:
+			return _tp_row_style(hv))
+		motion.call(row)
+		var cb := func(): travel.travel_to_trader(entry)
+		row.gui_input.connect(func(ev: InputEvent):
+			var mb := ev as InputEventMouseButton
+			if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				if cb.is_valid():
+					cb.call())
+	else:
+		var lock := TextureRect.new()
+		lock.texture = VTKSurface.lock_icon(16, VTKSurface.GOLD_OFF)
+		lock.custom_minimum_size = marker
+		lock.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		lock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(lock)
+	return row
+
+
 func _refresh_teleport_tab(travel: Node, game_data: Resource) -> void:
 	if travel == null or not is_instance_valid(travel):
 		return
@@ -225,7 +342,7 @@ func _refresh_teleport_tab(travel: Node, game_data: Resource) -> void:
 			var note := "" if enabled else Loc.txt("Not unlocked yet")
 			_tp_shelters_box.add_child(_tp_row(ss, note, enabled, func(): travel.travel_to_shelter(ss)))
 
+	var has_virve: bool = bool(travel.call("has_virve"))
 	for t in travel.TRADERS:
 		var entry: Dictionary = t
-		var note3 := Loc.txt("in the tutorial") if in_tutorial else ""
-		_tp_traders_box.add_child(_tp_row(String(entry["name"]), note3, not in_tutorial, func(): travel.travel_to_trader(entry)))
+		_tp_traders_box.add_child(_tp_trader_row(entry, travel, in_tutorial, has_virve))

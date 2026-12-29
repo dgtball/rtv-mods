@@ -25,9 +25,18 @@ const DEFAULTS := {
 	"show_kill_distance": true,
 	"longshot_distance_meters": 100,
 	"hud_anchor": "top_left",
-	"hud_offset_x": 10,
-	"hud_offset_y": 90,
-	"hud_font_size": 16,
+	"hud_offset_x": int(Hud.HUD_X),
+	"hud_offset_y": int(Hud.COUNTER_Y),
+	"feed_font_size": 16,
+	"feed_anchor": "top_left",
+	"feed_offset_x": int(Hud.HUD_X),
+	"feed_offset_y": 113,
+	"skywatch_enabled": true,
+	"key_hud_toggle": KEY_F2,
+	"hud_visible": true,
+	"feed_bg_color": "000000",
+	"feed_bg_alpha": 0.5,
+	"feed_corner_radius": 10,
 	"npc_mines_enabled": true,
 	"npc_mine_radius": 1.5,
 	"mine_smoke_enabled": true,
@@ -69,7 +78,16 @@ var longshot_distance_meters: int = DEFAULTS["longshot_distance_meters"]
 var hud_anchor: String = DEFAULTS["hud_anchor"]
 var hud_offset_x: int = DEFAULTS["hud_offset_x"]
 var hud_offset_y: int = DEFAULTS["hud_offset_y"]
-var hud_font_size: int = DEFAULTS["hud_font_size"]
+var feed_font_size: int = DEFAULTS["feed_font_size"]
+var feed_anchor: String = DEFAULTS["feed_anchor"]
+var feed_offset_x: int = DEFAULTS["feed_offset_x"]
+var feed_offset_y: int = DEFAULTS["feed_offset_y"]
+var skywatch_enabled: bool = DEFAULTS["skywatch_enabled"]
+var key_hud_toggle: int = DEFAULTS["key_hud_toggle"]
+var hud_visible: bool = DEFAULTS["hud_visible"]
+var feed_bg_color: String = DEFAULTS["feed_bg_color"]
+var feed_bg_alpha: float = DEFAULTS["feed_bg_alpha"]
+var feed_corner_radius: int = DEFAULTS["feed_corner_radius"]
 var npc_mines_enabled: bool = DEFAULTS["npc_mines_enabled"]
 var npc_mine_radius: float = DEFAULTS["npc_mine_radius"]
 var mine_smoke_enabled: bool = DEFAULTS["mine_smoke_enabled"]
@@ -104,7 +122,19 @@ func read(cfg: ConfigFile) -> void:
 		hud_anchor = "top_left"
 	hud_offset_x = clampi(int(_val(cfg, "Int", "hud_offset_x", hud_offset_x)), -1000, 1000)
 	hud_offset_y = clampi(int(_val(cfg, "Int", "hud_offset_y", hud_offset_y)), -1000, 1000)
-	hud_font_size = clampi(int(_val(cfg, "Int", "hud_font_size", hud_font_size)), 12, 32)
+	feed_font_size = clampi(int(_val(cfg, "Int", "feed_font_size", feed_font_size)), 12, 32)
+	feed_anchor = str(_val(cfg, "Dropdown", "feed_anchor", feed_anchor))
+	if not Hud.ANCHOR_KEYS.has(feed_anchor):
+		feed_anchor = "top_left"
+	feed_offset_x = clampi(int(_val(cfg, "Int", "feed_offset_x", feed_offset_x)), -1000, 1000)
+	feed_offset_y = clampi(int(_val(cfg, "Int", "feed_offset_y", feed_offset_y)), -1000, 1000)
+	skywatch_enabled = bool(_val(cfg, "Bool", "skywatch_enabled", skywatch_enabled))
+	var raw_ht := int(_val(cfg, "Keycode", "key_hud_toggle", key_hud_toggle))
+	key_hud_toggle = raw_ht if raw_ht != 0 else int(DEFAULTS["key_hud_toggle"])
+	hud_visible = bool(_val(cfg, "Bool", "hud_visible", hud_visible))
+	feed_bg_color = str(_val(cfg, "String", "feed_bg_color", feed_bg_color))
+	feed_bg_alpha = clampf(float(_val(cfg, "Float", "feed_bg_alpha", feed_bg_alpha)), 0.0, 1.0)
+	feed_corner_radius = clampi(int(_val(cfg, "Int", "feed_corner_radius", feed_corner_radius)), 0, 24)
 	npc_mines_enabled = bool(_val(cfg, "Bool", "npc_mines_enabled", npc_mines_enabled))
 	var r = _val(cfg, "Float", "npc_mine_radius", null)
 	if r == null:

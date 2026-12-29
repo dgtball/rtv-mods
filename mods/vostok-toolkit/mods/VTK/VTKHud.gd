@@ -6,6 +6,18 @@ extends RefCounted
 const PLATE_ALPHA := 0.45
 const PLATE_PAD_X := 6.0
 const TICK_SEC := 0.5
+# Единственный источник геометрии верхнего HUD: все три части (счётчик,
+# SkyWatch, лента) живут в одном стеке по этому X и не перекрывают друг друга.
+# Ванильный HUD рисуется на слое 0, под панелями других модов (например, RPG
+# на слое 95). VTK-стек держим на том же слое: счётчик, SkyWatch и лента не
+# должны перекрывать чужие окна поверх ванильного HUD.
+const HUD_LAYER := 0
+const HUD_X := 33.0
+const COUNTER_Y := 10.0
+const ROW_GAP := 4.0
+const FEED_GAP := 6.0
+const STACK_WIDTH := 420.0
+const STACK_MIN_H := 74.0
 
 static func plaque_style(top: float = 0.0, bottom: float = 0.0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -205,6 +217,24 @@ static func place_feed(root: Control, preset: String, offset_x: float, offset_y:
 
 static func row_height(font_size: float) -> float:
 	return font_size + 6.0
+
+
+# Строка SkyWatch встаёт под последней видимой строкой ванильного Info (Map/FPS),
+# а когда обе скрыты — сразу под строкой счётчика. Никогда не поднимается выше
+# счётчика, даже если стек сдвинут вниз настройками MCM.
+static func skywatch_y(map_visible: bool, fps_visible: bool, map_bottom: float, fps_bottom: float, counter_bottom: float, gap: float = ROW_GAP) -> float:
+	var bottom := -1.0
+	if map_visible:
+		bottom = maxf(bottom, map_bottom)
+	if fps_visible:
+		bottom = maxf(bottom, fps_bottom)
+	if bottom < 0.0:
+		return counter_bottom + gap
+	return maxf(bottom, counter_bottom) + gap
+
+# Высота распорки между счётчиком и SkyWatch внутри стека.
+static func spacer_height(skywatch_abs_y: float, stack_top: float, counter_h: float) -> float:
+	return maxf(0.0, skywatch_abs_y - stack_top - counter_h)
 
 static func icon_size(font_size: float) -> float:
 	return font_size - 1.0

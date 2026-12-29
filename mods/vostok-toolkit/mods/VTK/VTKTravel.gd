@@ -15,6 +15,9 @@ const MAP_SETTLE_SEC := 0.35
 const TRADER_STAND_DISTANCE := 2.0
 const FLOOR_PROBE_UP := 1.5
 const FLOOR_PROBE_DOWN := 3.0
+# Отложенный _ready() ванильного Trader ждёт randi_range(0, 4) секунд; через
+# 5 секунд его CreateSupply() уже гарантированно выполнился.
+const REMOTE_SUPPLY_SYNC_SEC := 5.0
 
 const MAPS := [
 	"Village", "Highway", "School", "Outpost",
@@ -28,14 +31,45 @@ const SHELTERS := [
 const TRADERS := [
 	{"name": "Generalist", "map": "Village", "pos": Vector3(44.9, 0.4, 65.4)},
 	{"name": "Doctor", "map": "School", "pos": Vector3(46.0, 9.0, 49.0)},
-	{"name": "Gunsmith", "map": "Outpost", "pos": Vector3(106.1, 0.21, -140.0)}
+	{"name": "Gunsmith", "map": "Outpost", "pos": Vector3(106.1, 0.21, -140.0)},
+	# Nomad Gatherings ставит Hunter случайно в одну из трёх точек Village:
+	# (12, 0, -50), (67, 0, 20), (-3, 0, -140). Статической точки нет -
+	# координаты берём только с живой активной ноды.
+	{"name": "Hunter", "map": "Village"},
+	# Driver появляется на Highway по событию (с 15 дня). Точная точка не
+	# зафиксирована, поэтому используем живую активную ноду как у Hunter.
+	{"name": "Driver", "map": "Highway"}
 ]
+
+# Календарь из res://Events/List/*.tres и EventSystem.GetAvailableEvents():
+# D1 Generalist, D2 Doctor, D10 Gunsmith (стационарные, уезжают на D30_Escape
+# и возвращаются на D40_Return), D15 Driver по средам (17/24/31/38/45),
+# D20 Gatherings по субботам при репутации >= 50 (Hunter - лидер сбора).
+# В игре поля читаются из ресурсов событий, константы - фолбэк для стенда.
+const TRADER_SCHEDULE := {
+	"Generalist": {"event": "D1_Generalist", "day": 1, "weekday": "", "reputation": false, "stationary": true},
+	"Doctor": {"event": "D2_Doctor", "day": 2, "weekday": "", "reputation": false, "stationary": true},
+	"Gunsmith": {"event": "D10_Gunsmith", "day": 10, "weekday": "", "reputation": false, "stationary": true},
+	"Driver": {"event": "D15_Driver", "day": 15, "weekday": "Wednesday", "reputation": false, "stationary": false},
+	"Hunter": {"event": "D20_Gatherings", "day": 20, "weekday": "Saturday", "reputation": true, "stationary": false},
+}
+
+# Событийные трейдеры появляются только после работы EventSystem (5 с + 5 с у
+# Gathering), поэтому телепорт к ним ждёт живую ноду, а если событие не
+# стартовало - запускает его скрипт и ждёт повторно.
+const EVENT_TRADERS := {"Hunter": "Gathering", "Driver": "Driver"}
+const EVENT_TRADER_WAIT_SEC := 11.0
+const EVENT_TRADER_POLL_SEC := 0.2
+# Порог срабатывания Bus.Detection(): автобус тормозит и открывает дверь,
+# оказавшись в 10 м от ноды из группы Stop.
+const BUS_STOP_PROXIMITY := 10.0
 
 var game_data: Resource = null
 var unlocked_only: bool = false
 var _busy: bool = false
 var _look_at: Vector3 = Vector3.ZERO
 var _has_look_at: bool = false
+var _remote_trader: Node = null
 
 
 func _ready() -> void:
@@ -70,10 +104,14 @@ func is_shelter_unlocked(shelter_name: String) -> bool:
 func travel_to_trader(entry: Dictionary) -> void:
 	if entry == null or not entry.has("map"):
 		return
+	var tname := String(entry.get("name", ""))
+	if EVENT_TRADERS.has(tname) and not trader_available_by_schedule(tname):
+		_message(tname + " is not available now", Color.RED)
+		return
 	# Передаётся Callable, а не Vector3: живой трейдер появляется в дереве
 	# только после смены сцены, поэтому точку обязательно считать после
-	# загрузки. Callable вызывается на шаге 9 внутри _teleport_internal.
-	_teleport_internal(String(entry["map"]), func(): return _trader_point(entry), String(entry.get("name", "")))
+	# загрузки и запуска события. Callable вызывается после _await_event_trader.
+	_teleport_internal(String(entry["map"]), func(): return _trader_point(entry), tname)
 
 
 func find_trader(trader_name: String) -> Node3D:
@@ -90,6 +128,109 @@ func find_trader(trader_name: String) -> Node3D:
 	if scene == null:
 		return null
 	return _find_trader_in(scene, trader_name)
+
+
+# Активный трейдер: Deactivate() не удаляет ноду из дерева, а прячет её и
+# ставит PROCESS_MODE_DISABLED, поэтому одного find_trader() мало.
+func is_trader_active(trader_name: String) -> bool:
+	var node := find_trader(trader_name)
+	if node == null:
+		return false
+	return node.visible and node.process_mode != Node.PROCESS_MODE_DISABLED
+
+
+func _event_info(event_file: String) -> Resource:
+	if event_file == "":
+		return null
+	var path := "res://Events/List/%s.tres" % event_file
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path)
+
+
+func trader_day_ok(trader_name: String, day: int, weekday: String, reputation: float) -> bool:
+	var sch: Dictionary = TRADER_SCHEDULE.get(trader_name, {})
+	if sch.is_empty():
+		return true
+	var ev := _event_info(String(sch.get("event", "")))
+	var min_day := int(sch.get("day", 0))
+	var req_weekday := String(sch.get("weekday", ""))
+	var req_rep := bool(sch.get("reputation", false))
+	if ev != null:
+		min_day = int(ev.get("day"))
+		req_weekday = String(ev.get("weekday"))
+		req_rep = bool(ev.get("reputation"))
+	if day > 0:
+		if day < min_day:
+			return false
+		if bool(sch.get("stationary", false)) and day >= 30 and day < 40:
+			return false
+	if req_weekday != "" and weekday != "" and weekday != req_weekday:
+		return false
+	if req_rep and reputation >= 0.0 and reputation < 50.0:
+		return false
+	return true
+
+
+func _day_context() -> Dictionary:
+	var day := 0
+	var weekday := ""
+	var sim := get_node_or_null(Paths.SIMULATION)
+	if sim != null:
+		day = int(sim.get("day"))
+		if sim.has_method("Weekday"):
+			weekday = str(sim.call("Weekday"))
+	var rep := -1.0
+	if game_data != null:
+		var raw: Variant = game_data.get("reputation")
+		if raw != null:
+			rep = float(raw)
+	return {"day": day, "weekday": weekday, "reputation": rep}
+
+
+func trader_available_by_schedule(trader_name: String) -> bool:
+	var ctx := _day_context()
+	return trader_day_ok(trader_name, int(ctx["day"]), str(ctx["weekday"]), float(ctx["reputation"]))
+
+
+func has_virve() -> bool:
+	var iface := get_node_or_null(Paths.INTERFACE)
+	if iface == null:
+		return false
+	var ig = iface.get("inventoryGrid")
+	if ig != null and is_instance_valid(ig):
+		for c in ig.get_children():
+			if _node_is_virve(c):
+				return true
+	var eq = iface.get("equipment")
+	return _tree_has_virve(eq, 0)
+
+
+func _node_is_virve(node: Node) -> bool:
+	if node == null or not is_instance_valid(node):
+		return false
+	var sd = node.get("slotData")
+	if sd == null:
+		return false
+	var res = sd.get("itemData")
+	if res == null:
+		return false
+	var f := str(res.get("file")).strip_edges()
+	if f == "":
+		f = str(res.get("name")).strip_edges()
+	f = f.get_file().get_basename()
+	return f == "VIRVE"
+
+
+func _tree_has_virve(node, depth: int) -> bool:
+	if node == null or not is_instance_valid(node) or depth > 4:
+		return false
+	for c in node.get_children():
+		if _node_is_virve(c):
+			return true
+		if _tree_has_virve(c, depth + 1):
+			return true
+	return false
 
 
 func _find_trader_in(root: Node, trader_name: String) -> Node3D:
@@ -192,6 +333,11 @@ func _teleport_internal(target_map: String, final_offset: Variant, dest_label: S
 		return false
 	if loader.has_method("SaveWorld"):
 		loader.SaveWorld()
+	if dest_label != "" and EVENT_TRADERS.has(dest_label):
+		if not await _await_event_trader(dest_label):
+			_busy = false
+			_message("Trader event did not start: " + dest_label, Color.RED)
+			return false
 	var point: Variant = _resolve_final_offset(final_offset)
 	if point is Vector3:
 		_place_player(point)
@@ -203,6 +349,54 @@ func _teleport_internal(target_map: String, final_offset: Variant, dest_label: S
 	var dest := target_map if dest_label == "" else target_map + " (" + dest_label + ")"
 	_message("Teleport: " + dest, Color.GREEN)
 	return true
+
+
+# Событийный трейдер (Hunter на Gathering, Driver на Bus) появляется не сразу
+# после смены сцены: EventSystem._ready ждёт 5 с, Gathering() - ещё 5 с. Ждём
+# живую активную ноду, а если штатное событие не сработало - запускаем скрипт
+# события сами и ждём повторно. Только после этого _trader_point считает точку.
+func _await_event_trader(trader_name: String, wait_sec: float = EVENT_TRADER_WAIT_SEC, poll_sec: float = EVENT_TRADER_POLL_SEC) -> bool:
+	if not EVENT_TRADERS.has(trader_name) or is_trader_active(trader_name):
+		return is_trader_active(trader_name)
+	var elapsed := 0.0
+	while elapsed < wait_sec:
+		if is_trader_active(trader_name):
+			return true
+		await get_tree().create_timer(poll_sec, false).timeout
+		elapsed += poll_sec
+	if is_trader_active(trader_name):
+		return true
+	_start_event_script(trader_name)
+	elapsed = 0.0
+	while elapsed < wait_sec:
+		if is_trader_active(trader_name):
+			return true
+		await get_tree().create_timer(poll_sec, false).timeout
+		elapsed += poll_sec
+	return is_trader_active(trader_name)
+
+
+func _event_system() -> Node:
+	for n in get_tree().root.find_children("EventSystem", "", true, false):
+		return n
+	return null
+
+
+func _start_event_script(trader_name: String) -> void:
+	var fn := String(EVENT_TRADERS.get(trader_name, ""))
+	if fn == "":
+		return
+	var es := _event_system()
+	if es == null or not es.has_method(fn):
+		return
+	# Не запускаем событие второй раз, если EventSystem уже держит его в
+	# weeklyEvents (штатная активация идёт, просто нода ещё не появилась).
+	var weekly: Variant = es.get("weeklyEvents")
+	if weekly is Array:
+		for ev in (weekly as Array):
+			if ev != null and str(ev.get("function")) == fn:
+				return
+	es.call(fn)
 
 
 func _hooks() -> Node:
@@ -340,43 +534,265 @@ func _message(text: String, color: Color) -> void:
 	Log.log("[VTK] " + text)
 
 
-func _trader_point(entry: Dictionary) -> Vector3:
-	var fallback := Vector3.ZERO
+# Вызов ванильного окна торговца без телепорта к нему. Сначала закрываем F3:
+# её set_panel_open(false) снимает свою паузу и возвращает сохранённый режим
+# мыши, а следующий UIOpen() ставит MOUSE_MODE_CONFINED - курсор остаётся в
+# окне торговли. В обратном порядке закрытие F3 затрёт CONFINED и панель
+# останется поверх торговли.
+func open_trader_window(trader_name: String) -> bool:
+	if not trader_available_by_schedule(trader_name):
+		_message(trader_name + " is not available now", Color.RED)
+		return false
+	var node := find_trader(trader_name)
+	if node != null and is_trader_active(trader_name):
+		return _open_trader_node(node, trader_name)
+	if not has_virve():
+		_message(trader_name + " is not available now", Color.RED)
+		return false
+	return _open_remote_trader(trader_name)
+
+
+func _open_trader_node(node: Node, trader_name: String) -> bool:
+	var mod_ui := get_node_or_null(Paths.UI_ROOT)
+	if mod_ui != null and is_instance_valid(mod_ui) and mod_ui.has_method("set_panel_open"):
+		mod_ui.call("set_panel_open", false)
+	var ui := get_node_or_null(Paths.UI)
+	if ui == null or not ui.has_method("OpenTrader"):
+		_message("Trader UI not found", Color.RED)
+		return false
+	ui.call("OpenTrader", node)
+	return true
+
+
+func _remote_trader_path(trader_name: String) -> String:
+	return "res://Traders/%s/%s.tscn" % [trader_name, trader_name]
+
+
+func _open_remote_trader(trader_name: String) -> bool:
+	var scene_path := _remote_trader_path(trader_name)
+	if not ResourceLoader.exists(scene_path):
+		_message(trader_name + " is not available now", Color.RED)
+		return false
+	_cleanup_remote_trader()
+	var packed = load(scene_path)
+	if packed == null or not (packed is PackedScene):
+		_message(trader_name + " is not available now", Color.RED)
+		return false
+	var inst = (packed as PackedScene).instantiate()
+	if inst == null:
+		_message(trader_name + " is not available now", Color.RED)
+		return false
+	inst.name = "VTKRemote_" + trader_name
+	_remote_trader = inst
+	add_child(inst)
+	_prepare_remote_trader(inst)
+	# Открываем окно сразу (ставит interface.trader и FillSupplyGrid()), затем
+	# подгружаем сессию трейдера из Traders.tres. LoadTrader() асинхронный и
+	# сам вызовет UpdateTraderInfo() после загрузки.
+	var ok := _open_trader_node(inst, trader_name)
+	if not ok:
+		_cleanup_remote_trader()
+		return false
+	_sync_remote_supply_later(inst)
+	var loader := _loader()
+	if loader != null and loader.has_method("LoadTrader"):
+		loader.call("LoadTrader", trader_name)
+	return true
+
+
+func _prepare_remote_trader(inst: Node) -> void:
+	# Ванильный Trader._ready() ждёт randi_range(0, 4) сек ДО FillTraderBucket()
+	# и CreateSupply(), а в конце зовёт Deactivate() (прячет ноду и ставит
+	# PROCESS_MODE_DISABLED). Без prepare Interface.FillSupplyGrid() видит пустой
+	# supply, а отложенная деактивация останавливает SupplyTimer.
+	inst.set("force", true)
+	if inst.has_method("FillTraderBucket"):
+		inst.call("FillTraderBucket")
+	if inst.has_method("CreateSupply"):
+		inst.call("CreateSupply")
+
+
+func _sync_remote_supply_later(inst: Node) -> void:
+	# Отложенный _ready() ванильного трейдера ещё раз вызовет CreateSupply() и
+	# заменит наш набор. Через 5 секунд перерисовываем сетку окна, чтобы она
+	# совпадала с фактическим supply этой ноды.
+	var timer := get_tree().create_timer(REMOTE_SUPPLY_SYNC_SEC, false)
+	timer.timeout.connect(func():
+		if not is_instance_valid(inst) or _remote_trader != inst:
+			return
+		if game_data == null or not bool(game_data.get("isTrading")):
+			return
+		var iface := get_node_or_null(Paths.INTERFACE)
+		if iface != null and iface.has_method("Resupply"):
+			iface.call("Resupply"))
+
+
+func _cleanup_remote_trader() -> void:
+	if _remote_trader != null and is_instance_valid(_remote_trader):
+		_remote_trader.queue_free()
+	_remote_trader = null
+
+
+func _process(_delta: float) -> void:
+	if _remote_trader == null:
+		return
+	if game_data == null:
+		return
+	if bool(game_data.get("isTrading")):
+		return
+	_cleanup_remote_trader()
+
+func _trader_point(entry: Dictionary) -> Variant:
+	var fallback: Variant = null
 	if entry.has("pos"):
 		var raw = entry["pos"]
 		if raw is Vector3:
 			fallback = raw
 	var trader_name := String(entry.get("name", ""))
 	var node := find_trader(trader_name)
-	var anchor: Vector3 = fallback
-	if node != null:
+	var active := node != null and node.visible and node.process_mode != Node.PROCESS_MODE_DISABLED
+	# У Hunter нет фиксированной точки (3 случайные точки Nomad Gatherings),
+	# поэтому без живой активной ноды телепортировать некуда.
+	if not active and fallback == null:
+		return null
+	var anchor: Vector3 = fallback if fallback is Vector3 else Vector3.ZERO
+	if active and node != null:
 		anchor = node.global_position
 	var facing := _node_forward(node)
+	# Driver едет в автобусе: телепорт к точке спавна не даёт зайти в кабину.
+	# Берём ближайшую по маршруту остановку (группа Stop), где автобус
+	# затормозит и откроет дверь, и ставим игрока у знака, а не на проезжую часть.
+	if active and trader_name == "Driver":
+		var bus := _bus_of(node)
+		var stop := _next_bus_stop(bus, node)
+		if stop != null:
+			var inward := _stop_inward_dir(stop)
+			_look_at = bus.global_position if bus != null else stop.global_position
+			_has_look_at = true
+			return _floor_point(stop.global_position, inward, [2.0, 1.0, 0.0, 3.0], [node, bus, stop.get_parent(), stop])
+	var stand_dir := -facing
 	_look_at = anchor
 	_has_look_at = true
-	var ctrl2 := _controller()
-	if ctrl2 == null:
-		var raw2 := anchor + facing * TRADER_STAND_DISTANCE
-		return raw2
-	var space := ctrl2.get_world_3d().direct_space_state
-	var exclude: Array = [ctrl2.get_rid()]
-	if node != null:
-		_collect_rids(node, exclude)
-	var stand_dir := -facing
-	for dist in [TRADER_STAND_DISTANCE, 2.5, 3.0, 1.5]:
+	return _floor_point(anchor, stand_dir, [TRADER_STAND_DISTANCE, 2.5, 3.0, 1.5], [node])
+
+
+func _floor_point(anchor: Vector3, stand_dir: Vector3, distances: Array, exclude_nodes: Array) -> Vector3:
+	var ctrl := _controller()
+	if ctrl == null:
+		return anchor + stand_dir * float(distances[0])
+	var space := ctrl.get_world_3d().direct_space_state
+	var exclude: Array = [ctrl.get_rid()]
+	for n in exclude_nodes:
+		if n is Node:
+			_collect_rids(n, exclude)
+	for dist in distances:
 		var cand: Vector3 = anchor + stand_dir * float(dist)
 		var hit := _ray_floor_hit(space, exclude, cand)
 		if not hit.is_empty():
-			var hp: Vector3 = hit["position"]
-			return hp
+			return hit["position"]
 	for step in range(12):
 		var ang := TAU * float(step) / 12.0
 		var cand2: Vector3 = anchor + Vector3(cos(ang), 0.0, sin(ang)) * TRADER_STAND_DISTANCE
 		var hit2 := _ray_floor_hit(space, exclude, cand2)
 		if not hit2.is_empty():
-			var hp2: Vector3 = hit2["position"]
-			return hp2
-	return anchor + stand_dir * TRADER_STAND_DISTANCE
+			return hit2["position"]
+	return anchor + stand_dir * float(distances[0])
+
+
+func _bus_of(node: Node) -> Node:
+	var cur: Node = node
+	while cur != null:
+		if cur.has_method("Detection") and cur.get("waypoints") is Array:
+			return cur
+		cur = cur.get_parent()
+	return null
+
+
+# Первая по маршруту остановка в радиусе Bus.Detection() от оставшихся
+# waypoint'ов: именно на ней автобус первым затормозит и откроет дверь.
+func _next_bus_stop(bus: Node, driver_node: Node3D) -> Node3D:
+	var stops: Array[Node3D] = []
+	for s in get_tree().get_nodes_in_group("Stop"):
+		if s is Node3D and is_instance_valid(s):
+			stops.append(s as Node3D)
+	if stops.is_empty():
+		return null
+	var origin: Vector3 = bus.global_position if bus is Node3D else driver_node.global_position
+	var wps: Variant = bus.get("waypoints") if bus != null else null
+	var idx := 0
+	# Bus._ready() заполняет waypoints через 0.1 с; если точка считается раньше,
+	# маршрут всё равно известен через selectedPath из EventSystem.Driver().
+	if (not (wps is Array) or (wps as Array).is_empty()) and bus != null:
+		var path: Variant = bus.get("selectedPath")
+		if path is Node:
+			var collected: Array = []
+			for wp in (path as Node).get_children():
+				if wp is Node3D:
+					collected.append(wp)
+			if not collected.is_empty():
+				wps = collected
+				if bool(bus.get("inversePath")):
+					collected.reverse()
+				idx = 0
+	if wps is Array and not (wps as Array).is_empty():
+		var arr: Array = wps as Array
+		if bus != null and arr.size() > 1:
+			idx = clampi(int(bus.get("waypointIndex")), 0, arr.size() - 1)
+		var from := origin
+		var dist := 0.0
+		var best_stop: Node3D = null
+		var best_eta := INF
+		for i in range(idx, arr.size()):
+			if not (arr[i] is Node3D):
+				continue
+			var to: Vector3 = (arr[i] as Node3D).global_position
+			var seg_len := from.distance_to(to)
+			for st in stops:
+				var t := _segment_t(st.global_position, from, to)
+				var d := _segment_dist(st.global_position, from, to)
+				if d <= BUS_STOP_PROXIMITY:
+					var eta := dist + seg_len * t
+					if eta < best_eta:
+						best_eta = eta
+						best_stop = st
+			dist += seg_len
+			from = to
+		if best_stop != null:
+			return best_stop
+	var nearest: Node3D = null
+	var best_d := INF
+	for st in stops:
+		var d2 := origin.distance_to(st.global_position)
+		if d2 < best_d:
+			best_d = d2
+			nearest = st
+	return nearest
+
+
+func _segment_t(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq < 0.0001:
+		return 0.0
+	return clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+
+
+func _segment_dist(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var t := _segment_t(p, a, b)
+	return (p - (a + ab * t)).length()
+
+
+func _stop_inward_dir(stop: Node3D) -> Vector3:
+	# Stop лежит на 3 м смещён от знака в сторону дороги: возвращаем игрока
+	# к знаку (противоположно дороге), чтобы он не стоял на полосе автобуса.
+	var parent := stop.get_parent()
+	if parent is Node3D:
+		var d := (parent as Node3D).global_position - stop.global_position
+		d.y = 0.0
+		if d.length() > 0.2:
+			return d.normalized()
+	return Vector3.ZERO
 
 
 func _ray_floor_hit(space: PhysicsDirectSpaceState3D, exclude: Array, point: Vector3) -> Dictionary:
@@ -386,6 +802,8 @@ func _ray_floor_hit(space: PhysicsDirectSpaceState3D, exclude: Array, point: Vec
 
 
 func _collect_rids(node: Node, out: Array) -> void:
+	if node is CollisionObject3D:
+		out.append((node as CollisionObject3D).get_rid())
 	for ch in node.get_children():
 		if ch is CollisionObject3D:
 			out.append((ch as CollisionObject3D).get_rid())

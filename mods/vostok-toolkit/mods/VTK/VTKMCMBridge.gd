@@ -11,12 +11,14 @@ const ConfigRec := preload("res://mods/VTK/VTKConfig.gd")
 var features: RefCounted = null
 var rebuild_ui: Callable = Callable()
 var set_key_ui_toggle: Callable = Callable()
+var set_key_hud_toggle: Callable = Callable()
 var _live_cfg: ConfigFile = null
 
-func register(host: RefCounted, on_rebuild: Callable, on_key: Callable) -> void:
+func register(host: RefCounted, on_rebuild: Callable, on_key: Callable, on_hud_key: Callable = Callable()) -> void:
 	features = host
 	rebuild_ui = on_rebuild
 	set_key_ui_toggle = on_key
+	set_key_hud_toggle = on_hud_key
 	if not ResourceLoader.exists("res://ModConfigurationMenu/Scripts/Doink Oink/MCM_Helpers.tres"):
 		# Без MCM apply() раньше не звался вовсе: хоткей и тумблеры оставались
 		# на нулях хоста, окно было нечем открыть. Полный путь применит
@@ -33,29 +35,37 @@ func register(host: RefCounted, on_rebuild: Callable, on_key: Callable) -> void:
 	cfg.set_value("Bool", "auto_equip", {"name": "Auto-equip on pickup", "default": ConfigRec.DEFAULTS["auto_equip"], "value": ConfigRec.DEFAULTS["auto_equip"], "category": CAT, "menu_pos": 2, "tooltip": "When a picked-up item fits an empty equipment slot it is equipped right away. Stackables top up an already equipped stack; loading a save or starting a new game is left untouched."})
 	var TR := "03. Travel"
 	cfg.set_value("Bool", "tp_unlocked_shelters_only", {"name": "Unlocked shelters only", "default": ConfigRec.DEFAULTS["tp_unlocked_shelters_only"], "value": ConfigRec.DEFAULTS["tp_unlocked_shelters_only"], "category": TR, "menu_pos": 0, "tooltip": "When enabled, teleporting to a locked shelter is refused."})
-	var KF := "04. KillFeed"
-	cfg.set_value("Bool", "kill_counter_enabled", {"name": "Kill counter", "default": ConfigRec.DEFAULTS["kill_counter_enabled"], "value": ConfigRec.DEFAULTS["kill_counter_enabled"], "category": KF, "menu_pos": 0, "tooltip": "Show the kill counter HUD line (Killed / Enemies / Nomads)."})
-	cfg.set_value("Bool", "kill_feed_enabled", {"name": "Kill feed", "default": ConfigRec.DEFAULTS["kill_feed_enabled"], "value": ConfigRec.DEFAULTS["kill_feed_enabled"], "category": KF, "menu_pos": 1, "tooltip": "Show the kill feed under the counter: killer, weapon/headshot icons, victim."})
+	var HUD := "04. HUD"
+	cfg.set_value("Bool", "kill_counter_enabled", {"name": "Kill counter", "default": ConfigRec.DEFAULTS["kill_counter_enabled"], "value": ConfigRec.DEFAULTS["kill_counter_enabled"], "category": HUD, "menu_pos": 0, "tooltip": "Show the kill counter HUD line (Killed / Enemies / Nomads)."})
+	cfg.set_value("Bool", "skywatch_enabled", {"name": "SkyWatch", "default": ConfigRec.DEFAULTS["skywatch_enabled"], "value": ConfigRec.DEFAULTS["skywatch_enabled"], "category": HUD, "menu_pos": 1, "tooltip": "Show weather, day and time under the FPS counter."})
+	cfg.set_value("Keycode", "key_hud_toggle", {"name": "Hotkey: Hide HUD", "default": ConfigRec.DEFAULTS["key_hud_toggle"], "default_type": "Keycode", "value": ConfigRec.DEFAULTS["key_hud_toggle"], "category": HUD, "menu_pos": 2, "tooltip": "Press to show/hide the VTK HUD (counter, SkyWatch, kill feed)."})
+	cfg.set_value("Dropdown", "hud_anchor", {"name": "HUD position", "default": ConfigRec.DEFAULTS["hud_anchor"], "value": ConfigRec.DEFAULTS["hud_anchor"], "options": {"top_left": "Top left", "top_center": "Top center", "top_right": "Top right", "bottom_left": "Bottom left", "bottom_center": "Bottom center", "bottom_right": "Bottom right"}, "category": HUD, "on_value_changed": "on_setting_changed", "menu_pos": 3, "tooltip": "Corner/center anchor for the counter and SkyWatch."})
+	cfg.set_value("Int", "hud_offset_x", {"name": "HUD offset X", "default": ConfigRec.DEFAULTS["hud_offset_x"], "value": ConfigRec.DEFAULTS["hud_offset_x"], "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": HUD, "menu_pos": 4, "tooltip": "Horizontal shift of the counter and SkyWatch from their anchor."})
+	cfg.set_value("Int", "hud_offset_y", {"name": "HUD offset Y", "default": ConfigRec.DEFAULTS["hud_offset_y"], "value": ConfigRec.DEFAULTS["hud_offset_y"], "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": HUD, "menu_pos": 5, "tooltip": "Vertical shift of the counter and SkyWatch from their anchor."})
+
+
+	var KF := "05. Kill Feed"
+	cfg.set_value("Bool", "kill_feed_enabled", {"name": "Kill feed", "default": ConfigRec.DEFAULTS["kill_feed_enabled"], "value": ConfigRec.DEFAULTS["kill_feed_enabled"], "category": KF, "menu_pos": 0, "tooltip": "Show the kill feed: killer, weapon/headshot icons, victim."})
+	cfg.set_value("Bool", "kill_streak_enabled", {"name": "Show kill achievements", "default": ConfigRec.DEFAULTS["kill_streak_enabled"], "value": ConfigRec.DEFAULTS["kill_streak_enabled"], "category": KF, "menu_pos": 1, "tooltip": "Show kill streak and long-shot callouts in the feed."})
 	cfg.set_value("String", "player_name", {"name": "Player name", "default": ConfigRec.DEFAULTS["player_name"], "value": ConfigRec.DEFAULTS["player_name"], "category": KF, "menu_pos": 2, "tooltip": "Name shown for you in the kill feed. Up to 15 English letters, digits, symbols or spaces."})
-	cfg.set_value("Bool", "kill_streak_enabled", {"name": "Show kill achievements", "default": ConfigRec.DEFAULTS["kill_streak_enabled"], "value": ConfigRec.DEFAULTS["kill_streak_enabled"], "category": KF, "menu_pos": 3, "tooltip": "Show the kill streak counter plus New longest kill / Long shot toasts."})
-	cfg.set_value("Dropdown", "hud_anchor", {"name": "HUD position", "default": ConfigRec.DEFAULTS["hud_anchor"], "value": ConfigRec.DEFAULTS["hud_anchor"], "options": {"top_left": "Top left", "top_center": "Top center", "top_right": "Top right", "bottom_left": "Bottom left", "bottom_center": "Bottom center", "bottom_right": "Bottom right"}, "category": KF, "on_value_changed": "on_setting_changed", "menu_pos": 4, "tooltip": "Corner/center anchor for the kill feed block."})
-	cfg.set_value("Int", "hud_offset_x", {"name": "HUD offset X", "default": ConfigRec.DEFAULTS["hud_offset_x"], "value": ConfigRec.DEFAULTS["hud_offset_x"], "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": KF, "menu_pos": 5, "tooltip": "Horizontal distance/shift of the kill feed block from its anchor."})
-	cfg.set_value("Int", "hud_offset_y", {"name": "HUD offset Y", "default": ConfigRec.DEFAULTS["hud_offset_y"], "value": ConfigRec.DEFAULTS["hud_offset_y"], "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": KF, "menu_pos": 6, "tooltip": "Vertical distance/shift of the kill feed block from its anchor."})
-	cfg.set_value("Int", "hud_font_size", {"name": "HUD font size", "default": ConfigRec.DEFAULTS["hud_font_size"], "value": ConfigRec.DEFAULTS["hud_font_size"], "on_value_changed": "on_setting_changed", "minRange": 12, "maxRange": 32, "step": 1, "category": KF, "menu_pos": 7, "tooltip": "One font size for the counter, streak and feed."})
-	cfg.set_value("Bool", "show_kill_distance", {"name": "Show kill distance", "default": ConfigRec.DEFAULTS["show_kill_distance"], "value": ConfigRec.DEFAULTS["show_kill_distance"], "category": KF, "menu_pos": 8, "tooltip": "Show shot distance in meters on feed rows."})
-	cfg.set_value("Int", "longshot_distance_meters", {"name": "Long-shot distance", "default": ConfigRec.DEFAULTS["longshot_distance_meters"], "value": ConfigRec.DEFAULTS["longshot_distance_meters"], "on_value_changed": "on_setting_changed", "minRange": 75, "maxRange": 150, "step": 5, "category": KF, "menu_pos": 9, "tooltip": "Minimum distance in meters for a Long shot callout."})
+	cfg.set_value("Bool", "show_kill_distance", {"name": "Show kill distance", "default": ConfigRec.DEFAULTS["show_kill_distance"], "value": ConfigRec.DEFAULTS["show_kill_distance"], "category": KF, "menu_pos": 3, "tooltip": "Show shot distance in meters on feed rows."})
+	cfg.set_value("Int", "longshot_distance_meters", {"name": "Long-shot distance", "default": ConfigRec.DEFAULTS["longshot_distance_meters"], "value": ConfigRec.DEFAULTS["longshot_distance_meters"], "on_value_changed": "on_setting_changed", "minRange": 75, "maxRange": 150, "step": 5, "category": KF, "menu_pos": 4, "tooltip": "Minimum distance in meters for a Long shot callout."})
+	cfg.set_value("Dropdown", "feed_anchor", {"name": "Feed position", "default": ConfigRec.DEFAULTS["feed_anchor"], "value": ConfigRec.DEFAULTS["feed_anchor"], "options": {"top_left": "Top left", "top_center": "Top center", "top_right": "Top right", "bottom_left": "Bottom left", "bottom_center": "Bottom center", "bottom_right": "Bottom right"}, "category": KF, "on_value_changed": "on_setting_changed", "menu_pos": 5, "tooltip": "Corner/center anchor for the kill feed block."})
+	cfg.set_value("Int", "feed_offset_x", {"name": "Feed offset X", "default": ConfigRec.DEFAULTS["feed_offset_x"], "value": ConfigRec.DEFAULTS["feed_offset_x"], "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": KF, "menu_pos": 6, "tooltip": "Horizontal shift of the kill feed block from its anchor."})
+	cfg.set_value("Int", "feed_offset_y", {"name": "Feed offset Y", "default": ConfigRec.DEFAULTS["feed_offset_y"], "value": ConfigRec.DEFAULTS["feed_offset_y"], "on_value_changed": "on_setting_changed", "minRange": -1000, "maxRange": 1000, "step": 1, "category": KF, "menu_pos": 7, "tooltip": "Vertical shift of the kill feed block from its anchor."})
+	cfg.set_value("Int", "feed_font_size", {"name": "Feed font size", "default": ConfigRec.DEFAULTS["feed_font_size"], "value": ConfigRec.DEFAULTS["feed_font_size"], "on_value_changed": "on_setting_changed", "minRange": 12, "maxRange": 32, "step": 1, "category": KF, "menu_pos": 8, "tooltip": "Font size for kill feed rows."})
 	var HZ := "02. Hazards"
 	cfg.set_value("Bool", "npc_mines_enabled", {"name": "NPC-triggered mines", "default": ConfigRec.DEFAULTS["npc_mines_enabled"], "value": ConfigRec.DEFAULTS["npc_mines_enabled"], "on_value_changed": "on_setting_changed", "category": HZ, "menu_pos": 0, "tooltip": "Let NPCs trip mines: an AI that walks into the trigger radius sets the mine off. Mines you place yourself stay untouched until something steps on them."})
 	cfg.set_value("Float", "npc_mine_radius", {"name": "Mine trigger radius", "default": ConfigRec.DEFAULTS["npc_mine_radius"], "value": ConfigRec.DEFAULTS["npc_mine_radius"], "on_value_changed": "on_setting_changed", "minRange": ConfigRec.MINE_MIN_RADIUS, "maxRange": ConfigRec.MINE_MAX_RADIUS, "step": 0.5, "category": HZ, "menu_pos": 1, "tooltip": "How close in meters an NPC has to come for a mine to go off. 1 m - only touching; 5 m - catches anyone passing through the area. Default 1.5 m is a step and a half away."})
 	cfg.set_value("Bool", "mine_smoke_enabled", {"name": "Smoke after detonation", "default": ConfigRec.DEFAULTS["mine_smoke_enabled"], "value": ConfigRec.DEFAULTS["mine_smoke_enabled"], "on_value_changed": "on_setting_changed", "category": HZ, "menu_pos": 2, "tooltip": "Raise a rising smoke cloud after a mine explodes, so you can see where it went off from a distance."})
 	cfg.set_value("Bool", "npc_razorwire_enabled", {"name": "NPCs take razor wire damage", "default": ConfigRec.DEFAULTS["npc_razorwire_enabled"], "value": ConfigRec.DEFAULTS["npc_razorwire_enabled"], "on_value_changed": "on_setting_changed", "category": HZ, "menu_pos": 3, "tooltip": "Let NPCs take damage from barbed wire. Any AI that walks into razor wire loses health and can die from it; your own razor damage is unchanged."})
 	cfg.set_value("Int", "npc_razorwire_dps", {"name": "NPC razor wire damage", "default": ConfigRec.DEFAULTS["npc_razorwire_dps"], "value": ConfigRec.DEFAULTS["npc_razorwire_dps"], "on_value_changed": "on_setting_changed", "minRange": ConfigRec.RAZOR_MIN_DPS, "maxRange": ConfigRec.RAZOR_MAX_DPS, "step": 1, "category": HZ, "menu_pos": 4, "tooltip": "Health lost per second by an NPC standing in barbed wire, from 1 to 5 HP/s. Applies while the toggle above is on; killed NPCs do not count toward your kill counter or reputation."})
-	var SN := "05. Seasons"
+	var SN := "06. Seasons"
 	cfg.set_value("Bool", "season_enabled", {"name": "Dynamic seasons", "default": ConfigRec.DEFAULTS["season_enabled"], "value": ConfigRec.DEFAULTS["season_enabled"], "on_value_changed": "on_setting_changed", "category": SN, "menu_pos": 0, "tooltip": "Cycle spring, summer, autumn and winter by day during a run started with the Dynamic season in the New Game menu. Winter brings the real snow and cold; the other seasons recolour trees, grass and light so they look distinct."})
 	cfg.set_value("Dropdown", "season_start", {"name": "Starting season", "default": ConfigRec.DEFAULTS["season_start"], "value": ConfigRec.DEFAULTS["season_start"], "on_value_changed": "on_setting_changed", "options": {"random": "Random", "spring": "Spring", "summer": "Summer", "autumn": "Autumn", "winter": "Winter"}, "category": SN, "menu_pos": 1, "tooltip": "Which season a fresh Dynamic run begins with. Random picks one for each new run."})
 	cfg.set_value("Int", "season_cycle_days", {"name": "Days per season", "default": ConfigRec.DEFAULTS["season_cycle_days"], "value": ConfigRec.DEFAULTS["season_cycle_days"], "on_value_changed": "on_setting_changed", "minRange": ConfigRec.SEASON_MIN_DAYS, "maxRange": ConfigRec.SEASON_MAX_DAYS, "step": 1, "category": SN, "menu_pos": 2, "tooltip": "How many in-game days each season lasts before the next one begins. 30 = one season per month; lower means faster cycling."})
 	cfg.set_value("Bool", "season_visuals", {"name": "Seasonal colours", "default": ConfigRec.DEFAULTS["season_visuals"], "value": ConfigRec.DEFAULTS["season_visuals"], "on_value_changed": "on_setting_changed", "category": SN, "menu_pos": 3, "tooltip": "Recolour trees, grass and lighting for spring, summer and autumn. Turn off to keep vanilla colours while the season still changes."})
-	var DBG := "06. Debug"
+	var DBG := "07. Debug"
 	cfg.set_value("Bool", "debug_log", {"name": "Mod debug log", "default": ConfigRec.DEFAULTS["debug_log"], "value": ConfigRec.DEFAULTS["debug_log"], "category": DBG, "menu_pos": 0, "tooltip": "Print mod diagnostics (item resolution, hooks, teleports, saves) to the game log. Off during normal play; turn on only to troubleshoot."})
 	cfg.set_value("Info", "version", version())
 	cfg.set_value("Info", "author", "opencode")
@@ -193,6 +203,8 @@ func apply(cfg: ConfigFile) -> void:
 			rebuild_ui.call()
 	if set_key_ui_toggle.is_valid():
 		set_key_ui_toggle.call(c.key_ui_toggle)
+	if set_key_hud_toggle.is_valid():
+		set_key_hud_toggle.call(c.key_hud_toggle)
 	Log.enabled = c.debug_log
 	if features != null:
 		features.apply_config(c)
