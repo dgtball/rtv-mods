@@ -20,11 +20,14 @@ func gun(cls: String, x: float, y: float) -> Dictionary:
 
 func _init() -> void:
 	t_is_gun()
+	t_is_harmonica()
+	t_harmonica_slots()
 	t_weapon_class()
 	t_allowed_slots()
 	t_apply_slots()
 	t_patch_items()
 	t_should_alias()
+	t_should_stamina_alias()
 	t_slot_item_data()
 	t_fit_scale()
 	print("")
@@ -114,6 +117,53 @@ func t_should_alias() -> void:
 	ck(not Rules.should_alias(true, 0, pistol), "empty slot: no alias")
 	ck(not Rules.should_alias(true, 1, {"type": "Knife"}), "knife item: no alias")
 	ck(not Rules.should_alias(true, 1, null), "null item: no alias")
+
+func harmo() -> Dictionary:
+	return {"type": "Instrument", "file": "Harmonica", "size": Vector2(2, 1), "slots": ["Primary", "Secondary"]}
+
+func t_is_harmonica() -> void:
+	ck(Rules.is_harmonica(harmo()), "harmonica matched")
+	ck(Rules.is_harmonica({"type": " instrument ", "file": " Harmonica "}), "harmonica trims case and spaces")
+	ck(not Rules.is_harmonica({"type": "Instrument", "file": "Guitar"}), "guitar is not harmonica")
+	ck(not Rules.is_harmonica({"type": "Weapon", "file": "Harmonica"}), "weapon named harmonica is not harmonica")
+	ck(not Rules.is_harmonica({"type": "Knife", "file": "Harmonica"}), "knife is not harmonica")
+	ck(not Rules.is_harmonica({"type": "Instrument"}), "missing file is not harmonica")
+	ck(not Rules.is_harmonica({}), "empty dict is not harmonica")
+	ck(not Rules.is_harmonica(null), "null is not harmonica")
+
+func t_harmonica_slots() -> void:
+	var h := harmo()
+	ck(Rules.allowed_slots(h) == ["Knife"], "harmonica allowed slots is knife addition")
+	ck(Rules.allowed_slots(h, false) == ["Knife"], "harmonica ignores knife_smgs flag")
+	ck(Rules.allowed_slots({"type": "Instrument", "file": "Harmonica"}) == ["Knife"], "harmonica rule does not need size")
+	ck(Rules.allowed_slots({"type": "Instrument", "file": "Guitar", "size": Vector2(5, 2)}) == null, "guitar slots untouched")
+	var items: Array = [
+		harmo(),
+		{"type": "Instrument", "file": "Guitar", "size": Vector2(5, 2), "slots": ["Primary", "Secondary"]},
+		{"type": "Weapon", "weaponType": "Pistol", "size": Vector2(2, 2), "slots": ["Primary", "Secondary"]},
+		{"type": "Knife", "slots": ["Knife"]},
+	]
+	ck(Rules.patch_items(items) == 2, "patch_items changes harmonica and pistol only")
+	ck(items[0]["slots"] == ["Primary", "Secondary", "Knife"], "harmonica keeps primary and secondary and gains knife")
+	ck(items[1]["slots"] == ["Primary", "Secondary"], "guitar slots stay the same")
+	ck(items[2]["slots"] == ["Primary", "Secondary", "Knife"], "pistol still gains knife")
+	ck(items[3]["slots"] == ["Knife"], "knife item unchanged")
+	ck(Rules.patch_items(items) == 0, "second patch_items is no-op with harmonica")
+	ck(items[0]["slots"] == ["Primary", "Secondary", "Knife"], "no duplicate knife on harmonica")
+	var already := {"type": "Instrument", "file": "Harmonica", "slots": ["Knife"]}
+	ck(Rules.allowed_slots(already) != null and Rules.apply_slots(already["slots"], Rules.allowed_slots(already)) == false, "harmonica with knife already needs no change")
+
+func t_should_stamina_alias() -> void:
+	var p := gun("Pistol", 2, 2)
+	ck(Rules.should_stamina_alias(false, false, true, p), "knife drawn pistol aliases primary")
+	ck(Rules.should_stamina_alias(false, false, true, {"type": "Weapon"}), "gun without size still aliases for stamina")
+	ck(not Rules.should_stamina_alias(false, false, true, harmo()), "harmonica does not alias for stamina")
+	ck(not Rules.should_stamina_alias(false, false, true, {"type": "Knife"}), "knife item does not alias for stamina")
+	ck(not Rules.should_stamina_alias(false, false, true, {"type": "Grenade"}), "grenade does not alias for stamina")
+	ck(not Rules.should_stamina_alias(false, false, false, p), "undrawn knife slot gun does not alias")
+	ck(not Rules.should_stamina_alias(true, false, true, p), "existing primary true not aliased")
+	ck(not Rules.should_stamina_alias(false, true, true, p), "existing secondary true not aliased")
+	ck(not Rules.should_stamina_alias(false, false, true, null), "null item does not alias")
 
 func t_slot_item_data() -> void:
 	ck(Rules.slot_item_data(null) == null, "null slot has no item")

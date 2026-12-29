@@ -23,6 +23,9 @@ static func _field(src, key: String) -> String:
 static func is_gun(item_data) -> bool:
 	return _field(item_data, "type") == "weapon"
 
+static func is_harmonica(item_data) -> bool:
+	return _field(item_data, "type") == "instrument" and _field(item_data, "file") == "harmonica"
+
 static func weapon_class(item_data) -> String:
 	var cls := _field(item_data, "weaponType")
 	if cls.is_empty():
@@ -37,8 +40,10 @@ static func _vec2(value) -> Vector2:
 	return Vector2.ZERO
 
 # Returns the slots this item should have, or null when the item is not a gun
-# we can patch (wrong type, missing or non-positive size).
+# or Harmonica we can patch (wrong type, missing or non-positive size).
 static func allowed_slots(item_data, knife_smgs := true) -> Variant:
+	if is_harmonica(item_data):
+		return [SLOT_KNIFE]
 	if not is_gun(item_data):
 		return null
 	var size := _vec2(prop(item_data, "size"))
@@ -79,6 +84,9 @@ static func patch_items(items) -> int:
 
 static func should_alias(drawn_knife: bool, slot_count: int, item_data) -> bool:
 	return drawn_knife and slot_count > 0 and is_gun(item_data)
+
+static func should_stamina_alias(primary: bool, secondary: bool, knife: bool, item_data) -> bool:
+	return knife and not primary and not secondary and is_gun(item_data)
 
 # Reads itemData from a slot node without assuming the child and its slotData
 # exist: a transient malformed slot must not throw inside a hook callback.
