@@ -15,6 +15,8 @@ var _alias_active := false
 var _alias_rm = null
 var _alias_primary := false
 var _alias_primary_slot = null
+var _stamina_alias_active := false
+var _stamina_primary_prev := false
 
 
 func _ready() -> void:
@@ -37,6 +39,7 @@ func _process(_delta: float) -> void:
 			return
 		_register()
 	_restore_alias()
+	_restore_stamina_alias()
 	if _patched or _retry >= PATCH_RETRY_FRAMES:
 		return
 	_retry += 1
@@ -51,6 +54,8 @@ func _register() -> void:
 	_lib.hook("rigmanager-updaterig-post", _on_update_rig_post)
 	_lib.hook("loader-loadcharacter-post", _on_load_character_post)
 	_lib.hook("item-updatesprite-post", _on_update_sprite_post)
+	_lib.hook("character-stamina-pre", _on_stamina_pre)
+	_lib.hook("character-stamina-post", _on_stamina_post)
 
 
 func _game_data() -> Variant:
@@ -71,7 +76,7 @@ func _try_patch() -> void:
 		return
 	_patched = true
 	var patched := Rules.patch_items(items)
-	print("[AnyWeaponSlots] guns patched: %d" % patched)
+	print("[AnyWeaponSlots] items patched: %d" % patched)
 
 
 func _on_load_character_post() -> void:
@@ -129,6 +134,36 @@ func _on_update_rig_pre(_animate) -> void:
 
 func _on_update_rig_post(_animate) -> void:
 	_restore_alias()
+
+
+func _on_stamina_pre(_delta: float) -> void:
+	if _lib == null or _stamina_alias_active:
+		return
+	var gd = _game_data()
+	if gd == null:
+		return
+	var caller = _lib._caller
+	var rm = caller.get("rigManager") if caller != null else null
+	var slot = rm.get("knifeSlot") if rm != null else null
+	var item = Rules.slot_item_data(slot)
+	if not Rules.should_stamina_alias(bool(gd.get("primary")), bool(gd.get("secondary")), bool(gd.get("knife")), item):
+		return
+	_stamina_primary_prev = bool(gd.get("primary"))
+	_stamina_alias_active = true
+	gd.set("primary", true)
+
+
+func _on_stamina_post(_delta: float) -> void:
+	_restore_stamina_alias()
+
+
+func _restore_stamina_alias() -> void:
+	if not _stamina_alias_active:
+		return
+	_stamina_alias_active = false
+	var gd = _game_data()
+	if gd != null:
+		gd.set("primary", _stamina_primary_prev)
 
 
 func _on_update_sprite_post() -> void:
