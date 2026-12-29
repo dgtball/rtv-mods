@@ -13,7 +13,7 @@ separate `.vmz` archives and can be installed on their own — there is no share
 | **Stop Spitting** (`stop-spitting`) | Removes the two spitting sounds from the nomads' idle voice set | 1.0.0 | [mods/stop-spitting/README.md](mods/stop-spitting/README.md) |
 | **Battery Extractor** (`battery-extractor`) | Takes the battery back out of flashlights, NVG and the cassette player with its remaining charge | 1.0.2 | [mods/battery-extractor/README.md](mods/battery-extractor/README.md) |
 | **More Cat Food** (`more-cat-food`) | Extra cat food at the feeder and a 60-second OIIA cat dance | 1.0.9 | [mods/MoreCatFood/README.md](mods/MoreCatFood/README.md) |
-| **Any Weapon Slots** (`any-weapon-slots`) | Pistols and small SMGs in the knife slot, 5x2–6x2 guns in the secondary slot, the biggest guns primary-only | 1.0.0 | [mods/any-weapon-slots/README.md](mods/any-weapon-slots/README.md) |
+| **Any Weapon Slots** (`any-weapon-slots`) | Pistols, small SMGs and the Harmonica in the knife slot, 5x2–6x2 guns in the secondary slot, the biggest guns primary-only | 1.1.0 | [mods/any-weapon-slots/README.md](mods/any-weapon-slots/README.md) |
 
 ## Layout
 
