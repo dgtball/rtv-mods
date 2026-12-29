@@ -27,6 +27,8 @@ func _init() -> void:
 	t_toggle_controls_skip()
 	t_hook_registered()
 	t_time_speed_advances_time()
+	t_bus_process_freeze()
+	t_vehicle_unfreeze_clears_bus_audio()
 	print("")
 	if fails == 0:
 		print("Freeze time freeze tests passed")
@@ -60,6 +62,7 @@ func t_hook_registered() -> void:
 	m._lib = lib
 	m._register_hooks()
 	ck(lib.hook_names.has("simulation-_process"), "simulation process hook registered")
+	ck(lib.hook_names.has("bus-_physics_process"), "bus process hook registered")
 	m.free()
 
 func t_time_speed_advances_time() -> void:
@@ -80,6 +83,28 @@ func t_time_speed_advances_time() -> void:
 	lib._caller = null
 	root.remove_child(sim)
 	sim.free()
+	m.free()
+
+func t_bus_process_freeze() -> void:
+	var m = Main.new()
+	var lib = FakeLib.new()
+	m._lib = lib
+	m._vehicles_on = false
+	m._on_bus_process(0.016)
+	ck(lib.skip_count == 0, "the bus tick runs vanilla while vehicle freeze is off")
+	m._vehicles_on = true
+	m._on_bus_process(0.016)
+	ck(lib.skip_count == 1, "vehicle freeze skips the bus tick even without a caller")
+	m.free()
+
+func t_vehicle_unfreeze_clears_bus_audio() -> void:
+	var m = Main.new()
+	m._lib = FakeLib.new()
+	m._bus_audio.append({"node": null, "volume_db": 0.0, "playing": false})
+	m._bus_seen[1] = true
+	m._on_vehicles_toggled(false)
+	ck(m._bus_audio.is_empty(), "unfreezing clears the saved bus audio")
+	ck(m._bus_seen.is_empty(), "unfreezing forgets seen buses")
 	m.free()
 
 func _sim_script() -> GDScript:

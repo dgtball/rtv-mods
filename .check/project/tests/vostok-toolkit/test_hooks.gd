@@ -2,6 +2,7 @@ extends SceneTree
 
 const Hooks = preload("res://mods/VTK/VTKHooks.gd")
 const KC = preload("res://mods/VTK/VTKKillCounter.gd")
+const CraftNotes = preload("res://mods/VTK/VTKCraftNotes.gd")
 
 var fails := 0
 
@@ -30,7 +31,10 @@ class FakeLoaderNotes extends Node:
 
 	func SaveTaskNotes(task, add: bool) -> void:
 		saved.append([task, add])
-		if not add and notes.has(task):
+		if add:
+			if not notes.has(task):
+				notes.append(task)
+		elif notes.has(task):
 			notes.erase(task)
 
 class FakeNoteCard extends Node:
@@ -38,6 +42,7 @@ class FakeNoteCard extends Node:
 
 class FakeNotesIface extends Node:
 	var notesList = null
+	var recipeList = null
 
 # Заглушка RTVModLib: считает вызовы и отдаёт различимые хэндлы, как настоящий.
 class FakeHookLib extends Node:
@@ -50,6 +55,10 @@ class FakeHookLib extends Node:
 		ids.append(id)
 		return id
 
+class CompleteTaskIface extends Node:
+	var notesList = null
+	var taskList = null
+
 func t_task_note_removed_on_complete() -> void:
 	var ldr := FakeLoaderNotes.new()
 	ldr.name = "Loader"
@@ -57,16 +66,31 @@ func t_task_note_removed_on_complete() -> void:
 	var h = TestHooks.new()
 	root.add_child(h)
 
+	var map := Node.new(); map.name = "Map"; root.add_child(map)
+	var core := Node.new(); core.name = "Core"; map.add_child(core)
+	var ui := Node.new(); ui.name = "UI"; core.add_child(ui)
+	var iface := CompleteTaskIface.new(); iface.name = "Interface"; ui.add_child(iface)
+	iface.notesList = Control.new(); iface.add_child(iface.notesList)
+	iface.taskList = Control.new(); iface.add_child(iface.taskList)
+
 	var note := {"name": "Duty Calls", "trader": "Doctor"}
 	ldr.notes = [note]
+	var card := FakeTaskNoteCard.new()
+	card.taskData = note
+	card.noted = true
+	iface.taskList.add_child(card)
 
 	h._on_task_completed({"name": "Other", "trader": "Doctor"})
 	ck(ldr.saved.is_empty(), "чужая задача заметку не трогает")
+	ck(card.noted, "чужая задача не сбрасывает Added у карточки")
 
 	h._on_task_completed(note)
 	ck(ldr.saved.size() == 1 and ldr.saved[0][1] == false, "сдача задачи удаляет заметку")
 	ck(not ldr.notes.has(note), "заметка убрана из списка")
+	ck(not card.noted, "сдача задачи снимает noted у карточки в Tasks")
+	ck(card.updates == 1, "кнопки карточки обновлены после сдачи")
 
+	map.free()
 	ldr.free()
 	h.queue_free()
 
@@ -77,7 +101,7 @@ func t_task_note_removed_on_complete() -> void:
 # interface-initializetasks-post (void, ждал args+_result) и
 # interface-startinput-post: _on_tasks_startinput() брал лишний _result, и
 # кнопка Deposit не включалась.
-# Словарь ниже - полный список всех 25 колбэков: новый хук добавляется сюда же,
+# Словарь ниже - полный список всех 26 колбэков: новый хук добавляется сюда же,
 # иначе он тихо выпадет из проверки арности. _on_notes_rendered держит 1 из-за
 # дефолта _result = null (X1, 5.3.5).
 func t_post_callback_arity() -> void:
@@ -85,7 +109,6 @@ func t_post_callback_arity() -> void:
 	root.add_child(h)
 	var expected := {
 		"_on_tasks_startinput": 1,
-		"_on_tasks_resetinput": 0,
 		"_on_tasks_rendered": 0,
 		"_on_notes_rendered": 1,
 		"_on_context_update_post": 1,
@@ -218,10 +241,13 @@ class FakeDepGrid extends Control:
 class FakeDepIface extends Node:
 	var inputTarget = null
 	var inventoryGrid = null
+	var notesList = null
 	var reset_calls := 0
 	var start_calls := 0
 	var complete_calls := 0
+	var initialize_notes_calls := 0
 	var completed_task = null
+	var input_pressed_at_start := false
 
 	func ResetInput() -> void:
 		reset_calls += 1
@@ -230,16 +256,45 @@ class FakeDepIface extends Node:
 	func StartInput(target) -> void:
 		start_calls += 1
 		inputTarget = target
+		var btn = target.get_node_or_null("Margin/Elements/Buttons/Input")
+		input_pressed_at_start = btn != null and btn.button_pressed
 
 	func Complete(data) -> void:
 		complete_calls += 1
 		completed_task = data
 
+	func InitializeNotes() -> void:
+		initialize_notes_calls += 1
+
 class FakeDepCard extends Node:
 	var interface = null
 	var taskData = null
 	var inputGrid = null
+	var noted := false
 	var completed_calls := 0
+
+	func _init() -> void:
+		var margin := Control.new(); margin.name = "Margin"; add_child(margin)
+		var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+		var buttons := Control.new(); buttons.name = "Buttons"; elems.add_child(buttons)
+		var input_btn := Button.new()
+		input_btn.name = "Input"
+		input_btn.toggle_mode = true
+		input_btn.button_pressed = true
+		input_btn.text = "Stop Delivery"
+		buttons.add_child(input_btn)
+		var dep := Button.new()
+		dep.name = "VTKDepositButton"
+		dep.text = "Deposit"
+		dep.visible = true
+		dep.disabled = false
+		buttons.add_child(dep)
+
+	func input_button() -> Button:
+		return get_node("Margin/Elements/Buttons/Input")
+
+	func deposit_button() -> Button:
+		return get_node("Margin/Elements/Buttons/VTKDepositButton")
 
 	func CanComplete() -> void:
 		pass
@@ -262,6 +317,7 @@ class DepositHooks extends "res://mods/VTK/VTKHooks.gd":
 	var persisted: Array = []
 	var persist_ok := true
 	var ledger_data: Dictionary = {}
+	var completed_override := false
 
 	func _ledger() -> Dictionary:
 		return ledger_data
@@ -269,6 +325,9 @@ class DepositHooks extends "res://mods/VTK/VTKHooks.gd":
 	func _ledger_set(data: Dictionary) -> bool:
 		persisted.append(data)
 		return persist_ok
+
+	func _card_completed(_card, _traders = null) -> bool:
+		return completed_override
 
 	func _render_task_card(_iface, _card, _traders = null) -> void:
 		pass
@@ -405,6 +464,128 @@ func t_deposit_stackable_keeps_rest() -> void:
 	f["card"].free()
 	f["iface"].free()
 
+func _deposit_loader(notes: Array = []) -> FakeLoaderNotes:
+	var ldr := FakeLoaderNotes.new()
+	ldr.name = "Loader"
+	ldr.notes = notes
+	root.add_child(ldr)
+	return ldr
+
+# Частичный вклад выходит из доставки через ResetInput(), а не через
+# Task._on_input_toggled(false): зажатая кнопка Start оставалась активной.
+func t_deposit_partial_untoggles_input() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture()
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["iface"].reset_calls == 1, "частичный вклад: ResetInput вызван")
+	ck(not f["card"].input_button().button_pressed, "частичный вклад: кнопка Start отпущена")
+	ck(f["card"].input_button().text == "Start Delivery", "частичный вклад: подпись Start Delivery")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+# Добавили депозит, но не успели нажать Add to Notes: незавершённая задача
+# сама попадает в заметки, чтобы прогресс не потерялся.
+func t_deposit_partial_auto_adds_note() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var ldr := _deposit_loader()
+	var f := _deposit_fixture()
+
+	h._on_deposit_pressed(f["card"])
+	ck(ldr.saved.size() == 1 and ldr.saved[0][1] == true,
+		"частичный вклад: задача добавлена в заметки")
+	if ldr.saved.size() > 0:
+		ck(ldr.saved[0][0] == f["card"].taskData, "частичный вклад: добавлена именно эта задача")
+	ck(f["iface"].initialize_notes_calls == 1, "частичный вклад: Notes перестроен")
+	ck(ldr.notes.size() == 1, "частичный вклад: заметка есть в списке")
+
+	h._on_deposit_pressed(f["card"])
+	ck(ldr.saved.size() == 1, "повторный вклад: заметка не дублируется")
+	ck(f["iface"].initialize_notes_calls == 1, "повторный вклад: Notes не перестраивается заново")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+	ldr.free()
+
+func t_deposit_final_does_not_auto_add_note() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var ldr := _deposit_loader()
+	var f := _deposit_fixture(3)
+
+	h._on_deposit_pressed(f["card"])
+	ck(f["iface"].complete_calls == 1, "финальный вклад: задача завершена")
+	ck(ldr.saved.is_empty(), "финальный вклад: заметка не добавляется")
+	ck(not f["card"].input_button().button_pressed, "финальный вклад: кнопка Start отпущена")
+	ck(not f["iface"].input_pressed_at_start, "финальный вклад: Start отпущен до StartInput")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+	ldr.free()
+
+func t_deposit_does_not_auto_add_completed_task() -> void:
+	var h := DepositHooks.new()
+	h.completed_override = true
+	root.add_child(h)
+	var ldr := _deposit_loader()
+	var f := _deposit_fixture()
+
+	h._on_deposit_pressed(f["card"])
+	ck(ldr.saved.is_empty(), "уже сданная задача: заметка не добавляется")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+	ldr.free()
+
+func t_finish_card_untoggles_input() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture()
+
+	h._finish_card(f["iface"], f["card"], f["card"].taskData)
+	ck(not f["card"].input_button().button_pressed, "_finish_card: Start отпущен")
+	ck(not f["iface"].input_pressed_at_start, "_finish_card: Start отпущен до StartInput")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+func t_finish_card_hides_deposit_button() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var f := _deposit_fixture()
+
+	h._finish_card(f["iface"], f["card"], f["card"].taskData)
+	ck(not f["card"].deposit_button().visible, "после сдачи Deposit скрыт")
+	ck(f["card"].deposit_button().disabled, "после сдачи Deposit выключен")
+
+	h.free()
+	f["card"].free()
+	f["iface"].free()
+
+func t_complete_press_hides_deposit_without_coverage() -> void:
+	var h := DepositHooks.new()
+	root.add_child(h)
+	var card := FakeDepCard.new()
+	root.add_child(card)
+	var lib := FakeLib2.new()
+	lib._caller = card
+	h._lib = lib
+
+	h._on_task_complete_pressed()
+	ck(not card.deposit_button().visible, "Complete скрывает Deposit даже без покрытия")
+	ck(not lib.skipped, "без покрытия vanilla не пропускается")
+
+	h.free()
+	card.free()
+
 # Add to Notes и Remove перестраивают только список Notes. Карточка задачи
 # остаётся с прежним флагом noted, поэтому после Start Delivery ванильный
 # Selected() -> UpdateNoteButtons() снова показывал активную кнопку Add to Notes.
@@ -511,6 +692,13 @@ func _run() -> void:
 	t_deposit_final_completes_task()
 	t_deposit_magazine_with_ammo()
 	t_deposit_stackable_keeps_rest()
+	t_deposit_partial_untoggles_input()
+	t_deposit_partial_auto_adds_note()
+	t_deposit_final_does_not_auto_add_note()
+	t_deposit_does_not_auto_add_completed_task()
+	t_finish_card_untoggles_input()
+	t_finish_card_hides_deposit_button()
+	t_complete_press_hides_deposit_without_coverage()
 	t_notes_sync_marks_task_added()
 	t_weapon_name_from_weapondata()
 	t_ironman_restart_restores_difficulty()
@@ -523,6 +711,7 @@ func _run() -> void:
 	t_completed_note_card_is_dropped()
 	t_completed_note_drops_open_card()
 	t_startinput_renders_only_target()
+	t_startinput_syncs_notes_once()
 	t_traders_read_once_per_pass()
 	t_ledger_from_resource()
 	t_gc_ledger_once()
@@ -538,6 +727,17 @@ func _run() -> void:
 	t_context_take_slot()
 	t_context_take_partial_slot()
 	t_context_grid_defers_to_vanilla()
+	t_newgame_resets_craft_pins()
+	t_death_and_load_keep_craft_pins()
+	t_note_groups_keep_collapse_state()
+	t_note_group_open_state_survives_vanilla_clear()
+	t_rebuild_note_groups_ignores_queued_blocks()
+	t_craft_notes_block_ignores_queued_block()
+	t_craft_block_open_state_survives_vanilla_clear()
+	t_craft_notes_block_is_not_rebuilt_when_unchanged()
+	t_craft_subscription_lazy_recovers()
+	t_recipe_pin_injected_after_late_recipe_data()
+	t_recipe_cards_use_recipe_list_signal()
 	t_equip_container_double_click()
 	t_equip_container_context()
 	t_equip_container_drag()
@@ -1976,7 +2176,7 @@ func t_hook_handles_are_counted() -> void:
 	root.add_child(lib)
 	h._lib = lib
 	h._do_register()
-	ck(lib.names.size() == 32, "регистрируются все 32 хука")
+	ck(lib.names.size() == 29, "регистрируются все 29 хуков")
 	ck(h._hook_ids.size() == lib.names.size(), "каждый hook() кладёт хэндл в _hook_ids")
 	var seen := {}
 	for id in h._hook_ids:
@@ -1986,8 +2186,10 @@ func t_hook_handles_are_counted() -> void:
 	for n in lib.names:
 		uniq[n] = true
 	ck(uniq.size() == lib.names.size(), "имена хуков не повторяются")
+	for gone in ["interface-resetinput-post", "task-_on_add_pressed-post", "task-_on_remove_pressed-post"]:
+		ck(not uniq.has(gone), "избыточный хук %s не регистрируется" % gone)
 	h._do_register()
-	ck(lib.names.size() == 32, "повторный _do_register не регистрирует хуки заново")
+	ck(lib.names.size() == 29, "повторный _do_register не регистрирует хуки заново")
 	h.queue_free()
 	lib.queue_free()
 
@@ -2024,6 +2226,60 @@ func t_startinput_renders_only_target() -> void:
 	ck(h.drawn.size() == 1, "StartInput рисует одну карточку, а не весь список")
 	if h.drawn.size() == 1:
 		ck(h.drawn[0] == a, "рисуется именно карточка-цель")
+
+	iface.free()
+	h.queue_free()
+
+# StartInput синхронизирует noted один раз на проход и приглушает Deposit
+# только у нецелевых карточек, без отложенного полного прохода по задачам.
+class StartNotesSpy extends TestHooks:
+	var read_calls := 0
+	var drawn: Array = []
+
+	func _load_task_notes() -> Array:
+		read_calls += 1
+		return []
+
+	func _render_task_card(_iface, card, _traders = null) -> void:
+		drawn.append(card)
+
+class DepositTaskCard extends Control:
+	var taskData = null
+	var noted := false
+
+	func UpdateNoteButtons() -> void:
+		pass
+
+func _deposit_card(td) -> DepositTaskCard:
+	var card := DepositTaskCard.new()
+	card.taskData = td
+	var margin := Control.new(); margin.name = "Margin"; card.add_child(margin)
+	var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+	var buttons := Control.new(); buttons.name = "Buttons"; elems.add_child(buttons)
+	var dep := Button.new(); dep.name = "VTKDepositButton"; buttons.add_child(dep)
+	return card
+
+func t_startinput_syncs_notes_once() -> void:
+	var h := StartNotesSpy.new()
+	root.add_child(h)
+	var iface := TaskIface.new()
+	root.add_child(iface)
+	iface.taskList = GridContainer.new()
+	iface.add_child(iface.taskList)
+	var lib := FakeLib2.new()
+	lib._caller = iface
+	h._lib = lib
+	var a := _deposit_card({"name": "A", "trader": "Doctor"})
+	var b := _deposit_card({"name": "B", "trader": "Doctor"})
+	iface.taskList.add_child(a)
+	iface.taskList.add_child(b)
+	iface.inputTarget = a
+
+	h._on_tasks_startinput(a)
+	ck(h.read_calls <= 1, "StartInput читает список заметок не более одного раза")
+	ck(h.drawn.size() == 1 and h.drawn[0] == a, "StartInput рисует только цель")
+	ck(not a.get_node("Margin/Elements/Buttons/VTKDepositButton").disabled, "Deposit у цели активен")
+	ck(b.get_node("Margin/Elements/Buttons/VTKDepositButton").disabled, "Deposit у остальных карточек выключен")
 
 	iface.free()
 	h.queue_free()
@@ -2195,3 +2451,343 @@ func t_player_name() -> void:
 	v3.free()
 	player.free()
 	h.queue_free()
+
+# Новая игра и permadeath-рестарт проходят через Loader.NewGame: на этой границе
+# craft-пины обязаны очищаться, а при обычной смерти и загрузке сейва — нет.
+class CraftResetSpy extends TestHooks:
+	var resets := 0
+
+	func _craft_reset_for_new_run(_path: String = "user://MCM/vostok-toolkit/VTKCraftPins.json") -> void:
+		resets += 1
+
+func t_newgame_resets_craft_pins() -> void:
+	var h := CraftResetSpy.new()
+	root.add_child(h)
+	h._on_newgame_post(3, 1)
+	ck(h.resets == 1, "новая игра сбрасывает craft-пины")
+
+	var path := "user://vtk_test_craft_pins.json"
+	var plain := TestHooks.new()
+	root.add_child(plain)
+	plain._craft_state = {"recipes": {"res://Recipes/A.tres": {"key": "res://Recipes/A.tres"}}}
+	plain._craft_loaded = true
+	plain._pending_craft_key = "res://Recipes/A.tres"
+	plain._craft_reset_for_new_run(path)
+	var saved := CraftNotes.load_state(path)
+	ck(saved.get("recipes", {}).is_empty(), "файл пинов очищен")
+	ck(plain._craft_state.get("recipes", {}).is_empty(), "состояние пинов очищено")
+	ck(plain._pending_craft_key == "", "отложенная отпинка сброшена")
+
+	plain.free()
+	h.queue_free()
+
+func t_death_and_load_keep_craft_pins() -> void:
+	var h := CraftResetSpy.new()
+	root.add_child(h)
+	var death := Node.new()
+	death.name = "Death"
+	root.add_child(death)
+	var lib := FakeLib2.new()
+	lib._caller = death
+	h._lib = lib
+	h._craft_state = {"recipes": {"res://Recipes/A.tres": {"key": "res://Recipes/A.tres"}}}
+	h._craft_loaded = true
+	h._pending_craft_key = "res://Recipes/A.tres"
+
+	h._on_death_ready()
+	h._on_loadcharacter_post()
+	ck(h.resets == 0, "обычная смерть и загрузка не сбрасывают пины")
+	ck(h._craft_state.get("recipes", {}).size() == 1, "пины сохранились после смерти и загрузки")
+	ck(h._pending_craft_key == "res://Recipes/A.tres", "отложенная отпинка сохранилась")
+
+	death.free()
+	h.queue_free()
+
+func t_note_groups_keep_collapse_state() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var list := VBoxContainer.new()
+	root.add_child(list)
+	var a := FakeNoteCard.new()
+	a.taskData = {"name": "A", "trader": "Doctor"}
+	list.add_child(a)
+	var b := FakeNoteCard.new()
+	b.taskData = {"name": "B", "trader": "Doctor"}
+	list.add_child(b)
+
+	h._rebuild_note_groups(list)
+	var group = list.get_node_or_null("VTKNotesBlock_Doctor")
+	ck(group != null, "группа по трейдеру создана")
+	if group == null:
+		list.free()
+		h.free()
+		return
+	var toggle = group.get_meta("vtk_note_toggle")
+	var content = group.get_meta("vtk_note_content")
+	ck(not content.visible, "по умолчанию группа свёрнута")
+	ck(toggle.text == "Show", "по умолчанию кнопка Show")
+	toggle.pressed.emit()
+	ck(content.visible, "Show раскрывает содержимое")
+
+	var c := FakeNoteCard.new()
+	c.taskData = {"name": "C", "trader": "Doctor"}
+	list.add_child(c)
+	h._rebuild_note_groups(list)
+	ck(list.get_node_or_null("VTKNotesBlock_Doctor") == group, "группа не пересоздана при обновлении")
+	ck(content.visible, "раскрытое состояние сохраняется")
+	ck(content.get_child_count() == 3, "все три карточки перенесены в группу")
+
+	list.free()
+	h.free()
+
+func t_note_group_open_state_survives_vanilla_clear() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var list := VBoxContainer.new()
+	root.add_child(list)
+	var a := FakeNoteCard.new()
+	a.taskData = {"name": "A", "trader": "Doctor"}
+	list.add_child(a)
+	h._rebuild_note_groups(list)
+	var group = list.get_node_or_null("VTKNotesBlock_Doctor")
+	var toggle = group.get_meta("vtk_note_toggle")
+	toggle.pressed.emit() # Show
+
+	# vanilla InitializeNotes clears children and adds fresh cards
+	for c in list.get_children():
+		c.queue_free()
+	var fresh := FakeNoteCard.new()
+	fresh.taskData = {"name": "A2", "trader": "Doctor"}
+	list.add_child(fresh)
+	h._rebuild_note_groups(list)
+
+	var new_group = list.get_node_or_null("VTKNotesBlock_Doctor")
+	ck(new_group != null, "группа пересоздана после очистки vanilla")
+	if new_group != null:
+		var content = new_group.get_meta("vtk_note_content")
+		var new_toggle = new_group.get_meta("vtk_note_toggle") as Button
+		ck(content.visible, "раскрытое состояние пережило очистку vanilla")
+		ck(new_toggle.text == "Hide", "кнопка Hide после очистки vanilla")
+
+	list.free()
+	h.free()
+
+# Ванильный InitializeNotes делает queue_free() всем детям notesList и добавляет
+# новые карточки. Старые VTK-группы в этот момент "живые", но уже в очереди на
+# удаление — переиспользовать их нельзя, иначе свежие карточки уйдут вместе с ними.
+func t_rebuild_note_groups_ignores_queued_blocks() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var list := VBoxContainer.new()
+	root.add_child(list)
+	var old := FakeNoteCard.new()
+	old.taskData = {"name": "Old", "trader": "Doctor"}
+	list.add_child(old)
+	h._rebuild_note_groups(list)
+	var old_group = list.get_node_or_null("VTKNotesBlock_Doctor")
+	ck(old_group != null, "предусловие: старая группа создана")
+
+	# Симуляция vanilla InitializeNotes: всё старое очищается, приходят свежие карточки.
+	for c in list.get_children():
+		c.queue_free()
+	var fresh := FakeNoteCard.new()
+	fresh.taskData = {"name": "New", "trader": "Doctor"}
+	list.add_child(fresh)
+	var fresh2 := FakeNoteCard.new()
+	fresh2.taskData = {"name": "Other", "trader": "Generalist"}
+	list.add_child(fresh2)
+
+	h._rebuild_note_groups(list)
+	var doctor = list.get_node_or_null("VTKNotesBlock_Doctor")
+	var generalist = list.get_node_or_null("VTKNotesBlock_Generalist")
+	ck(doctor != null, "после очистки создана новая группа Doctor")
+	ck(generalist != null, "после очистки создана новая группа Generalist")
+	if doctor != null:
+		ck(not doctor.is_queued_for_deletion(), "группа Doctor не в очереди на удаление")
+		var content = doctor.get_meta("vtk_note_content")
+		ck(content.get_child_count() == 1, "в Doctor только свежая карточка")
+	if generalist != null:
+		ck(not generalist.is_queued_for_deletion(), "группа Generalist не в очереди на удаление")
+
+	list.free()
+	h.free()
+
+func t_craft_notes_block_ignores_queued_block() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var iface := FakeNotesIface.new()
+	root.add_child(iface)
+	iface.notesList = VBoxContainer.new()
+	iface.add_child(iface.notesList)
+	h._craft_state = {"recipes": {"k": {"key": "k", "name": "Item", "output_name": "Out",
+		"inputs": [{"name": "Wood", "need": 1, "set_aside": 0}]}}}
+	h._craft_loaded = true
+
+	h._render_craft_notes(iface)
+	var old = iface.notesList.get_node_or_null("VTKCraftNotesBlock")
+	ck(old != null, "предусловие: craft-блок создан")
+	old.queue_free()
+
+	h._render_craft_notes(iface)
+	var block = iface.notesList.get_node_or_null("VTKCraftNotesBlock")
+	ck(block != null, "craft-блок пересоздан после очистки vanilla")
+	if block != null:
+		ck(not block.is_queued_for_deletion(), "новый craft-блок не в очереди на удаление")
+
+	iface.free()
+	h.free()
+
+func t_craft_block_open_state_survives_vanilla_clear() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var iface := FakeNotesIface.new()
+	root.add_child(iface)
+	iface.notesList = VBoxContainer.new()
+	iface.add_child(iface.notesList)
+	h._craft_state = {"recipes": {"k": {"key": "k", "name": "Item", "output_name": "Out",
+		"inputs": [{"name": "Wood", "need": 1, "set_aside": 0}]}}}
+	h._craft_loaded = true
+
+	h._render_craft_notes(iface)
+	var block = iface.notesList.get_node_or_null("VTKCraftNotesBlock")
+	var toggle = block.get_meta("vtk_note_toggle")
+	toggle.pressed.emit() # Show
+
+	for c in iface.notesList.get_children():
+		c.queue_free()
+	h._render_craft_notes(iface)
+
+	var new_block = iface.notesList.get_node_or_null("VTKCraftNotesBlock")
+	ck(new_block != null, "craft-блок пересоздан после очистки")
+	if new_block != null:
+		var content = new_block.get_meta("vtk_note_content") as Control
+		var new_toggle = new_block.get_meta("vtk_note_toggle") as Button
+		ck(content.visible, "раскрытие Crafts пережило очистку vanilla")
+		ck(new_toggle.text == "Hide", "кнопка Hide у Crafts после очистки")
+
+	iface.free()
+	h.free()
+
+func t_craft_notes_block_is_not_rebuilt_when_unchanged() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var iface := FakeNotesIface.new()
+	root.add_child(iface)
+	iface.notesList = VBoxContainer.new()
+	iface.add_child(iface.notesList)
+	h._craft_state = {"recipes": {"k": {"key": "k", "name": "Item", "output_name": "Out",
+		"inputs": [{"name": "Wood", "need": 1, "set_aside": 0}]}}}
+	h._craft_loaded = true
+
+	h._render_craft_notes(iface)
+	var block = iface.notesList.get_node_or_null("VTKCraftNotesBlock")
+	ck(block != null, "блок Crafts создан")
+	if block == null:
+		iface.free()
+		h.free()
+		return
+	h._render_craft_notes(iface)
+	ck(iface.notesList.get_node_or_null("VTKCraftNotesBlock") == block,
+		"без изменения пинов блок не пересоздаётся")
+
+	h._craft_state = {"recipes": {"k": {"key": "k", "name": "Item", "output_name": "Out",
+		"inputs": [{"name": "Wood", "need": 1, "set_aside": 1}]}}}
+	h._render_craft_notes(iface)
+	ck(iface.notesList.get_node_or_null("VTKCraftNotesBlock") != block,
+		"при изменении пина блок пересоздаётся")
+
+	iface.free()
+	h.free()
+
+class FakeRecipeCard extends Control:
+	var recipeData = null
+
+func t_craft_subscription_lazy_recovers() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	h._craft_recipe_list = null
+	h._ensure_craft_node_added()
+	ck(h.get("_craft_recipe_list") == null, "без recipeList подписки нет")
+
+	var map := Node.new(); map.name = "Map"; root.add_child(map)
+	var core := Node.new(); core.name = "Core"; map.add_child(core)
+	var ui := Node.new(); ui.name = "UI"; core.add_child(ui)
+	var iface := FakeNotesIface.new(); iface.name = "Interface"; ui.add_child(iface)
+	iface.notesList = VBoxContainer.new(); iface.add_child(iface.notesList)
+	var recipes := VBoxContainer.new(); recipes.name = "recipeList"; iface.add_child(recipes)
+	iface.recipeList = recipes
+
+	# симуляция: recipeList появился позже, ленивый retry подхватывает
+	h._maybe_ensure_craft_subscription()
+	ck(h._craft_recipe_list == recipes, "ленивая подписка нашла recipeList")
+
+	var card := FakeRecipeCard.new()
+	card.recipeData = {"resource_path": "res://Recipes/A.tres", "name": "A"}
+	var margin := Control.new(); margin.name = "Margin"; card.add_child(margin)
+	var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+	var content := Control.new(); content.name = "Content"; elems.add_child(content)
+	var buttons := GridContainer.new(); buttons.name = "Buttons"; content.add_child(buttons)
+	recipes.add_child(card)
+	ck(card.find_child("VTKPinButton", true, false) != null, "Pin появляется после ленивой подписки")
+
+	map.free()
+	h.free()
+
+func t_recipe_pin_injected_after_late_recipe_data() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var map := Node.new(); map.name = "Map"; root.add_child(map)
+	var core := Node.new(); core.name = "Core"; map.add_child(core)
+	var ui := Node.new(); ui.name = "UI"; core.add_child(ui)
+	var iface := FakeNotesIface.new(); iface.name = "Interface"; ui.add_child(iface)
+	iface.notesList = VBoxContainer.new(); iface.add_child(iface.notesList)
+	var recipes := VBoxContainer.new(); recipes.name = "recipeList"; iface.add_child(recipes)
+	iface.recipeList = recipes
+	h._ensure_craft_node_added()
+
+	# vanilla: add_child first, Initialize() sets recipeData after
+	var card := FakeRecipeCard.new()
+	var margin := Control.new(); margin.name = "Margin"; card.add_child(margin)
+	var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+	var content := Control.new(); content.name = "Content"; elems.add_child(content)
+	var buttons := GridContainer.new(); buttons.name = "Buttons"; content.add_child(buttons)
+	recipes.add_child(card)
+	card.recipeData = {"resource_path": "res://Recipes/B.tres", "name": "B"}
+
+	h._maybe_ensure_craft_subscription()
+	ck(card.find_child("VTKPinButton", true, false) != null, "Pin появляется после позднего recipeData")
+
+	map.free()
+	h.free()
+
+func t_recipe_cards_use_recipe_list_signal() -> void:
+	var h := TestHooks.new()
+	root.add_child(h)
+	var global_connected := false
+	for c in node_added.get_connections():
+		if c["callable"].get_object() == h:
+			global_connected = true
+	ck(not global_connected, "глобальный tree.node_added не используется")
+
+	var map := Node.new(); map.name = "Map"; root.add_child(map)
+	var core := Node.new(); core.name = "Core"; map.add_child(core)
+	var ui := Node.new(); ui.name = "UI"; core.add_child(ui)
+	var iface := FakeNotesIface.new(); iface.name = "Interface"; ui.add_child(iface)
+	iface.notesList = VBoxContainer.new(); iface.add_child(iface.notesList)
+	var recipes := VBoxContainer.new(); recipes.name = "recipeList"; iface.add_child(recipes)
+	iface.recipeList = recipes
+	h._ensure_craft_node_added()
+	ck(h.get("_craft_recipe_list") == recipes, "подписка держится на recipeList")
+
+	var card := FakeRecipeCard.new()
+	card.recipeData = {"resource_path": "res://Recipes/A.tres", "name": "A"}
+	var margin := Control.new(); margin.name = "Margin"; card.add_child(margin)
+	var elems := Control.new(); elems.name = "Elements"; margin.add_child(elems)
+	var content := Control.new(); content.name = "Content"; elems.add_child(content)
+	var buttons := GridContainer.new(); buttons.name = "Buttons"; content.add_child(buttons)
+	recipes.add_child(card)
+	ck(card.find_child("VTKPinButton", true, false) != null,
+		"Pin-кнопка инъектируется при появлении карточки в recipeList")
+
+	map.free()
+	h.free()

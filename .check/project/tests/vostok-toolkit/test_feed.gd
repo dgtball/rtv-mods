@@ -18,6 +18,21 @@ class FakeVariant extends RefCounted:
 	var faction := 0
 	var name := "Bandit"
 
+# Ложный Interface: тот же контракт, что у игры — свойство gameData, из которого
+# HUD читает убежище и флаг перехода между картами.
+class FakeIface extends Node:
+	var gameData: Dictionary = {"shelter": false, "isTransitioning": false}
+
+# Ложный Simulation: ровно те поля, что LineFormat.sim_state читает из игры.
+class FakeSim extends Node:
+	var day := 5
+	var time := 1235.0
+	var weather := "Rain"
+	var season := 0
+
+	func Weekday() -> String:
+		return "Tuesday"
+
 # Узел-заглушка с той же сигнатурой, что и игровой AI: Node3D + Activate() + dead
 # + variant: AIData (источник фракции и имени).
 class FakeAgent extends Node3D:
@@ -47,10 +62,17 @@ func _run() -> void:
 	t_feed_index_second_pass()
 	t_hud_anchor_layout()
 	t_hud_block_placement()
+	t_hud_skywatch_y()
+	t_hud_stack_layout()
+	t_hud_stack_no_overlap()
 	t_hud_font_metrics()
+	t_hud_vanilla_font_style()
 	t_streak_helpers()
 	t_log_warn_once()
 	t_hud_shared()
+	t_lineformat_shelter_line()
+	t_hud_loading_shelter_visibility()
+	t_hud_canvas_below_mod_panels()
 	print("")
 	if fails == 0:
 		print("tests passed")
@@ -196,7 +218,7 @@ func t_feed_segments() -> void:
 	ck(Feed.segments(mine_shot, false).size() == 3, "show_distance=false ничего не добавляет")
 	mine_shot["distance"] = 30.0
 	segs = Feed.segments(mine_shot, true)
-	ck(segs.size() == 4 and str(segs[3]["text"]) == "  30m", "дистанция идёт последней")
+	ck(segs.size() == 4 and str(segs[3]["text"]) == "  •  30m", "дистанция идёт последней")
 
 func t_feed_fade() -> void:
 	var Feed = preload("res://mods/VTK/VTKFeed.gd")
@@ -326,16 +348,83 @@ func t_hud_block_placement() -> void:
 	var Feed = preload("res://mods/VTK/VTKFeed.gd")
 	var block = Feed.new()
 	root.add_child(block)
-	var cp: Control = block._counter_panel
+	var cp: Control = block._counter_label
 	var feed: Control = block._feed_root
-	ck(cp.anchor_left == 0.0 and cp.anchor_top == 0.0, "counter stays anchored top_left (absolute mode)")
-	ck(cp.position == Vector2(10.0, 10.0), "counter fixed at (10, 10)")
+	var stack: Control = block._hud_stack
+	ck(cp is Label, "counter is plain label (HUD style)")
+	ck(stack is VBoxContainer, "hud stack is VBoxContainer")
+	ck(cp.get_parent() == stack, "counter inside stack")
 	for preset in Hud.ANCHOR_KEYS:
-		block.apply_layout(preset, 10, 90, 16)
+		block.apply_layout(preset, 10, 90, 16, preset, 10, 90)
 		ck(feed.custom_minimum_size.x == 420.0, "feed fixed width 420 (%s)" % preset)
-		ck(feed.get_parent() != null, "feed has parent for %s" % preset)
-	ck(cp.position == Vector2(10.0, 10.0), "counter stays fixed across feed moves")
+		ck(feed.get_parent() != stack, "feed is independent for %s" % preset)
 	block.free()
+
+func t_hud_skywatch_y() -> void:
+	var Hud = preload("res://mods/VTK/VTKHud.gd")
+	ck(is_equal_approx(Hud.skywatch_y(true, true, 55.0, 82.0, 32.0, 4.0), 86.0), "both visible -> below FPS")
+	ck(is_equal_approx(Hud.skywatch_y(true, false, 55.0, 82.0, 32.0, 4.0), 59.0), "FPS hidden -> below MAP")
+	ck(is_equal_approx(Hud.skywatch_y(false, true, 55.0, 55.0, 32.0, 4.0), 59.0), "MAP hidden -> below FPS row")
+	ck(is_equal_approx(Hud.skywatch_y(false, false, 55.0, 82.0, 32.0, 4.0), 36.0), "both hidden -> right below counter")
+	ck(is_equal_approx(Hud.skywatch_y(false, false, 0.0, 0.0, 200.0, 4.0), 204.0), "SkyWatch never above a moved counter")
+
+# Счётчик, SkyWatch и лента — один вертикальный стек: общий X, авто-стек без
+# магического перекрытия (фид не может наехать на SkyWatch).
+func t_hud_stack_layout() -> void:
+	var Hud = preload("res://mods/VTK/VTKHud.gd")
+	var Feed = preload("res://mods/VTK/VTKFeed.gd")
+	var block = Feed.new()
+	root.add_child(block)
+	var stack: Control = block._hud_stack
+	var cp: Control = block._counter_label
+	var sw: Control = block._skywatch_label
+	var feed: Control = block._feed_root
+	ck(stack is VBoxContainer, "HUD: one vertical stack")
+	ck(cp.get_parent() == stack and sw.get_parent() == stack, "HUD: counter and SkyWatch share one container")
+	ck(feed.get_parent() != stack, "HUD: feed is positioned separately")
+	block.apply_layout("top_left", int(Hud.HUD_X), int(Hud.COUNTER_Y), 16, "top_left", int(Hud.HUD_X), 113)
+	ck(is_equal_approx(stack.anchor_left, 0.0) and is_equal_approx(stack.anchor_top, 0.0), "top_left anchor")
+	ck(is_equal_approx(stack.offset_left, Hud.HUD_X) and is_equal_approx(stack.offset_top, Hud.COUNTER_Y), "stack offset (33,10)")
+	ck(is_equal_approx(stack.custom_minimum_size.x, Hud.STACK_WIDTH), "stack fixed width 420")
+	ck(is_equal_approx(feed.custom_minimum_size.x, Hud.STACK_WIDTH), "feed fixed width 420")
+	for preset in Hud.ANCHOR_KEYS:
+		block.apply_layout(preset, 10, 90, 16, preset, 20, 200)
+		var l: Dictionary = Hud.anchor_layout(preset)
+		var a: Vector2 = l["anchor"]
+		ck(is_equal_approx(stack.anchor_left, a.x) and is_equal_approx(stack.anchor_top, a.y),
+			"stack anchor %s" % preset)
+		ck(is_equal_approx(stack.offset_left, float(l["sx"]) * 10.0) and is_equal_approx(stack.offset_top, float(l["sy"]) * 90.0),
+			"stack offset %s" % preset)
+		ck(is_equal_approx(feed.anchor_left, a.x) and is_equal_approx(feed.anchor_top, a.y),
+			"feed anchor %s" % preset)
+		ck(is_equal_approx(feed.offset_left, float(l["sx"]) * 20.0) and is_equal_approx(feed.offset_top, float(l["sy"]) * 200.0),
+			"feed offset %s" % preset)
+		ck(cp.get_parent() == stack and sw.get_parent() == stack, "counter+skywatch stay in stack for %s" % preset)
+	# default top-left: feed auto-shifts below skywatch when placed too high
+	block.apply_layout("top_left", int(Hud.HUD_X), int(Hud.COUNTER_Y), 16, "top_left", int(Hud.HUD_X), 0)
+	var min_feed_y: float = float(Hud.COUNTER_Y) + Hud.row_height(16.0) + block._info_spacer.custom_minimum_size.y + Hud.FEED_GAP
+	ck(feed.offset_top >= min_feed_y - 0.1, "top-left feed auto-shifts below skywatch")
+	ck(is_equal_approx(cp.position.x, 0.0) and is_equal_approx(sw.position.x, 0.0), "X is owned by the stack, not duplicated in labels")
+	block.free()
+
+func t_hud_stack_no_overlap() -> void:
+	var Hud = preload("res://mods/VTK/VTKHud.gd")
+	var counter_h: float = Hud.row_height(16.0)
+	var map_bottom := 55.0
+	var fps_bottom := 82.0
+	for map_vis in [true, false]:
+		for fps_vis in [true, false]:
+			var sw_y: float = Hud.skywatch_y(map_vis, fps_vis, map_bottom, fps_bottom,
+				Hud.COUNTER_Y + counter_h, Hud.ROW_GAP)
+			var spacer: float = Hud.spacer_height(sw_y, Hud.COUNTER_Y, counter_h)
+			var feed_y: float = Hud.COUNTER_Y + counter_h + spacer + counter_h + Hud.FEED_GAP
+			ck(is_equal_approx(Hud.COUNTER_Y + counter_h + spacer, sw_y),
+				"spacer puts SkyWatch under MAP/FPS (%s/%s)" % [str(map_vis), str(fps_vis)])
+			ck(feed_y >= sw_y + counter_h + Hud.FEED_GAP,
+				"feed starts below SkyWatch (%s/%s)" % [str(map_vis), str(fps_vis)])
+	ck(is_equal_approx(Hud.spacer_height(86.0, Hud.COUNTER_Y, counter_h), 54.0), "both visible -> 54px spacer")
+	ck(is_equal_approx(Hud.spacer_height(36.0, Hud.COUNTER_Y, counter_h), 4.0), "both hidden -> 4px spacer")
+	ck(is_equal_approx(Hud.spacer_height(10.0, 100.0, 22.0), 0.0), "spacer clamps at 0")
 
 func t_hud_font_metrics() -> void:
 	var Hud = preload("res://mods/VTK/VTKHud.gd")
@@ -380,3 +469,150 @@ func t_longest_kill_event() -> void:
 	ck(is_equal_approx(float(r["best"]), 130.0) and str(r["message"]) == "", "disabled: best updates, no toast")
 	r = Feed.longest_kill_event(120.0, -1.0, 100.0, true)
 	ck(is_equal_approx(float(r["best"]), 120.0) and str(r["message"]) == "", "no distance leaves best untouched")
+
+# Строка SkyWatch в убежище: та же строка, но без сегмента погоды.
+func t_lineformat_shelter_line() -> void:
+	var LF = preload("res://mods/VTK/VTKLineFormat.gd")
+	var full := LF.format_line("Rain", false, 5, 1, 1235.0, "Tuesday")
+	ck(full.begins_with("Weather: Rain"), "строка: погода по умолчанию на месте")
+	var bare := LF.format_line("Rain", false, 5, 1, 1235.0, "Tuesday", false)
+	ck(not bare.contains("Weather:"), "строка без погоды: сегмента Weather нет")
+	ck(bare == "Day 5  •  12:35", "строка без погоды: день и время остаются (" + bare + ")")
+	var winter := LF.format_line("Rain", true, 5, 1, 1235.0, "Tuesday", false)
+	ck(not winter.contains("Snow"), "строка без погоды: зимняя подмена тоже убрана")
+
+# Правила видимости HUD на игровых узлах: экран загрузки, убежище, флаг
+# перехода и размер шрифта. Узлы лежат по реальным путям игры, поэтому
+# проверяется именно то правило, по которому HUD живёт в игре.
+func t_hud_loading_shelter_visibility() -> void:
+	var Feed = preload("res://mods/VTK/VTKFeed.gd")
+	var w := _fake_game()
+	var block = Feed.new()
+	root.add_child(block)
+	block.set_skywatch_enabled(true)
+	ck(block._skywatch_label.visible, "обычное состояние: SkyWatch виден")
+	# 1) Экран загрузки закрывает HUD целиком, а текст его не возвращает.
+	w["screen"].visible = true
+	block._apply_visibility()
+	ck(not block._skywatch_label.visible, "загрузка: Screen виден -> SkyWatch скрыт")
+	ck(block._counter_label.modulate.a == 0.0, "загрузка: счётчик скрыт")
+	block._update_skywatch_text()
+	ck(not block._skywatch_label.visible, "загрузка: обновление текста не возвращает видимость")
+	w["screen"].visible = false
+	block._apply_visibility()
+	ck(block._skywatch_label.visible, "загрузка: Screen скрыт -> SkyWatch снова виден")
+	w["iface"].gameData["isTransitioning"] = true
+	block._apply_visibility()
+	ck(not block._skywatch_label.visible, "загрузка: gameData.isTransitioning -> HUD скрыт")
+	w["iface"].gameData["isTransitioning"] = false
+	block._apply_visibility()
+	ck(block._skywatch_label.visible, "загрузка: флаг снят -> HUD снова виден")
+	# 2) Убежище: строка остаётся, но уже без погоды; счётчик скрыт.
+	w["iface"].gameData["shelter"] = true
+	block._process(0.6)
+	ck(block._counter_label.modulate.a == 0.0, "убежище: счётчик скрыт")
+	ck(block._skywatch_label.visible, "убежище: SkyWatch остаётся видимым")
+	ck(not block._skywatch_label.text.begins_with("Weather:"), "убежище: строка без сегмента погоды")
+	ck(block._skywatch_label.text.find("Day 5") != -1, "убежище: день остаётся в строке")
+	# 3) Размер килфида не меняет счётчик и SkyWatch: они остаются на ванильном 16.
+	block.apply_layout("top_left", 33, 10, 20, "top_left", 33, 113)
+	ck(block._counter_label.get_theme_font_size("font_size") == 16, "размер: счётчик остаётся 16")
+	ck(block._skywatch_label.get_theme_font_size("font_size") == 16, "размер: SkyWatch остаётся 16")
+	block.free()
+	w["map"].free()
+	w["sim"].free()
+	w["loader"].free()
+
+# Счётчик и SkyWatch берут шрифт, размер и цвет только из ванильного HUD;
+# настройка размера влияет только на строки килфида. Если HUD появился позже,
+# стиль сам переприменяется, без залипания на фолбэке.
+func t_hud_vanilla_font_style() -> void:
+	var Feed = preload("res://mods/VTK/VTKFeed.gd")
+	var w := _fake_game()
+	var block = Feed.new()
+	root.add_child(block)
+	# Источника стиля ещё нет: не навязываем Lora и не фиксируем шрифт.
+	block.apply_layout("top_left", 33, 10, 24, "top_left", 33, 113)
+	ck(not block._styled_from_source, "до появления HUD стиль из источника не применён")
+	ck(block._hud_font() == null, "нет жёсткой привязки к Lora до HUD")
+	ck(block._counter_label.get_theme_font_size("font_size") == 16, "счётчик остаётся на ванильном 16 до HUD")
+	ck(block._skywatch_label.get_theme_font_size("font_size") == 16, "SkyWatch остаётся на ванильном 16 до HUD")
+
+	# Появился ванильный Info/Map со своим шрифтом, размером 18 и цветом.
+	var fake_font := FontFile.new()
+	var info := Control.new()
+	info.name = "Info"
+	w["hud"].add_child(info)
+	var map := Label.new()
+	map.name = "Map"
+	map.add_theme_font_override("font", fake_font)
+	map.add_theme_font_size_override("font_size", 18)
+	map.add_theme_color_override("font_color", Color(0.2, 0.3, 0.4, 1.0))
+	info.add_child(map)
+	block._apply_visibility()
+
+	ck(block._styled_from_source, "стиль сам переприменился, когда HUD стал доступен")
+	ck(block._counter_label.get_theme_font("font") == fake_font, "счётчик берёт шрифт ванильного HUD")
+	ck(block._skywatch_label.get_theme_font("font") == fake_font, "SkyWatch берёт шрифт ванильного HUD")
+	ck(block._counter_label.get_theme_font_size("font_size") == 18, "счётчик берёт размер ванильного HUD")
+	ck(block._skywatch_label.get_theme_font_size("font_size") == 18, "SkyWatch берёт размер ванильного HUD")
+	ck(block._skywatch_label.get_theme_color("font_color") == Color(0.2, 0.3, 0.4, 1.0), "SkyWatch берёт цвет ванильного HUD")
+
+	# Строки килфида используют отдельный feed_font_size, а не ванильный размер.
+	block._add_row({"killer_kind": "player", "killer_name": "Player", "victim_kind": "enemy", "victim_name": "Bandit", "t": 0})
+	var row_lbl := block._feed_root.get_child(0).get_child(0).get_child(0) as Label
+	ck(row_lbl != null and row_lbl.get_theme_font_size("font_size") == 24, "килфид берёт feed_font_size = 24")
+	block.apply_layout("top_left", 33, 10, 12, "top_left", 33, 113)
+	ck(block._counter_label.get_theme_font_size("font_size") == 18, "смена feed_font_size не трогает счётчик")
+	ck(block._skywatch_label.get_theme_font_size("font_size") == 18, "смена feed_font_size не трогает SkyWatch")
+
+	block.free()
+	w["map"].free()
+	w["sim"].free()
+	w["loader"].free()
+
+# Игровой набор узлов по реальным путям: HUD, Interface с gameData, Simulation
+# и Loader с экраном загрузки.
+func t_hud_canvas_below_mod_panels() -> void:
+	# Vanilla HUD lives on layer 0 (under RPG panel on layer 95), so VTK HUD
+	# (counter, SkyWatch, feed) must share that layer instead of drawing above
+	# other mods' panels.
+	const Features = preload("res://mods/VTK/VTKFeatureHost.gd")
+	var host := Features.new(root)
+	host._ensure_hud()
+	var canvas = host._hud_canvas
+	ck(canvas != null and canvas is CanvasLayer, "HUD canvas created")
+	if canvas is CanvasLayer:
+		ck((canvas as CanvasLayer).layer == 0, "HUD canvas layer is 0, got " + str((canvas as CanvasLayer).layer))
+		ck(String(canvas.name) == "VTKKC_Canvas", "HUD canvas name kept for external observers")
+	host._hud_canvas.queue_free()
+	host._hud_node.queue_free()
+
+func _fake_game() -> Dictionary:
+	var map := Node.new()
+	map.name = "Map"
+	root.add_child(map)
+	var core := Node.new()
+	core.name = "Core"
+	map.add_child(core)
+	var ui := Node.new()
+	ui.name = "UI"
+	core.add_child(ui)
+	var iface := FakeIface.new()
+	iface.name = "Interface"
+	ui.add_child(iface)
+	var hud := Control.new()
+	hud.name = "HUD"
+	ui.add_child(hud)
+	var sim := FakeSim.new()
+	sim.name = "Simulation"
+	root.add_child(sim)
+	var loader := Node.new()
+	loader.name = "Loader"
+	root.add_child(loader)
+	var screen := Control.new()
+	screen.name = "Screen"
+	# В игре экран загрузки скрыт, пока идёт анимация Fade_In_Loading.
+	screen.visible = false
+	loader.add_child(screen)
+	return {"map": map, "hud": hud, "iface": iface, "sim": sim, "loader": loader, "screen": screen}

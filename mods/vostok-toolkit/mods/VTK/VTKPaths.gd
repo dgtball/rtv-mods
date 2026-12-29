@@ -6,6 +6,7 @@ extends RefCounted
 
 const INTERFACE := "/root/Map/Core/UI/Interface"
 const UI := "/root/Map/Core/UI"
+const HUD := "/root/Map/Core/UI/HUD"
 const CONTROLLER := "/root/Map/Core/Controller"
 const LOADER := "/root/Loader"
 const SIMULATION := "/root/Simulation"

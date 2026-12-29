@@ -15,14 +15,25 @@ class FakeLib:
 class FakeJCM:
 	var gameData = FakeGameData.new()
 	var enabled: Dictionary = {}
+	var callbacks: Dictionary = {}
 	var add_calls: Array[float] = []
 	var rewind_calls: Array[float] = []
+
+	func register_toggle(id: String, _tab: String, _label: String, default_value := false, cb := Callable()) -> void:
+		if not enabled.has(id):
+			enabled[id] = default_value
+		callbacks[id] = cb
 
 	func is_enabled(id: String) -> bool:
 		return enabled.get(id, false)
 
 	func set_enabled(id: String, value: bool) -> void:
+		if enabled.get(id, false) == value:
+			return
 		enabled[id] = value
+		var cb = callbacks.get(id)
+		if cb is Callable and cb.is_valid():
+			cb.call(value)
 
 	func add_time(amount: float) -> void:
 		add_calls.append(amount)
@@ -72,6 +83,7 @@ func make_main() -> Array:
 	m._jcm = jcm
 	m._mcm = mcm
 	m._lib = lib
+	jcm.register_toggle(Main.PAUSE_ID, Main.TIME_TAB, "Pause Time", false, m._on_pause_toggled)
 	return [m, jcm, mcm, lib]
 
 func drop_main(m: Node) -> void:
@@ -114,12 +126,15 @@ func t_pause_rebind() -> void:
 	jcm.enabled[Main.TIME_ID] = true
 	m._input(key_event(KEY_Z, true, true))
 	ck(m._paused, "ctrl+shift+Z pauses time")
+	ck(jcm.is_enabled(Main.PAUSE_ID), "the pause hotkey flips the pause toggle")
 	ck(jcm.is_enabled(Main.TIME_ID), "pause does not change the Time Scale toggle")
 	m._input(key_event(KEY_Z, true, true))
 	ck(not m._paused, "ctrl+shift+Z unpauses time")
 	m._on_time_scale_toggled(false)
 	m._input(key_event(KEY_Z, true, true))
-	ck(not m._paused, "pause bind is ignored while off")
+	ck(m._paused, "the pause key works while Time Scale is off")
+	m._input(key_event(KEY_Z, true, true))
+	ck(not m._paused, "and unpauses again while off")
 	m._on_time_scale_toggled(true)
 	m._input(key_event(KEY_Z))
 	ck(not m._paused, "bare pause key does nothing")
@@ -148,7 +163,8 @@ func t_pause_does_not_change_toggle() -> void:
 	m._on_time_scale_toggled(true)
 	jcm.enabled[Main.TIME_ID] = true
 	m._input(key_event(KEY_Z, true, true))
-	ck(m._paused and jcm.is_enabled(Main.TIME_ID), "pause stays independent of the JCM toggle")
+	ck(m._paused and jcm.is_enabled(Main.PAUSE_ID), "pause flips only its own toggle")
+	ck(jcm.is_enabled(Main.TIME_ID), "Time Scale stays on")
 	drop_main(m)
 
 func t_pause_outlives_gate() -> void:
@@ -163,9 +179,9 @@ func t_pause_outlives_gate() -> void:
 	m._on_simulation_process(0.016)
 	ck(lib.skip_count == 2, "pause keeps skipping after the gate is turned off")
 	m._input(key_event(KEY_Z, true, true))
-	ck(m._paused, "pause bind is ignored while the gate is off")
+	ck(not m._paused, "the pause hotkey still works with the gate off")
 	m._on_simulation_process(0.016)
-	ck(lib.skip_count == 3, "ignored pause bind does not change the running pause")
+	ck(lib.skip_count == 2, "unpausing with the gate off stops the skip")
 	drop_main(m)
 
 func t_shared_guard() -> void:
@@ -176,6 +192,8 @@ func t_shared_guard() -> void:
 	jcm.gameData.menu = true
 	m._input(key_event(KEY_COMMA))
 	ck(jcm.rewind_calls.is_empty(), "menu blocks time keys")
+	m._input(key_event(KEY_Z, true, true))
+	ck(not m._paused, "menu blocks the pause key")
 	jcm.gameData.menu = false
 	jcm.gameData.settings = true
 	m._input(key_event(KEY_PERIOD))
@@ -195,7 +213,7 @@ func t_time_scale_gate() -> void:
 	m._input(key_event(KEY_Z, true, true))
 	ck(jcm.rewind_calls.is_empty(), "off state blocks time back")
 	ck(jcm.add_calls.is_empty(), "off state blocks time forward")
-	ck(not m._paused, "off state blocks pause bind")
+	ck(m._paused, "the pause key works while time scale is off")
 	m._input(key_event(KEY_KP_4))
 	ck(jcm.is_enabled(Main.NPC_ID), "NPC hotkey still works while time binds are off")
 	m._on_time_scale_toggled(true)

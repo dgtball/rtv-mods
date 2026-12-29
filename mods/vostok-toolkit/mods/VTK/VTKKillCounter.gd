@@ -84,4 +84,4 @@ static func agent_display_name(n: Node) -> String:
 	return display_name_of(vname, nick)
 
 static func counter_text(kills: int, alive: int, nomads: int) -> String:
-	return "Killed: " + str(kills) + "   Enemies: " + str(alive) + "   Nomads: " + str(nomads)
+	return "Killed: " + str(kills) + "  •  Enemies: " + str(alive) + "  •  Nomads: " + str(nomads)

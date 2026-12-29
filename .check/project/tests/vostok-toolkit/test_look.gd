@@ -18,6 +18,7 @@ func _init() -> void:
 
 func _run() -> void:
 	await t_teleport_row_height()
+	t_trader_row_call_label_and_no_tooltip()
 	t_window_size()
 	t_window_toast_gap()
 	t_header_fits_min_window()
@@ -196,6 +197,55 @@ func t_teleport_row_height() -> void:
 	ck(open.size.y == locked.size.y,
 		"запертая строка той же высоты, что открытая")
 	holder.queue_free()
+
+class FakeTravelRow extends Node:
+	var active := false
+	var scheduled := true
+	var virve := true
+	var called := ""
+
+	func is_trader_active(_name: String) -> bool:
+		return active
+
+	func trader_available_by_schedule(_name: String) -> bool:
+		return scheduled
+
+	func has_virve() -> bool:
+		return virve
+
+	func open_trader_window(name: String) -> void:
+		called = name
+
+	func travel_to_trader(_entry: Dictionary) -> void:
+		pass
+
+func t_trader_row_call_label_and_no_tooltip() -> void:
+	# В строке трейдера: без VIRVE - "need VIRVE", вне расписания - "not here",
+	# на другой карте - "Call". Тултип над/под панелью F3 мешает и убран.
+	var travel := FakeTravelRow.new()
+	var tab = TeleportTab.new()
+	tab.hover = Callable(self, "_noop_hover")
+	tab.motion = Callable(self, "_noop_motion")
+	var entry := {"name": "Hunter", "map": "Village"}
+	var row: Control = tab._tp_trader_row(entry, travel, false, true)
+	var labels: Array[String] = []
+	for c in row.find_children("*", "Label", true, false):
+		labels.append((c as Label).text)
+	ck(labels.has("Call"), "удалённый трейдер помечен Call: " + str(labels))
+	ck(not labels.has("remote"), "старая подпись remote убрана")
+	for c in row.find_children("*", "Control", true, false):
+		ck((c as Control).tooltip_text == "", "у контрола нет тултипа: " + c.name)
+	row.free()
+
+	travel.scheduled = false
+	var row2: Control = tab._tp_trader_row(entry, travel, false, true)
+	var labels2: Array[String] = []
+	for c in row2.find_children("*", "Label", true, false):
+		labels2.append((c as Label).text)
+	ck(labels2.has("not here"), "вне расписания показывается not here: " + str(labels2))
+	ck(not labels2.has("Call"), "вне расписания нет Call")
+	row2.free()
+	travel.free()
 
 func _marker_height(row: Control) -> float:
 	for c in row.find_children("*", "Label", true, false):

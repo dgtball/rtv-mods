@@ -1148,7 +1148,6 @@ func _make_equip_cell(slot: String, w: int, h: int, desc: Dictionary = {}, inter
 	if interactive and occupied:
 		var xs := _x_size(w, h)
 		var drop := _make_mini_btn("✕", Vector2(xs["box"], xs["box"]), xs["font"])
-		drop.tooltip_text = Loc.txt("Remove")
 		drop.add_theme_color_override("font_color", VTKSurface.DANGER)
 		drop.pressed.connect(func(): _remove_slot(slot))
 		box.add_child(drop)
@@ -1455,7 +1454,6 @@ func _rebuild_target_bar(found: Array) -> void:
 	var reset := Button.new()
 	reset.text = Loc.txt("Reset")
 	reset.add_theme_font_size_override("font_size", 9)
-	reset.tooltip_text = Loc.txt("Reset")
 	var any_on: bool = _ui._session.target_cat != "" or _ui._session.target_sub != ""
 	reset.add_theme_stylebox_override("normal", _ui._make_chip_style(any_on))
 	reset.add_theme_stylebox_override("hover", _ui._make_chip_style(any_on, true))
@@ -1901,7 +1899,6 @@ func _make_item_cell(item, forced_slot = null, gear := false, force_gear := fals
 		var drop := _make_mini_btn("✕", Vector2(20, 20), 11)
 		VTKSurface.style_button(drop, false, true, 2, 2, 2, 2)
 		drop.add_theme_color_override("font_color", VTKSurface.DANGER)
-		drop.tooltip_text = Loc.txt("Remove")
 		drop.pressed.connect(func(): _remove_gear(path_now))
 		cell.add_child(drop)
 		drop.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -2150,7 +2147,7 @@ func _make_att_cell(owner_path: String, grp: String, att_res) -> Control:
 	_icon_stack(cell, _ui._item_icon(att_res), Vector2(84, 48),
 		str(att_res.name), 9, _ui._gold if on else VTKSurface.TEXT_DIM, 2)
 
-	cell.tooltip_text = str(att_res.name) + "\n" + str(att_res.resource_path)
+	cell.tooltip_text = str(att_res.name)
 	cell.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if _ui._session.draft == null:
